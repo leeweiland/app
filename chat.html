@@ -355,7 +355,18 @@
   .thread-name-btn { font: inherit; color: #fff; display: inline-flex; align-items: center; gap: 7px; padding: 4px 12px; margin-right: 6px; border: 1.5px solid #009bff; border-radius: 10px; background: rgba(0,155,255,.14); box-shadow: 0 0 10px 1px rgba(0,155,255,.55); cursor: pointer; text-align: left; transition: box-shadow .15s, background .15s; }
   .thread-name-btn:hover, .thread-name-btn:focus-visible { background: rgba(0,155,255,.24); box-shadow: 0 0 16px 3px rgba(0,155,255,.75); outline: none; }
   .thread-name-btn .tnb-chev { font-size: 1.35em; font-weight: 800; line-height: 1; color: #7fd0ff; text-shadow: 0 0 6px rgba(0,155,255,.9); }
-  .thread-group-members { font-family: var(--font-secondary); font-size: .74rem; color: var(--pra-dim); overflow-wrap: break-word; margin-top: 1px; }
+  .thread-group-members { font-family: var(--font-secondary); font-size: .74rem; color: var(--pra-dim); margin-top: 1px; position: relative; min-width: 0; }
+  /* Group names on ONE row that slides sideways, with edge fades + chevrons
+     (Lee, 2026-11-28) -- it used to wrap onto several lines. */
+  .tgm-scroll { white-space: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; padding: 1px 0; }
+  .tgm-scroll::-webkit-scrollbar { display: none; }
+  .tgm-fade { position: absolute; top: 0; bottom: 0; width: 30px; pointer-events: none; opacity: 0; transition: opacity .2s; }
+  .tgm-fade-l { left: 0; background: linear-gradient(90deg, var(--tgm-bg, #101014) 25%, transparent); }
+  .tgm-fade-r { right: 0; background: linear-gradient(270deg, var(--tgm-bg, #101014) 25%, transparent); }
+  .tgm-chev { position: absolute; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; border-radius: 50%; border: 1px solid #383842; background: #16161c; color: #cfd6dc; font-size: 13px; line-height: 1; padding: 0 0 2px; display: none; align-items: center; justify-content: center; cursor: pointer; z-index: 1; }
+  .tgm-chev-l { left: 0; } .tgm-chev-r { right: 0; }
+  .thread-group-members.can-l .tgm-fade-l, .thread-group-members.can-r .tgm-fade-r { opacity: 1; }
+  .thread-group-members.can-l .tgm-chev-l, .thread-group-members.can-r .tgm-chev-r { display: flex; }
   .group-member-link { cursor: pointer; text-decoration: underline; color: var(--pra-blue); }
   /* Coaches/admins in a group's member list stay gray — clickable same as
      a client member, just not visually implying "this is the trainee." */
@@ -365,7 +376,7 @@
      -- coach/admin viewers only, see coachQuotaBadgeHtml. Muted/pill style
      so it reads as a stat, not another clickable name or role tag. */
   .coach-quota-badge { display: inline-block; font-family: var(--font-secondary); font-size: .66rem; font-weight: 700; letter-spacing: .02em; color: var(--pra-dim); background: rgba(255,255,255,0.06); border: 1px solid var(--pra-border); border-radius: 999px; padding: 1px 6px; white-space: nowrap; cursor: default; }
-  .thread-protocol-link { font-family: var(--font-secondary); font-size: .66rem; letter-spacing: .04em; text-transform: uppercase; color: var(--pra-blue); text-decoration: underline; }
+  .thread-protocol-link { font-family: var(--font-secondary); font-size: .693rem; letter-spacing: .04em; text-transform: uppercase; color: var(--pra-blue); text-decoration: underline; }
   .thread-protocol-link:hover { text-decoration: underline; }
   .thread-appt-row { display: none; font-family: var(--font-secondary); font-size: .66rem; color: #39ff14; margin-top: 3px; gap: 8px; flex-wrap: wrap; align-items: center; }
   .thread-appt-link { color: #39ff14; text-decoration: underline; white-space: nowrap; }
@@ -1311,7 +1322,7 @@
             <div class="thread-head-meta">
               <div class="thread-head-name" id="threadName"></div>
               <div class="thread-group-members" id="threadGroupMembers" style="display:none"></div>
-              <a class="thread-protocol-link" id="threadProtocolLink" style="display:none" href="#">Current Training Protocol</a>
+              <a class="thread-protocol-link" id="threadProtocolLink" style="display:none" href="#">Custom Training Protocol</a>
               <div class="thread-appt-row" id="threadApptInfo"></div>
             </div>
           </div>
@@ -3586,7 +3597,9 @@ async function openConvo(id, { restoreScrollTop } = {}) {
       }
       return escapeHtml(label) + badge;
     }).join(', ');
+    groupMembersEl.innerHTML = `<div class="tgm-scroll">${groupMembersEl.innerHTML}</div><span class="tgm-fade tgm-fade-l"></span><span class="tgm-fade tgm-fade-r"></span><button type="button" class="tgm-chev tgm-chev-l" aria-label="Scroll left">&lsaquo;</button><button type="button" class="tgm-chev tgm-chev-r" aria-label="Scroll right">&rsaquo;</button>`;
     groupMembersEl.style.display = '';
+    syncGroupMembersSlide();
   } else {
     groupMembersEl.style.display = 'none';
   }
@@ -3663,7 +3676,26 @@ document.getElementById('threadName').addEventListener('click', (e) => {
   if (e.target.closest('.thread-name-btn')) { if (currentThreadStudent) window.PRADetails.open(currentThreadStudent); return; }
   maybeOpenLevelsModal();
 });
+// Group names row: fades/chevrons follow the scroll position.
+function syncGroupMembersSlide() {
+  const box = document.getElementById('threadGroupMembers'), sc = box?.querySelector('.tgm-scroll');
+  if (!sc) return;
+  // Fade into whatever the header is painted with.
+  let el = box, bg = '';
+  while (el && el !== document.body) { const c = getComputedStyle(el).backgroundColor; if (c && c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent') { bg = c; break; } el = el.parentElement; }
+  if (bg) box.style.setProperty('--tgm-bg', bg);
+  const max = sc.scrollWidth - sc.clientWidth;
+  box.classList.toggle('can-l', sc.scrollLeft > 2);
+  box.classList.toggle('can-r', max > 2 && sc.scrollLeft < max - 2);
+  if (!sc.dataset.wired) {
+    sc.dataset.wired = '1';
+    sc.addEventListener('scroll', syncGroupMembersSlide, { passive: true });
+  }
+}
+window.addEventListener('resize', () => syncGroupMembersSlide());
 document.getElementById('threadGroupMembers').addEventListener('click', (e) => {
+  const chev = e.target.closest('.tgm-chev');
+  if (chev) { e.stopPropagation(); const sc = e.currentTarget.querySelector('.tgm-scroll'); sc?.scrollBy({ left: (chev.classList.contains('tgm-chev-r') ? 1 : -1) * sc.clientWidth * 0.6, behavior: 'smooth' }); return; }
   const link = e.target.closest('.group-member-link');
   if (!link) return;
   const convo = conversations.find(c => c.id === activeConvoId);

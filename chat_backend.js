@@ -5881,6 +5881,32 @@ export async function handleChatRequest(req, res, url) {
       return res.end(text);
     } catch (e) { return sendJson(res, 502, { error: `CRM unreachable: ${e.message}` }); }
   }
+  // Staff Calendar (calendar.html, 2026-11-28): the CRM's scheduler calls,
+  // proxied with the bridge key. Staff only; only the scheduler's paths
+  // (the CRM checks the same list on its side).
+  if (p === "/api/chat/crm-sched/config" && req.method === "GET") {
+    const me = getSessionUser(req);
+    if (!me || !isStaff(me)) return sendJson(res, 403, { error: "Coaches and admins only" });
+    return sendJson(res, 200, { crmBase: CRM_BASE_URL });
+  }
+  if (p === "/api/chat/crm-sched" && (req.method === "GET" || req.method === "POST")) {
+    const me = getSessionUser(req);
+    if (!me) return sendJson(res, 401, { error: "Not logged in" });
+    if (!isStaff(me)) return sendJson(res, 403, { error: "Coaches and admins only" });
+    const target = String(url.searchParams.get("path") || "");
+    const tPath = target.split("?")[0];
+    const okGet = /^\/api\/scheduling\/admin\/(my-calendar|event-types|staff-calendars)$/.test(tPath) || tPath === "/api/inbox/conversations" || /^\/api\/contacts\/[\w-]+$/.test(tPath);
+    const okPost = /^\/api\/scheduling\/admin\/(bookings|manual-event|manual-event\/delete)$/.test(tPath) || /^\/api\/scheduling\/admin\/bookings\/[\w-]+\/(reschedule|cancel)$/.test(tPath);
+    if (!target.startsWith("/api/") || (req.method === "GET" ? !okGet : !okPost)) return sendJson(res, 403, { error: "Not allowed" });
+    try {
+      const opts = { method: req.method, headers: { "x-pra-app-actor": `${me.first || ""} ${me.last || ""}`.trim() } };
+      if (req.method === "POST") opts.body = JSON.stringify(await readJsonBody(req));
+      const r = await crmFetch(target, opts);
+      const text = await r.text();
+      res.writeHead(r.status, { "Content-Type": "application/json" });
+      return res.end(text || "{}");
+    } catch (e) { return sendJson(res, 502, { error: `CRM unreachable: ${e.message}` }); }
+  }
   if (p === "/api/chat/crm-details" && (req.method === "GET" || req.method === "PATCH")) {
     const me = getSessionUser(req);
     if (!me) return sendJson(res, 401, { error: "Not logged in" });

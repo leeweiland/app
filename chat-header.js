@@ -228,6 +228,7 @@ window.PRABack = (function () {
         font-size: 1.1rem; letter-spacing: .08em; color: #fff;
       }
       #chat-app-header .cah-icons { display: flex; gap: 8px; }
+      #chat-app-header .cah-fade, #chat-app-header .cah-chev { display: none; }
       /* Logo + full icon row no longer fit side by side on a phone-width
          screen — stacking the logo on its own centered row above a
          centered, wrapping icon row keeps every icon reachable instead of
@@ -284,11 +285,21 @@ window.PRABack = (function () {
         /* Phones: both rows fill the width and the words scale with it (cqi =
            1% of the app's width), so a small phone shrinks the text instead
            of cutting words off; a very narrow screen wraps as a last resort. */
-        #chat-app-header .cah-icons { width: 100%; gap: 1.6cqi; flex-wrap: nowrap; }
+        #chat-app-header .cah-icons-wrap { position: relative; width: 100%; min-width: 0; }
+        #chat-app-header .cah-icons { width: 100%; gap: 1.6cqi; flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+        #chat-app-header .cah-icons::-webkit-scrollbar { display: none; }
         #chat-app-header .cah-icon {
-          flex: 1 1 0; min-width: 0; max-width: 88px; padding: 0 2px; height: 27px;
-          font-size: clamp(9px, 2.9cqi, 12px);
+          flex: 1 0 auto; min-width: 62px; max-width: none; padding: 0 8px; height: 27px;
+          font-size: clamp(10px, 3cqi, 12px);
         }
+        #chat-app-header .cah-fade { display: block; position: absolute; top: 0; bottom: 0; width: 34px; pointer-events: none; opacity: 0; transition: opacity .2s; z-index: 1; }
+        #chat-app-header .cah-fade-l { left: 0; background: linear-gradient(90deg, #101014 30%, rgba(16,16,20,0)); }
+        #chat-app-header .cah-fade-r { right: 0; background: linear-gradient(270deg, #101014 30%, rgba(16,16,20,0)); }
+        #chat-app-header .cah-chev { position: absolute; top: 50%; transform: translateY(-50%); z-index: 2; width: 22px; height: 22px; border-radius: 50%; border: 1px solid #383842; background: #16161c; color: #cfd6dc; font-size: 15px; line-height: 1; padding: 0 0 2px; display: none; align-items: center; justify-content: center; cursor: pointer; }
+        #chat-app-header .cah-chev-l { left: 0; }
+        #chat-app-header .cah-chev-r { right: 0; }
+        #chat-app-header .can-l .cah-fade-l, #chat-app-header .can-r .cah-fade-r { opacity: 1; }
+        #chat-app-header .can-l .cah-chev-l, #chat-app-header .can-r .cah-chev-r { display: flex; }
         /* The Android app draws behind the phone's own nav bar and reports its
            height as --safe-area-inset-bottom (Capacitor), not env() -- without
            it the bottom of this bar hid under the nav bar and the words looked
@@ -488,6 +499,9 @@ window.PRABack = (function () {
     // Bars show words, not icons (2026-11-24). `title` stays as-is: tutorial.js
     // and the Black Friday pointer find these links by title.
     { href: '/chat-app/chat.html', name: 'Chat', title: 'Chat', trainee: true },
+    // Staff Calendar (2026-11-28): the CRM calendar -- book online calls /
+    // gym sessions or a manual event.
+    { href: '/chat-app/calendar.html', name: 'Calendar', title: 'Calendar', staffOnly: true },
     { selfProtocol: true, name: 'Train', title: 'My Training Protocol', trainee: true },
     { href: '/chat-app/moves-dictionary.html', name: 'Videos', title: 'Powerbatics Training Videos' },
     { href: '/chat-app/admin-panel.html', name: 'Admin', title: 'Admin panel', adminOnly: true },
@@ -744,7 +758,22 @@ window.PRABack = (function () {
 
     const icons = document.createElement('div');
     icons.className = 'cah-icons';
-    bar.appendChild(icons);
+    // Phones: the word row slides sideways when it doesn't fit (staff have
+    // an extra Calendar word), with edge fades + a chevron that scrolls it.
+    const iconsWrap = document.createElement('div');
+    iconsWrap.className = 'cah-icons-wrap';
+    iconsWrap.innerHTML = '<span class="cah-fade cah-fade-l"></span><span class="cah-fade cah-fade-r"></span><button type="button" class="cah-chev cah-chev-l" aria-label="Scroll left">&lsaquo;</button><button type="button" class="cah-chev cah-chev-r" aria-label="Scroll right">&rsaquo;</button>';
+    iconsWrap.prepend(icons);
+    bar.appendChild(iconsWrap);
+    const syncNavSlide = () => {
+      const max = icons.scrollWidth - icons.clientWidth;
+      iconsWrap.classList.toggle('can-l', icons.scrollLeft > 2);
+      iconsWrap.classList.toggle('can-r', max > 2 && icons.scrollLeft < max - 2);
+    };
+    icons.addEventListener('scroll', syncNavSlide, { passive: true });
+    window.addEventListener('resize', syncNavSlide);
+    iconsWrap.querySelector('.cah-chev-r').onclick = () => icons.scrollBy({ left: icons.clientWidth * 0.6, behavior: 'smooth' });
+    iconsWrap.querySelector('.cah-chev-l').onclick = () => icons.scrollBy({ left: -icons.clientWidth * 0.6, behavior: 'smooth' });
 
     let isAdmin = false, myId = null, myRole = null, myAccess = null, renewalNotice = null;
     try {
@@ -807,6 +836,9 @@ window.PRABack = (function () {
       a.textContent = item.name;
       icons.appendChild(a);
     });
+    // Keep the open page's word in view, then show the fades/chevrons.
+    requestAnimationFrame(() => { icons.querySelector('.cah-icon.active')?.scrollIntoView({ inline: 'center', block: 'nearest' }); syncNavSlide(); });
+    setTimeout(syncNavSlide, 400);
 
     const root = document.querySelector('.pra-root') || document.body;
 

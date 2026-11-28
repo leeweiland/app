@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
+<title>Calendar — PRA</title>
+<link rel="stylesheet" href="/chat-app/pra-design-system.css"/>
+<style>
+  /* Staff Calendar (Lee, 2026-11-28): the CRM's Calendar page inside the
+     app -- team Google Calendars, tap a spot to book an online call / gym
+     session for a lead or make a manual event. The calendar code is the
+     CRM's own schedule-popup.js; its requests go through this app's
+     /api/chat/crm-sched proxy (staff only). Same page-pinning as the other
+     app pages (iOS native scroll is off app-wide). */
+  html { height: 100%; overflow: hidden; }
+  body { margin: 0; position: fixed; inset: 0; height: 100%; height: 100dvh; height: var(--app-vh, 100dvh); overflow: hidden; }
+  .pra-root { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden; }
+  #calHost { flex: 1; min-height: 0; padding: 8px 10px 10px; box-sizing: border-box; }
+  #calHost .pra-btn-sm { padding: 6px 12px; font-size: .8rem; border-radius: 8px; }
+  #calHost .pra-btn-ghost { background: transparent; border: 1px solid var(--pra-border); color: var(--pra-white); }
+  #calHost .pra-select, #calHost .pra-input { box-sizing: border-box; }
+  #calMsg { padding: 30px 20px; text-align: center; color: var(--pra-dim); font-family: var(--font-primary); }
+</style>
+</head>
+<body>
+<div class="pra-root">
+  <div id="calHost"><div id="calMsg">Loading calendar…</div></div>
+</div>
+<script src="/chat-app/chat-header.js"></script>
+<script>
+(async function () {
+  const msg = (t) => { const m = document.getElementById('calMsg'); if (m) m.textContent = t; };
+  let me = null;
+  try { const r = await fetch('/api/auth/me'); if (r.ok) me = (await r.json()).user; } catch {}
+  if (!me) { location.href = '/chat-app/login.html'; return; }
+  if (!['coach', 'admin', 'admin2'].includes(me.role)) { location.href = '/chat-app/chat.html'; return; }
+  window.SchedulePopupMeEmail = me.email || '';
+  window.SchedulePopupApi = (u) => '/api/chat/crm-sched?path=' + encodeURIComponent(u);
+  const cfg = await fetch('/api/chat/crm-sched/config').then(r => r.ok ? r.json() : null).catch(() => null);
+  if (!cfg || !cfg.crmBase) { msg('Calendar is not connected to the CRM.'); return; }
+  const s = document.createElement('script');
+  s.src = cfg.crmBase + '/schedule-popup.js?v=' + Date.now();
+  s.onload = () => { document.getElementById('calHost').innerHTML = ''; window.SchedulePopup.mountPage(document.getElementById('calHost')); };
+  s.onerror = () => msg('Could not load the calendar.');
+  document.body.appendChild(s);
+})();
+</script>
+</body>
+</html>
