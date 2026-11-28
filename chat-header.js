@@ -295,6 +295,8 @@ window.PRABack = (function () {
           flex: 1 1 0; min-width: 0; max-width: 88px; padding: 0 2px; height: 27px;
           font-size: clamp(8.5px, 2.6cqi, 12px);
         }
+        /* Admins have the most words (Calendar + Admin): .5pt smaller. */
+        #chat-app-header.cah-admin .cah-icon { font-size: clamp(7.83px, calc(2.6cqi - .67px), 11.33px); }
         #chat-app-header .cah-fade { display: block; position: absolute; top: 0; bottom: 0; width: 34px; pointer-events: none; opacity: 0; transition: opacity .2s; z-index: 1; }
         #chat-app-header .cah-fade-l { left: 0; background: linear-gradient(90deg, #101014 30%, rgba(16,16,20,0)); }
         #chat-app-header .cah-fade-r { right: 0; background: linear-gradient(270deg, #101014 30%, rgba(16,16,20,0)); }
@@ -810,6 +812,7 @@ window.PRABack = (function () {
       const ownProtocol = f !== 'protocol' || new URLSearchParams(location.search).get('userId') === myId;
       if (f && myAccess && !myAccess[f] && ownProtocol) showAccessLock();
     }
+    if (isAdmin) bar.classList.add('cah-admin');
     if (renewalNotice) showRenewalNotice(renewalNotice);
     if (['coach', 'admin', 'admin2'].includes(myRole)) mountStaffAlerts(bar);
     if (myId) {
