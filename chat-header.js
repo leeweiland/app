@@ -288,9 +288,12 @@ window.PRABack = (function () {
         #chat-app-header .cah-icons-wrap { position: relative; width: 100%; min-width: 0; }
         #chat-app-header .cah-icons { width: 100%; gap: 1.6cqi; flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
         #chat-app-header .cah-icons::-webkit-scrollbar { display: none; }
+        /* Words shrink to fit one row (no sliding, Lee 2026-11-28); fitNavWords()
+           shrinks the font further if a word still doesn't fit. The slide
+           fades/chevrons only appear if a row ever overflows anyway. */
         #chat-app-header .cah-icon {
-          flex: 1 0 auto; min-width: 62px; max-width: none; padding: 0 8px; height: 27px;
-          font-size: clamp(10px, 3cqi, 12px);
+          flex: 1 1 0; min-width: 0; max-width: 88px; padding: 0 2px; height: 27px;
+          font-size: clamp(8.5px, 2.6cqi, 12px);
         }
         #chat-app-header .cah-fade { display: block; position: absolute; top: 0; bottom: 0; width: 34px; pointer-events: none; opacity: 0; transition: opacity .2s; z-index: 1; }
         #chat-app-header .cah-fade-l { left: 0; background: linear-gradient(90deg, #101014 30%, rgba(16,16,20,0)); }
