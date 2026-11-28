@@ -353,9 +353,12 @@
   .thread-head-name { font-family: var(--font-secondary); font-weight: 400; font-size: .95rem; overflow-wrap: break-word; }
   /* Blue glow so it reads as a button (Lee, 2026-11-24) */
   .thread-name-btn { font: inherit; color: #fff; display: inline-flex; align-items: center; gap: 7px; padding: 4px 12px; margin-right: 6px; border: 1.5px solid #009bff; border-radius: 10px; background: rgba(0,155,255,.14); box-shadow: 0 0 10px 1px rgba(0,155,255,.55); cursor: pointer; text-align: left; transition: box-shadow .15s, background .15s; }
+  /* The lines under a student-group button start where the button's TEXT
+     starts (its 12px padding + 1.5px border), not at its outline. */
+  .thread-head-meta:has(.thread-name-btn) > :not(.thread-head-name) { padding-left: 13.5px; }
   .thread-name-btn:hover, .thread-name-btn:focus-visible { background: rgba(0,155,255,.24); box-shadow: 0 0 16px 3px rgba(0,155,255,.75); outline: none; }
   .thread-name-btn .tnb-chev { font-size: 1.35em; font-weight: 800; line-height: 1; color: #7fd0ff; text-shadow: 0 0 6px rgba(0,155,255,.9); }
-  .thread-group-members { font-family: var(--font-secondary); font-size: .74rem; color: var(--pra-dim); margin-top: 1px; position: relative; min-width: 0; }
+  .thread-group-members { font-family: var(--font-secondary); font-size: .777rem; color: var(--pra-dim); margin-top: 1px; position: relative; min-width: 0; }
   /* Group names on ONE row that slides sideways, with edge fades + chevrons
      (Lee, 2026-11-28) -- it used to wrap onto several lines. */
   .tgm-scroll { white-space: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; padding: 1px 0; }
@@ -376,9 +379,9 @@
      -- coach/admin viewers only, see coachQuotaBadgeHtml. Muted/pill style
      so it reads as a stat, not another clickable name or role tag. */
   .coach-quota-badge { display: inline-block; font-family: var(--font-secondary); font-size: .66rem; font-weight: 700; letter-spacing: .02em; color: var(--pra-dim); background: rgba(255,255,255,0.06); border: 1px solid var(--pra-border); border-radius: 999px; padding: 1px 6px; white-space: nowrap; cursor: default; }
-  .thread-protocol-link { font-family: var(--font-secondary); font-size: .693rem; letter-spacing: .04em; text-transform: uppercase; color: var(--pra-blue); text-decoration: underline; }
+  .thread-protocol-link { font-family: var(--font-secondary); font-size: .728rem; letter-spacing: .04em; text-transform: uppercase; color: var(--pra-blue); text-decoration: underline; }
   .thread-protocol-link:hover { text-decoration: underline; }
-  .thread-appt-row { display: none; font-family: var(--font-secondary); font-size: .66rem; color: #39ff14; margin-top: 3px; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .thread-appt-row { display: none; font-family: var(--font-secondary); font-size: .693rem; color: #39ff14; margin-top: 3px; gap: 8px; flex-wrap: wrap; align-items: center; }
   .thread-appt-link { color: #39ff14; text-decoration: underline; white-space: nowrap; }
   .thread-appt-link:hover { opacity: 0.75; }
   .thread-appt-cancel { color: #ff5c5c; text-decoration: underline; white-space: nowrap; cursor: pointer; }
