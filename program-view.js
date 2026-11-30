@@ -359,7 +359,7 @@
         <div class="pv-kicker" data-hero="kicker">${esc((pr.settings && pr.settings.kicker) || 'Powerbatics')}</div>
         <div class="pv-title" data-hero="displayTitle">${esc((pr.settings && pr.settings.displayTitle) || String(pr.name || '').replace(/^Powerbatics\s+/i, ''))}</div>
         ${pr.goal || staff ? `<div class="pv-goal" data-hero="goal">${esc(pr.goal || '')}</div>` : ''}
-        ${opts.preview ? '' : pr.settings && pr.settings.dripEnabled === false ? `<div class="pv-progress"><div class="pv-progress-row"><span class="pv-label">${pr.totalDays} ${esc(L.toLowerCase())}s · all open</span></div></div>` : `<div class="pv-progress"><div class="pv-progress-bar"><span style="width:${pct}%"></span></div><div class="pv-progress-row"><span class="pv-label">${esc(L)} ${pr.unlockedCount} of ${pr.totalDays}</span><span class="pv-label">${pct}%</span></div></div>`}
+        ${opts.preview ? '' : pr.settings && pr.settings.dripEnabled === false ? `<div class="pv-progress"><div class="pv-progress-row"><span class="pv-label">${pr.totalDays} ${esc(L.toLowerCase())}${pr.totalDays === 1 ? '' : 's'} · all open</span></div></div>` : `<div class="pv-progress"><div class="pv-progress-bar"><span style="width:${pct}%"></span></div><div class="pv-progress-row"><span class="pv-label">${esc(L)} ${pr.unlockedCount} of ${pr.totalDays}</span><span class="pv-label">${pct}%</span></div></div>`}
         ${opts.onOpenChat ? `<button type="button" class="pv-chat-btn" data-open-chat>${CHAT_SVG}${esc(opts.chatLabel || 'Open your group chat')}</button>` : ''}
         ${appButtonsHtml(pr.settings && pr.settings.appButtons)}
       </div>

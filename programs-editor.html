@@ -492,6 +492,16 @@ function itemLabel(s) {
     desktopLabel: 'Desktop', desktopUrl: 'https://www.pacificrimathletics.com/chat',
   };
   const SETTINGS_DEFAULTS = { dripEnabled: true, waitAmount: 1, waitUnit: 'days', lockedText: 'Unlocks in {time}', ctaUrl: '' };
+  // Saved protocols: a public no-login CRM page at {CRM}/p/<publicSlug> mirrors this program.
+  const PUBLIC_SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?$/;
+  let crmBase = 'https://crm-app-production-eb8f.up.railway.app';
+  const publicPageUrl = slug => crmBase.replace(/\/+$/, '') + '/p/' + encodeURIComponent(slug);
+  function publicPageHint(slug) {
+    const s = String(slug || '').trim().toLowerCase();
+    if (!s) return 'Empty = no public page. Lowercase letters, numbers and dashes, e.g. 10-move-quiz.';
+    if (!PUBLIC_SLUG_RE.test(s)) return 'Use lowercase letters, numbers and dashes only.';
+    return 'Public page (no login, updates within a minute of a save): <a href="' + esc(publicPageUrl(s)) + '" target="_blank" rel="noopener">' + esc(publicPageUrl(s)) + '</a>';
+  }
   const KNOWN_BUMP_KEYS = ['wrist', 'shoulder', 'hips'];
 
   const $ = (sel, el = document) => el.querySelector(sel);
@@ -684,7 +694,7 @@ function itemLabel(s) {
 
   function settingsSummary() {
     const s = S.settings, ab = s.appButtons;
-    return (s.dripEnabled ? 'New day every ' + s.waitAmount + ' ' + (Number(s.waitAmount) === 1 ? s.waitUnit.replace(/s$/, '') : s.waitUnit) : 'Every day open at once') + (s.ctaUrl ? ' · button link set' : ' · no button link') + (ab.enabled ? ' · app buttons on' : ' · app buttons off');
+    return (s.dripEnabled ? 'New day every ' + s.waitAmount + ' ' + (Number(s.waitAmount) === 1 ? s.waitUnit.replace(/s$/, '') : s.waitUnit) : 'Every day open at once') + (s.ctaUrl ? ' · button link set' : ' · no button link') + (ab.enabled ? ' · app buttons on' : ' · app buttons off') + (s.publicSlug ? ' · public page /p/' + String(s.publicSlug).trim().toLowerCase() : '');
   }
   function renderSettings() {
     const s = S.settings, ab = s.appButtons;
@@ -706,6 +716,7 @@ function itemLabel(s) {
         </div>
         ${fText('set', 'lockedText', 'Locked day text', s.lockedText, { max: 200, ph: 'Unlocks in {time}', hint: '<b>{time}</b> becomes the countdown.' })}
         ${fText('set', 'ctaUrl', 'Button link (CTA)', s.ctaUrl, { max: 500, ph: 'https://www.pacificrimathletics.com/online?src=…', type: 'url', hint: 'Every Button item in this program links here. Must start with https://' })}
+        ${fText('set', 'publicSlug', 'Public page link (CRM)', s.publicSlug || '', { max: 80, ph: '10-move-quiz', cls: 'pe-slug', hint: '<span class="pe-slug-hint">' + publicPageHint(s.publicSlug) + '</span>' })}
         <div class="pe-sub-box">
           <div class="pe-sub-title"><span class="t-day">${I.phone}</span>App buttons</div>
           ${fToggle('ab', 'enabled', 'Show "get the app" buttons (web only, hidden inside the app)', ab.enabled)}
@@ -1287,6 +1298,12 @@ function itemLabel(s) {
     else obj[f] = v;
     if (f === 'moveLabel' && tgt.startsWith('item:') && v) obj.moveLabelManual = true;
     if (tgt === 'set' && f === 'ctaUrl') el.classList.toggle('pe-invalid', !!v && !/^https?:\/\//i.test(v));
+    if (tgt === 'set' && f === 'publicSlug') {
+      const sl = String(v || '').trim().toLowerCase();
+      el.classList.toggle('pe-invalid', !!sl && !PUBLIC_SLUG_RE.test(sl));
+      const h = el.parentElement && el.parentElement.querySelector('.pe-slug-hint');
+      if (h) h.innerHTML = publicPageHint(sl);
+    }
     if (tgt === 'ab' && /Url$/.test(f)) el.classList.toggle('pe-invalid', !!v && !/^https?:\/\//i.test(v));
     markDirty();
     // Refresh just the summary line of what changed.
@@ -1408,6 +1425,7 @@ function itemLabel(s) {
     if (!S.name.trim()) errs.unshift({ msg: 'The program needs a name.' });
     const s = S.settings;
     if (s.ctaUrl && !/^https?:\/\//i.test(s.ctaUrl.trim())) errs.push({ msg: 'Settings: the Button link must start with https://' });
+    if (s.publicSlug && !PUBLIC_SLUG_RE.test(String(s.publicSlug).trim().toLowerCase())) errs.push({ msg: 'Settings: the Public page link can only use lowercase letters, numbers and dashes.' });
     if (!(Number(s.waitAmount) > 0 && Number(s.waitAmount) <= 10000)) errs.push({ msg: 'Settings: unlock interval must be between 1 and 10000.' });
     ['iosUrl', 'androidUrl', 'desktopUrl'].forEach(k => { const u = String(s.appButtons[k] || '').trim(); if (u && !/^https?:\/\//i.test(u)) errs.push({ msg: 'App buttons: links must start with https:// (' + k.replace('Url', '') + ')' }); });
     S.bumps.forEach(e => { if ((e.data.moves || []).length > 100) errs.push({ msg: 'Add-on "' + e.key + '" has more than 100 moves.' }); });
@@ -1437,6 +1455,7 @@ function itemLabel(s) {
       }
       // 4. Save.
       const settings = { ...S.settings, waitAmount: Number(S.settings.waitAmount), ctaUrl: String(S.settings.ctaUrl || '').trim(), appButtons: { ...S.settings.appButtons } };
+      if (settings.publicSlug !== undefined) settings.publicSlug = String(settings.publicSlug || '').trim().toLowerCase();
       const body = { name: S.name.trim(), goal: S.goal.trim(), settings, bumps: listToBumps(S.bumps), steps: built.steps };
       const r = await api('/api/chat/protocol-templates/' + encodeURIComponent(S.id), { method: 'PATCH', body: JSON.stringify(body) });
       if (!r.ok) throw new Error(r.data.error || 'Save failed (server error ' + r.status + ').');
@@ -1479,6 +1498,8 @@ function itemLabel(s) {
     if (!user) { gate.textContent = me.status === 401 ? 'Please log in.' : 'Could not load your account.'; return; }
     if (user.role !== 'admin' && user.role !== 'admin2') { gate.textContent = 'Admins only.'; return; }
     S.me = user;
+    // The CRM's address for the Public page link (falls back to the default above).
+    api('/api/chat/crm-sched/config').then(r => { if (r.ok && r.data && /^https?:\/\//.test(r.data.crmBase || '')) { crmBase = r.data.crmBase; if (S.settingsOpen && S.settings) renderSettings(); } });
     try { await loadList(); }
     catch (e) { gate.textContent = e.message; return; }
     gate.hidden = true;

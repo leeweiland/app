@@ -4267,6 +4267,11 @@ const PROGRAM_APP_BUTTONS_DEFAULTS = {
   desktopLabel: "Desktop", desktopUrl: "https://www.pacificrimathletics.com/chat",
 };
 const DRIP_UNIT_MS = { minutes: 60000, hours: 3600000, days: 86400000 };
+const PUBLIC_SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?$/;
+// The program (not a per-student protocol) whose public CRM page is /p/<slug>.
+function findTemplateByPublicSlug(templates, slug) {
+  return templates.find(t => t.kind !== "student" && t.settings && t.settings.publicSlug === slug) || null;
+}
 function programSettings(template) {
   const s = { ...PROGRAM_SETTINGS_DEFAULTS, ...(template?.settings || {}) };
   s.dripEnabled = s.dripEnabled !== false;
@@ -4297,6 +4302,13 @@ function sanitizeProgramSettings(input, current) {
   if (input.dayLabel !== undefined) next.dayLabel = String(input.dayLabel).slice(0, 20);
   if (input.dayOrder !== undefined) next.dayOrder = input.dayOrder === "asc" ? "asc" : "";
   if (input.bumpWhyLabel !== undefined) next.bumpWhyLabel = String(input.bumpWhyLabel).slice(0, 60);
+  // Saved protocols (2026-11-30): a public, no-login page on the CRM at
+  // {CRM}/p/<publicSlug> mirrors this template (bridge ?slug=, below). Empty = no page.
+  if (input.publicSlug !== undefined) {
+    const slug = String(input.publicSlug || "").trim().toLowerCase();
+    if (slug && !PUBLIC_SLUG_RE.test(slug)) throw new Error("Public page link: use lowercase letters, numbers and dashes only (e.g. 10-move-quiz)");
+    next.publicSlug = slug;
+  }
   if (input.appButtons && typeof input.appButtons === "object") {
     const ab = { ...next.appButtons };
     if (input.appButtons.enabled !== undefined) ab.enabled = !!input.appButtons.enabled;
@@ -5428,6 +5440,14 @@ export async function handleChatRequest(req, res, url) {
   if (p === "/api/bridge/protocol-template" && req.method === "GET") {
     if (!process.env.PRA_APP_BRIDGE_KEY) return sendJson(res, 503, { error: "Bridge not configured" });
     if (!bridgeKeyOk(req)) return sendJson(res, 401, { error: "Bad key" });
+    // ?slug=<publicSlug>: a saved protocol's public CRM page (/p/<slug>).
+    if (url.searchParams.has("slug")) {
+      const slug = String(url.searchParams.get("slug") || "").trim().toLowerCase();
+      if (!PUBLIC_SLUG_RE.test(slug)) return sendJson(res, 400, { error: "Bad slug" });
+      const st = findTemplateByPublicSlug(readJson(PROTOCOL_TEMPLATES_FILE, []), slug);
+      if (!st || !Array.isArray(st.steps)) return sendJson(res, 404, { error: "No template" });
+      return sendJson(res, 200, { ...st, settings: programSettings(st) });
+    }
     const sku = String(url.searchParams.get("sku") || "hc21");
     if (!PRODUCTS[sku]) return sendJson(res, 400, { error: "Unknown product" });
     const t = findProductTemplate(readJson(PROTOCOL_TEMPLATES_FILE, []), sku);
@@ -8490,8 +8510,15 @@ export async function handleChatRequest(req, res, url) {
       if (bumps !== undefined) { template.bumps = bumps; template.updatedAt = new Date().toISOString(); }
       if (goal !== undefined) { template.goal = goal.trim().slice(0, 300); template.updatedAt = new Date().toISOString(); }
       if (settings !== undefined) {
-        try { template.settings = sanitizeProgramSettings(settings, template.settings); }
+        let nextSettings;
+        try { nextSettings = sanitizeProgramSettings(settings, template.settings); }
         catch (e) { return sendJson(res, 400, { error: e.message }); }
+        // One public page per link: refuse a slug another template already has.
+        if (nextSettings.publicSlug) {
+          const clash = templates.find(t => t.id !== template.id && t.kind !== "student" && t.settings && t.settings.publicSlug === nextSettings.publicSlug);
+          if (clash) return sendJson(res, 400, { error: `Public page link "${nextSettings.publicSlug}" is already used by "${clash.name}"` });
+        }
+        template.settings = nextSettings;
         template.settingsUpdatedAt = new Date().toISOString();
         template.settingsUpdatedBy = user.id;
       }
