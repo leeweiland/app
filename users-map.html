@@ -245,6 +245,7 @@ function drawHistory() {
     const appPts = dotDescriptors.map(dd => { const cc = dotCurrentCenter(dd, mapScale), p = toC(cc.x, cc.y); addRect(p.x - ir, p.y - ir, ir * 2, ir * 2); return p; });
     vis.forEach(d => addRect(d.sx - ir, d.sy - ir, ir * 2, ir * 2));
     retreatDescriptors.forEach(rd => {
+      if (rd.g.style.display === "none") return;
       const P = rd.els.panel, a = toC(+P.getAttribute("x"), +P.getAttribute("y"));
       addRect(a.x, a.y, (+P.getAttribute("width")) * k, (+P.getAttribute("height")) * k);
     });
@@ -890,6 +891,9 @@ function updateRetreatVisuals(scale) {
     const ux = Math.cos(ang), uy = Math.sin(ang);
     const ext = Math.abs(ux) * panelW / 2 + Math.abs(uy) * panelH / 2;
     const ox = CENTER + ux * (MAX_RADIUS + gap + ext), oy = CENTER + uy * (MAX_RADIUS + gap + ext);
+    // Zoomed in, a retreat whose place is off-screen hides instead of sitting in a corner.
+    const onScreen = pt.x >= bounds.x0 && pt.x <= bounds.x1 && pt.y >= bounds.y0 && pt.y <= bounds.y1;
+    d.g.style.display = (t > 0.5 && !onScreen) ? "none" : "";
     const nx = pt.x + Math.cos(d.angle + mapRotation) * leader, ny = pt.y + Math.sin(d.angle + mapRotation) * leader;
     applyRetreatVisuals(d, scale, pt, ox + (nx - ox) * t, oy + (ny - oy) * t, panelW, panelH, bounds);
   });
@@ -1059,7 +1063,7 @@ function buildRetreatMarker(ret, angle, outerGroup, NS, svg) {
   g.appendChild(yearText);
 
   outerGroup.appendChild(g);
-  retreatDescriptors.push({ baseX: x, baseY: y, angle, els: { leader, panel, brackets, pulse, reticle, locationText, yearText } });
+  retreatDescriptors.push({ baseX: x, baseY: y, angle, g, els: { leader, panel, brackets, pulse, reticle, locationText, yearText } });
 }
 
 let usersMapPrefetch = fetch("/api/chat/users-map?t=" + Date.now(), { cache: "no-store" });
