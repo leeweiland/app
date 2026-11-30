@@ -22,6 +22,7 @@ import admin from "firebase-admin";
 import { getMessaging } from "firebase-admin/messaging";
 import { JSDOM } from "jsdom";
 import ffmpegPath from "ffmpeg-static";
+import { gzipSync } from "zlib";
 import { sendApnsPush, apnsConfigured } from "./apns.js";
 import { logActivity } from "./activity_log_backend.js";
 import * as MessagesDB from "./chat_messages_sqlite.js";
@@ -1208,6 +1209,124 @@ async function geocodeLocationTextCached(text) {
   } catch { /* geo stays null */ }
   geocodeCache.set(text, { geo, expiresAt: Date.now() + 24 * 3600 * 1000 });
   return geo;
+}
+
+// ── Every buyer on record on the map (the ~1,700 history people) ─────────
+// They have no app account, so no APP sheet row/IP. Their place comes from
+// the buyer tabs' own City/State/Country (ONLINE/GYM BUYERS, then the OLD
+// tabs' city or IP), gym-only people with no address fall back to the gym's
+// own most common city. Looked up once in the background (Nominatim 1/s,
+// ip-api) and saved, so the map request itself only reads a file.
+const HISTORY_GEO_FILE = "map_history_geo.json";   // { builtAt, people: { [historyId]: { lat, lng, city, region, country } } }
+const MAP_GEOCODE_FILE = "map_geocode_cache.json"; // { [text]: geo | null } -- never re-asks Nominatim for the same place
+let historyGeoRunning = false;
+function historyStudentPeople() {
+  const h = readJson(HISTORY_STUDENTS_FILE, { people: [] });
+  return Array.isArray(h) ? h : (h.people || []);
+}
+async function buildHistoryGeo() {
+  if (historyGeoRunning) return;
+  historyGeoRunning = true;
+  try {
+    const people = historyStudentPeople();
+    if (!people.length) return;
+    const accessToken = await getGoogleAccessToken();
+    const tabs = ["ONLINE BUYERS", "GYM BUYERS", "ONLINE BUYERS OLD", "GYM BUYERS OLD"];
+    const qs = tabs.map(t => "ranges=" + encodeURIComponent(`'${t}'!A:Z`)).join("&");
+    const r = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${appSheetId()}/values:batchGet?${qs}`, { headers: { Authorization: `Bearer ${accessToken}` } });
+    const d = await r.json();
+    if (!r.ok) throw new Error("Sheets " + r.status + " " + (d.error?.message || ""));
+    const byEmail = new Map(), byName = new Map(), gymCities = {};
+    (d.valueRanges || []).forEach((vr, ti) => {
+      const rows = vr.values || [];
+      const h = (rows[0] || []).map(x => String(x).replace(/^\*/, "").trim().toLowerCase());
+      const col = (...names) => { for (const n of names) { const i = h.indexOf(n); if (i >= 0) return i; } return -1; };
+      const cF = col("first name"), cL = col("last name"), cE = col("email"), cCity = col("city"), cState = col("state"), cCountry = col("country"), cIp = col("ip address");
+      rows.slice(1).forEach(row => {
+        const g = i => (i >= 0 ? String(row[i] || "").trim() : "");
+        const text = [g(cCity), g(cState), g(cCountry)].filter(Boolean).join(", ");
+        const loc = { text, ip: g(cIp) };
+        if (!loc.text && !loc.ip) return;
+        if (text && tabs[ti].startsWith("GYM")) gymCities[text] = (gymCities[text] || 0) + 1;
+        const em = g(cE).toLowerCase(), nk = nameKey(g(cF), g(cL));
+        // Current tabs come first in the batch, so their address wins over an OLD tab's.
+        if (em && !byEmail.has(em)) byEmail.set(em, loc);
+        if (g(cF) && !byName.has(nk)) byName.set(nk, loc);
+      });
+    });
+    const gymText = Object.entries(gymCities).sort((a, b) => b[1] - a[1])[0]?.[0] || "";
+    const geocodes = readJson(MAP_GEOCODE_FILE, {});
+    const prev = readJson(HISTORY_GEO_FILE, { people: {} }).people || {};
+    const out = {};
+    let lookups = 0;
+    const save = () => { writeJson(MAP_GEOCODE_FILE, geocodes); writeJson(HISTORY_GEO_FILE, { builtAt: new Date().toISOString(), people: { ...prev, ...out } }); };
+    for (const person of people) {
+      const loc = byEmail.get(String(person.email || "").toLowerCase()) || byName.get(nameKey(person.first, person.last));
+      let text = loc?.text || "";
+      const ip = loc?.ip || "";
+      if (!text && !ip && (person.programs || []).includes("gym")) text = gymText;
+      let geo = null;
+      if (text) {
+        const key = text.toLowerCase();
+        if (key in geocodes) geo = geocodes[key];
+        else {
+          geo = await geocodeLocationTextCached(text);
+          geocodes[key] = geo;
+          lookups++;
+          await new Promise(res => setTimeout(res, 1100)); // Nominatim: 1 request/second
+        }
+      }
+      if (!geo && ip) {
+        const key = "ip:" + ip;
+        if (key in geocodes) geo = geocodes[key];
+        else {
+          geo = await geolocateIpCached(ip);
+          geocodes[key] = geo;
+          lookups++;
+          await new Promise(res => setTimeout(res, 1500)); // ip-api free tier: 45/min
+        }
+      }
+      if (geo) out[person.id] = { lat: geo.lat, lng: geo.lng, city: geo.city || "", region: geo.region || "", country: geo.country || "" };
+      if (lookups && lookups % 25 === 0) save(); // the map fills in while the first build runs
+    }
+    writeJson(MAP_GEOCODE_FILE, geocodes);
+    writeJson(HISTORY_GEO_FILE, { builtAt: new Date().toISOString(), people: out });
+    console.log(`[map history geo] ${Object.keys(out).length}/${people.length} placed, ${lookups} new lookups`);
+  } catch (e) {
+    console.error("[map history geo]", e.message);
+  } finally {
+    historyGeoRunning = false;
+  }
+}
+setTimeout(() => buildHistoryGeo(), 45 * 1000);
+setInterval(() => buildHistoryGeo(), 24 * 3600 * 1000);
+
+// Compact rows for the map: [id, first, last|null, lat, lng, city, region, country, hasLevels].
+// Skips anyone already on the map as an app user, anyone with an app login, and the blacklist.
+function historyMapRows(points, staff) {
+  const geo = readJson(HISTORY_GEO_FILE, { people: {} }).people || {};
+  const taken = new Set(points.map(pt => nameKey(pt.first, pt.last)));
+  const emails = new Set(readJson(USERS_FILE, []).map(u => String(u.email || "").toLowerCase()).filter(Boolean));
+  const rows = [];
+  for (const p of historyStudentPeople()) {
+    const g = geo[p.id];
+    if (!g) continue;
+    const nk = nameKey(p.first, p.last);
+    if (taken.has(nk) || sheetBlacklistedNames.has(nk) || emails.has(String(p.email || "").toLowerCase())) continue;
+    taken.add(nk);
+    const hasLevels = p.levels && Object.keys(p.levels).length ? 1 : 0;
+    rows.push([p.id, p.first || "", staff ? (p.last || "") : null, +g.lat.toFixed(4), +g.lng.toFixed(4), g.city, g.region, g.country, hasLevels]);
+  }
+  return rows;
+}
+function sendJsonGz(req, res, obj) {
+  const body = JSON.stringify(obj);
+  if (body.length > 4096 && /\bgzip\b/.test(String(req.headers["accept-encoding"] || ""))) {
+    res.writeHead(200, { "Content-Type": "application/json", "Content-Encoding": "gzip", "Vary": "Accept-Encoding", "Cache-Control": "no-store" });
+    res.end(gzipSync(body));
+    return true;
+  }
+  return sendJson(res, 200, obj);
 }
 
 // Always reads the APP sheet fresh (never a local cache) so the map reflects
@@ -6916,10 +7035,30 @@ export async function handleChatRequest(req, res, url) {
           const { last, ...rest } = pt;
           return rest;
         });
-        return sendJson(res, 200, { points: visible });
+        return sendJsonGz(req, res, { points: visible, history: historyMapRows(points, isStaff(user)) });
       } catch (e) {
         return sendJson(res, 500, { error: e.message });
       }
+    }
+
+    // One history person's card (tapped on the map): place + levels, fetched on tap
+    // so the map itself doesn't carry 1,700 people's levels.
+    const histPersonMatch = p.match(/^\/api\/chat\/users-map\/person\/([^/]+)$/);
+    if (histPersonMatch && req.method === "GET") {
+      const person = historyStudentPeople().find(x => x.id === histPersonMatch[1]);
+      if (!person) return sendJson(res, 404, { error: "Not found" });
+      const g = (readJson(HISTORY_GEO_FILE, { people: {} }).people || {})[person.id] || {};
+      let levels = [];
+      try { levels = findLevelsEntries(await fetchAllLevels(), person.first, person.last); } catch {}
+      if (!levels.length && person.levels && Object.keys(person.levels).length) {
+        levels = [{ first: person.first, last: person.last, program: "", levels: person.levels, team: false, migrated: true }];
+      }
+      const staff = isStaff(user);
+      return sendJson(res, 200, { person: {
+        first: person.first, ...(staff ? { last: person.last } : {}),
+        city: g.city || "", region: g.region || "", country: g.country || "",
+        levels: staff ? levels : levels.map(({ last, ...rest }) => rest),
+      } });
     }
 
     // Small cached map-dot image: ?f=<profile photo Drive id> or ?u=<archetype image URL>.

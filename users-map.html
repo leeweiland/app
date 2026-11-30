@@ -25,7 +25,9 @@
      left above the bottom nav (fitMapBox). The square map is letterboxed
      ("meet") inside it, so nothing is ever cut off. */
   .map-box { position: relative; width: 100%; height: 70vh; min-height: 300px; margin: 0 auto; overflow: hidden; touch-action: none; }
-  .map-box svg { width: 100%; height: 100%; display: block; cursor: grab; }
+  .map-box svg, .map-box canvas { position: absolute; left: 6px; top: 6px; width: calc(100% - 12px); height: calc(100% - 12px); display: block; }
+  #mapSvg { cursor: grab; }
+  #mapGeoSvg, #mapCanvas { pointer-events: none; }
   .map-box svg.panning { cursor: grabbing; }
   .water { fill: #0a1c30; }
   .continent { fill: #0a5c40; stroke: #00e0c6; stroke-width: 0.6; fill-rule: evenodd; }
@@ -113,6 +115,8 @@
         <span class="map-loading-label">Loading</span>
         <span class="map-loading-dots"><span></span><span></span><span></span></span>
       </div>
+      <svg id="mapGeoSvg" viewBox="0 0 800 800"></svg>
+      <canvas id="mapCanvas"></canvas>
       <svg id="mapSvg" viewBox="0 0 800 800"></svg>
     </div>
     <div class="empty-hint" id="emptyHint" style="display:none">No located users yet.</div>
@@ -162,8 +166,94 @@ function setMapRotation(rot) {
   document.getElementById("mapGeo")?.setAttribute("transform", `rotate(${rot * 180 / Math.PI} ${CENTER} ${CENTER})`);
   updateDotVisuals(mapScale);
   updateRetreatVisuals(mapScale);
+  drawHistory();
 }
 let mapScale = 1;
+let mapView = null; // { cx, cy, v } -- current viewBox, for the canvas layer
+
+// ── Every other buyer on record: ~1,700 small dots on one <canvas> ─────────
+// (SVG image dots for that many people made pinch-zoom crawl). Same-city
+// people fan out in a tight sunflower that opens up as you zoom in; tapping
+// one fetches their card (place + levels) on demand.
+let historyDots = [];
+let historyFlash = null;
+const HIST_DOT_PX = 11;
+const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
+function histDotPx(scale) {
+  const t = Math.min(1, Math.max(0, Math.log(scale) / Math.log(2000)));
+  return HIST_DOT_PX * (1 + 0.5 * t);
+}
+function histSpacingPx(scale) {
+  const t = Math.min(1, Math.max(0, Math.log2(scale) / Math.log2(16)));
+  return histDotPx(scale) * (0.75 + 0.6 * t);
+}
+function drawHistory() {
+  const cv = document.getElementById("mapCanvas");
+  if (!cv) return;
+  const w = cv.clientWidth, h = cv.clientHeight;
+  const dpr = Math.min(3, window.devicePixelRatio || 1);
+  const W = Math.round(w * dpr), H = Math.round(h * dpr);
+  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  const ctx = cv.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  if (!historyDots.length || !mapView || !w || !h) return;
+  const R = Math.min(w, h), k = R / mapView.v, offX = (w - R) / 2, offY = (h - R) / 2;
+  const x0 = mapView.cx - mapView.v / 2, y0 = mapView.cy - mapView.v / 2;
+  const r = histDotPx(mapScale) / 2, c = histSpacingPx(mapScale) * 0.62;
+  ctx.beginPath();
+  for (const d of historyDots) {
+    const b = rotPt(d.baseX, d.baseY);
+    let sx = offX + (b.x - x0) * k, sy = offY + (b.y - y0) * k;
+    if (d.k) { const rr = c * Math.sqrt(d.k), a = d.k * GOLDEN_ANGLE; sx += rr * Math.cos(a); sy += rr * Math.sin(a); }
+    d.sx = sx; d.sy = sy;
+    if (sx < -r || sy < -r || sx > w + r || sy > h + r) { d.vis = false; continue; }
+    d.vis = true;
+    ctx.moveTo(sx + r, sy);
+    ctx.arc(sx, sy, r, 0, Math.PI * 2);
+  }
+  ctx.fillStyle = "rgba(225,236,242,0.92)";
+  ctx.fill();
+  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = "#06121f";
+  ctx.stroke();
+  if (historyFlash && historyFlash.vis) {
+    ctx.beginPath();
+    ctx.arc(historyFlash.sx, historyFlash.sy, r * 2.2, 0, Math.PI * 2);
+    ctx.lineWidth = 3; ctx.strokeStyle = "#009bff"; ctx.stroke();
+  }
+}
+function historyHit(clientX, clientY) {
+  const cv = document.getElementById("mapCanvas");
+  const rect = cv.getBoundingClientRect();
+  const x = clientX - rect.left, y = clientY - rect.top;
+  const tol = Math.max(histDotPx(mapScale) / 2 + 3, 11);
+  let best = null, bestD = Infinity;
+  for (const d of historyDots) {
+    if (!d.vis) continue;
+    const dist = Math.hypot(d.sx - x, d.sy - y);
+    if (dist <= tol && dist < bestD) { best = d; bestD = dist; }
+  }
+  return best;
+}
+function setHistoryDots(rows) {
+  const clusters = new Map();
+  historyDots = (rows || []).map(([id, first, last, lat, lng, city, region, country, hasLevels]) => {
+    const { x, y } = project(lng, lat);
+    const key = lat.toFixed(2) + "," + lng.toFixed(2);
+    const n = clusters.get(key) || 0;
+    clusters.set(key, n + 1);
+    return { hist: true, id, baseX: x, baseY: y, k: n, user: { first, last, city, region, country }, hasLevels };
+  });
+  drawHistory();
+}
+async function openHistoryPopup(d) {
+  try {
+    const r = await fetch("/api/chat/users-map/person/" + encodeURIComponent(d.id), { cache: "no-store" });
+    const person = r.ok ? (await r.json()).person : { ...d.user, levels: [] };
+    openPopup({ ...person, role: "rogue", readOnly: true, userId: null });
+  } catch { openPopup({ ...d.user, levels: [], role: "rogue", readOnly: true, userId: null }); }
+}
 
 // One shared radial gradient per role. Replaces a live CSS drop-shadow filter
 // on every dot, which the browser re-blurred on every pinch/pan frame.
@@ -321,7 +411,7 @@ function isOverLand(x, y) {
 }
 
 async function drawContinents() {
-  const svg = document.getElementById("mapSvg");
+  const svg = document.getElementById("mapGeoSvg");
   // Everything geographic lives in one group so the map can rotate as a
   // whole (see setMapRotation) while dots/retreat panels stay upright.
   const geoLayer = document.createElementNS("http://www.w3.org/2000/svg", "g");
@@ -841,7 +931,8 @@ async function drawUsers() {
   if (!r.ok) return;
   const d = await r.json();
   users = d.points;
-  document.getElementById("emptyHint").style.display = users.length ? "none" : "block";
+  setHistoryDots(d.history);
+  document.getElementById("emptyHint").style.display = (users.length || historyDots.length) ? "none" : "block";
   const svg = document.getElementById("mapSvg");
   const NS = "http://www.w3.org/2000/svg";
   ensureGlowDefs(svg, NS);
@@ -1029,7 +1120,7 @@ document.getElementById("popupPicInput").onchange = async () => {
 // coach/admin only, matched by first+last name via the same
 // /api/chat/levels/update endpoint the Levels page uses.
 function renderPopupLevels() {
-  const editCls = isStaffUser ? ' editable' : '';
+  const editCls = (isStaffUser && !popupUser.readOnly) ? ' editable' : '';
 
   // Training personality is a per-person attribute, not per-program, so it
   // only needs rendering once — placed directly above Foundation on
@@ -1068,7 +1159,7 @@ function renderPopupLevels() {
     <div class="popup-levels-col">${personalityRow}</div>
     ${levelsHtml}
   `;
-  if (isStaffUser) attachPopupChipHandlers();
+  if (isStaffUser && !popupUser.readOnly) attachPopupChipHandlers();
 }
 
 async function savePopupLevelField(idx, cat, value) {
@@ -1154,6 +1245,16 @@ function closeRetreatPopup() { document.getElementById("retreatPopup").classList
 function setupMapZoomPan(initial) {
   const box = document.getElementById("mapBox");
   const svg = document.getElementById("mapSvg");
+  const geoSvg = document.getElementById("mapGeoSvg");
+  // Tap on a history dot (canvas) -- anything drawn in the svg handles its own clicks.
+  let downAt = null;
+  box.addEventListener("pointerdown", (e) => { downAt = { x: e.clientX, y: e.clientY }; });
+  svg.addEventListener("click", (e) => {
+    if (e.target.closest && e.target.closest(".user-dot-group, .dot-label, .retreat-hud")) return;
+    if (downAt && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 8) return; // was a drag
+    const d = historyHit(e.clientX, e.clientY);
+    if (d) openHistoryPopup(d);
+  });
   // Zoom is driven by the SVG's own viewBox rather than a CSS transform:
   // scale(). A CSS transform scales an already-rasterized composited layer
   // (blurry, and only re-sharpens on a forced repaint like a window resize);
@@ -1180,12 +1281,16 @@ function setupMapZoomPan(initial) {
   function applyNow() {
     clampCenter();
     const v = SIZE / mapScale;
-    svg.setAttribute("viewBox", `${cx - v / 2} ${cy - v / 2} ${v} ${v}`);
+    const vb = `${cx - v / 2} ${cy - v / 2} ${v} ${v}`;
+    svg.setAttribute("viewBox", vb);
+    geoSvg.setAttribute("viewBox", vb);
+    mapView = { cx, cy, v };
     if (mapScale !== lastVisualScale) {
       lastVisualScale = mapScale;
       updateDotVisuals(mapScale);
       updateRetreatVisuals(mapScale);
     }
+    drawHistory();
   }
   function pxToSvg(px) {
     const rect = box.getBoundingClientRect();
@@ -1421,6 +1526,7 @@ if (praRootEl) new ResizeObserver(fitMapBox).observe(praRootEl);
   new ResizeObserver(() => {
     updateDotVisuals(mapScale);
     updateRetreatVisuals(mapScale);
+    drawHistory();
   }).observe(document.getElementById("mapBox"));
 })();
 
@@ -1441,9 +1547,15 @@ if (praRootEl) new ResizeObserver(fitMapBox).observe(praRootEl);
     results.classList.remove("show");
     input.value = nameOf(d.user);
     input.blur();
+    const b = rotPt(d.baseX, d.baseY);
+    if (d.hist) {
+      const rr = histSpacingPx(120) * 0.62 * Math.sqrt(d.k) / pxPerSvgUnit(120), a = d.k * GOLDEN_ANGLE;
+      if (window.mapFocusOn) window.mapFocusOn(b.x + (d.k ? rr * Math.cos(a) : 0), b.y + (d.k ? rr * Math.sin(a) : 0), 120);
+      setTimeout(() => { historyFlash = d; drawHistory(); setTimeout(() => { historyFlash = null; drawHistory(); }, 1800); }, 750);
+      return;
+    }
     const r = currentDotRadius(120);
     const { dx, dy } = spreadOffset(d.n, d.angle, r, 120);
-    const b = rotPt(d.baseX, d.baseY);
     if (window.mapFocusOn) window.mapFocusOn(b.x + dx, b.y + dy, 120);
     // Flash their dot so it's obvious who you landed on.
     d.enlarge && setTimeout(() => { d.enlarge(); setTimeout(() => d.revert && d.revert(), 1400); }, 750);
@@ -1451,7 +1563,7 @@ if (praRootEl) new ResizeObserver(fitMapBox).observe(praRootEl);
   input.addEventListener("input", () => {
     const q = input.value.trim().toLowerCase();
     if (!q) { results.classList.remove("show"); return; }
-    matches = dotDescriptors.filter(d => d.user && nameOf(d.user).toLowerCase().includes(q)).slice(0, 12);
+    matches = dotDescriptors.concat(historyDots).filter(d => d.user && nameOf(d.user).toLowerCase().includes(q)).slice(0, 12);
     active = 0; render();
   });
   input.addEventListener("keydown", (e) => {
