@@ -33,8 +33,12 @@ window.PRALinkify = (function () {
   const TLDS = 'com|net|org|io|co|app|me|us|ca|uk|de|fr|es|it|nl|au|nz|info|biz|tv|ly|gg|ai|dev|xyz|edu|gov|mx|br|jp|ch|se|no|dk|fi|ie|be|at|pl|pt|in|link|site|online|store|shop|blog|page|live|fit|fitness|health|club|world|life|today|news|media|studio|video|social|community|academy|coach|training|email|tech|cloud|so|to|is|ws|am|fm|tt|yt|ig';
   // email | any-case http(s):// | www. | bare domain with a real ending
   const RE = new RegExp(String.raw`(^|[\s(>;\[])([a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}|https?:\/\/[^\s<]+|www\.[^\s<]+|(?:[a-z0-9-]+\.)+(?:${TLDS})(?::\d+)?(?:\/[^\s<]*)?(?=$|[\s<).,!?;:'"&\]]))`, 'gi');
+  // [Label](https://...) in protocol text = a named link ("Apple | Android").
+  const MD = /\[([^\]\n]{1,60})\]\((https?:\/\/[^\s)<]+)\)/g;
   return function (escaped, opts) {
-    return String(escaped || '').replace(RE, (all, pre, url) => {
+    const named = [];
+    const src = String(escaped || '').replace(MD, (m, label, u) => { named.push(`<a href="${u}" target="_blank" rel="noopener noreferrer" class="bubble-link">${label}</a>`); return `\u0000${named.length - 1}\u0000`; });
+    return src.replace(RE, (all, pre, url) => {
       let clean = url, trailing = '';
       // A closing &quot; or punctuation belongs to the sentence, not the link.
       const tm = clean.match(/((?:&quot;|&#39;|[).,!?;:\]])+)$/);
@@ -45,7 +49,7 @@ window.PRALinkify = (function () {
       const title = !isEmail && opts && opts.appTitle ? opts.appTitle(href) : null;
       if (title) return `${pre}<a href="${href}" class="bubble-link">${title}</a>${trailing}`;
       return `${pre}<a href="${href}" target="_blank" rel="noopener noreferrer" class="bubble-link">${clean}</a>${trailing}`;
-    });
+    }).replace(/\u0000(\d+)\u0000/g, (m, i) => named[+i]);
   };
 })();
 
