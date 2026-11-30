@@ -203,77 +203,83 @@ function drawHistory() {
   if (!historyDots.length || !mapView || !w || !h) return;
   const R = Math.min(w, h), k = R / mapView.v, offX = (w - R) / 2, offY = (h - R) / 2;
   const x0 = mapView.cx - mapView.v / 2, y0 = mapView.cy - mapView.v / 2;
-  const r = histDotPx(mapScale) / 2, c = histSpacingPx(mapScale) * 0.62;
+  const small = histDotPx(mapScale), full = dotPx(mapScale), c = histSpacingPx(mapScale) * 0.62;
   const vis = [];
   for (const d of historyDots) {
     const b = rotPt(d.baseX, d.baseY);
     let sx = offX + (b.x - x0) * k, sy = offY + (b.y - y0) * k;
     if (d.k) { const rr = c * Math.sqrt(d.k), a = d.k * GOLDEN_ANGLE; sx += rr * Math.cos(a); sy += rr * Math.sin(a); }
-    d.sx = sx; d.sy = sy; d.big = false; d.labelRect = null; d.hitR = r;
-    d.vis = !(sx < -40 || sy < -40 || sx > w + 40 || sy > h + 40);
+    d.sx = sx; d.sy = sy; d.labelRect = null;
+    d.vis = !(sx < -60 || sy < -60 || sx > w + 60 || sy > h + 60);
     if (d.vis) vis.push(d);
   }
-  // "Has room" = nobody (history or app dot) within the label gap, found with a
-  // grid so it stays cheap at world zoom where everything is on screen.
+  // Room around each person = distance to the nearest other dot (history or
+  // app user), found with a grid. Every one is a ninja icon, sized by that
+  // room: small where it's crowded, full size once it fits, and a name tag
+  // once there's as much room as the app users' tags need.
   const GAP = DOT_LABEL_MIN_GAP_PX, cell = new Map();
-  const ck = (x, y) => Math.floor(x / GAP) + "," + Math.floor(y / GAP);
   const others = [];
-  if (vis.length <= 400) {
-    const toCanvas = (wx, wy) => ({ x: offX + (wx - x0) * k, y: offY + (wy - y0) * k });
-    dotDescriptors.forEach(dd => { const cc = dotCurrentCenter(dd, mapScale); others.push(toCanvas(cc.x, cc.y)); });
-    vis.forEach(d => others.push({ x: d.sx, y: d.sy, d }));
-    others.forEach(o => { const key = ck(o.x, o.y); (cell.get(key) || cell.set(key, []).get(key)).push(o); });
-    vis.forEach(d => {
-      const gx = Math.floor(d.sx / GAP), gy = Math.floor(d.sy / GAP);
-      let near = Infinity;
-      for (let ix = gx - 1; ix <= gx + 1; ix++) for (let iy = gy - 1; iy <= gy + 1; iy++) {
-        for (const o of cell.get(ix + "," + iy) || []) { if (o.d === d) continue; const dist = Math.hypot(o.x - d.sx, o.y - d.sy); if (dist < near) near = dist; }
-      }
-      d.big = near >= GAP;
-    });
-  }
-  ctx.beginPath();
+  dotDescriptors.forEach(dd => { const cc = dotCurrentCenter(dd, mapScale); others.push({ x: offX + (cc.x - x0) * k, y: offY + (cc.y - y0) * k }); });
+  vis.forEach(d => others.push({ x: d.sx, y: d.sy, d }));
+  others.forEach(o => { const key = Math.floor(o.x / GAP) + "," + Math.floor(o.y / GAP); (cell.get(key) || cell.set(key, []).get(key)).push(o); });
+  vis.forEach(d => {
+    const gx = Math.floor(d.sx / GAP), gy = Math.floor(d.sy / GAP);
+    let near = Infinity;
+    for (let ix = gx - 1; ix <= gx + 1; ix++) for (let iy = gy - 1; iy <= gy + 1; iy++) {
+      for (const o of cell.get(ix + "," + iy) || []) { if (o.d === d) continue; const dist = Math.hypot(o.x - d.sx, o.y - d.sy); if (dist < near) near = dist; }
+    }
+    d.size = Math.max(small, Math.min(full, near * 0.9));
+    d.labeled = near >= GAP;
+    d.hitR = d.size / 2;
+  });
+  // Glow first (only where an icon has room), then the icons, then the tags.
   for (const d of vis) {
-    if (d.big) continue;
-    ctx.moveTo(d.sx + r, d.sy);
-    ctx.arc(d.sx, d.sy, r, 0, Math.PI * 2);
+    if (d.size < full * 0.8) continue;
+    const r = d.size / 2, g = ctx.createRadialGradient(d.sx, d.sy, r * 0.85, d.sx, d.sy, r * 1.9);
+    g.addColorStop(0, "rgba(255,255,255,0.75)"); g.addColorStop(0.35, "rgba(255,255,255,0.35)"); g.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(d.sx, d.sy, r * 1.9, 0, Math.PI * 2); ctx.fill();
   }
-  ctx.fillStyle = "rgba(225,236,242,0.92)";
-  ctx.fill();
-  ctx.lineWidth = 1.2;
-  ctx.strokeStyle = "#06121f";
-  ctx.stroke();
-  const bigR = dotPx(mapScale) / 2;
-  for (const d of vis) { if (d.big) { drawHistoryNinja(ctx, d, bigR); d.hitR = bigR; } }
+  const sprite = ninjaSprite();
+  for (const d of vis) {
+    const s = d.size;
+    if (sprite) ctx.drawImage(sprite, d.sx - s / 2, d.sy - s / 2, s, s);
+    else { ctx.beginPath(); ctx.arc(d.sx, d.sy, s / 2, 0, Math.PI * 2); ctx.fillStyle = "#000"; ctx.fill(); ctx.lineWidth = s * 0.12; ctx.strokeStyle = "#fff"; ctx.stroke(); }
+  }
+  for (const d of vis) if (d.labeled) drawHistoryLabel(ctx, d);
   if (historyFlash && historyFlash.vis) {
     ctx.beginPath();
-    ctx.arc(historyFlash.sx, historyFlash.sy, (historyFlash.big ? bigR : r) * 1.8, 0, Math.PI * 2);
+    ctx.arc(historyFlash.sx, historyFlash.sy, (historyFlash.size || small) * 0.9, 0, Math.PI * 2);
     ctx.lineWidth = 3; ctx.strokeStyle = "#009bff"; ctx.stroke();
   }
 }
+// The ninja icon is painted once (black disc, handstand art, white ring) and
+// stamped for every person -- one drawImage each keeps 1,700 of them cheap.
 const ninjaImg = new Image();
-ninjaImg.onload = () => drawHistory();
+let ninjaSpriteCanvas = null;
+ninjaImg.onload = () => { ninjaSpriteCanvas = null; drawHistory(); };
 ninjaImg.src = "/chat-app/assets/handstand.jpg";
+function ninjaSprite() {
+  if (ninjaSpriteCanvas) return ninjaSpriteCanvas;
+  if (!ninjaImg.complete || !ninjaImg.naturalWidth) return null;
+  const S = 128, R = S / 2, ring = S * 0.06;
+  const cv = document.createElement("canvas"); cv.width = cv.height = S;
+  const c = cv.getContext("2d");
+  c.save();
+  c.beginPath(); c.arc(R, R, R - ring / 2, 0, Math.PI * 2); c.fillStyle = "#000"; c.fill(); c.clip();
+  const iw = ninjaImg.naturalWidth, ih = ninjaImg.naturalHeight, f = Math.min((S - ring) / iw, (S - ring) / ih);
+  c.drawImage(ninjaImg, R - iw * f / 2, R - ih * f / 2, iw * f, ih * f);
+  c.restore();
+  c.beginPath(); c.arc(R, R, R - ring / 2, 0, Math.PI * 2); c.lineWidth = ring; c.strokeStyle = "#fff"; c.stroke();
+  ninjaSpriteCanvas = cv;
+  return cv;
+}
 let labelFont = null;
-function drawHistoryNinja(ctx, d, R) {
-  const { sx, sy } = d;
-  // white glow, same look as the app's plain-user dots
-  const g = ctx.createRadialGradient(sx, sy, R * 0.85, sx, sy, R * 1.9);
-  g.addColorStop(0, "rgba(255,255,255,0.75)"); g.addColorStop(0.35, "rgba(255,255,255,0.35)"); g.addColorStop(1, "rgba(255,255,255,0)");
-  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx, sy, R * 1.9, 0, Math.PI * 2); ctx.fill();
-  ctx.save();
-  ctx.beginPath(); ctx.arc(sx, sy, R, 0, Math.PI * 2); ctx.fillStyle = "#000"; ctx.fill(); ctx.clip();
-  if (ninjaImg.complete && ninjaImg.naturalWidth) {
-    const iw = ninjaImg.naturalWidth, ih = ninjaImg.naturalHeight, f = Math.min(2 * R / iw, 2 * R / ih);
-    ctx.drawImage(ninjaImg, sx - iw * f / 2, sy - ih * f / 2, iw * f, ih * f);
-  }
-  ctx.restore();
-  ctx.beginPath(); ctx.arc(sx, sy, R, 0, Math.PI * 2); ctx.lineWidth = R * 0.24; ctx.strokeStyle = "#fff"; ctx.stroke();
-  // name tag: #009bff leader up-right + HUD panel, same as the svg labels
+function drawHistoryLabel(ctx, d) {
   const name = [d.user.first, d.user.last].filter(Boolean).join(" ").trim().toUpperCase();
   if (!name) return;
   if (!labelFont) labelFont = "700 10.5px " + (getComputedStyle(document.documentElement).getPropertyValue("--font-secondary").trim() || "sans-serif");
-  const ang = -Math.PI / 4, x1 = sx + Math.cos(ang) * R, y1 = sy + Math.sin(ang) * R;
+  const R = d.size / 2, ang = -Math.PI / 4;
+  const x1 = d.sx + Math.cos(ang) * R, y1 = d.sy + Math.sin(ang) * R;
   const x2 = x1 + Math.cos(ang) * DOT_LABEL_LEADER_PX, y2 = y1 + Math.sin(ang) * DOT_LABEL_LEADER_PX;
   ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.lineWidth = 1.2; ctx.strokeStyle = "rgba(0,155,255,0.9)"; ctx.stroke();
   ctx.font = labelFont;
