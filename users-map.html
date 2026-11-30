@@ -26,16 +26,15 @@
      ("meet") inside it, so nothing is ever cut off. */
   .map-box { position: relative; width: 100%; height: 70vh; min-height: 300px; margin: 0 auto; overflow: hidden; touch-action: none; }
   .map-box svg, .map-box canvas { position: absolute; left: 6px; top: 6px; width: calc(100% - 12px); height: calc(100% - 12px); display: block; }
-  #mapSvg { cursor: grab; }
+  #mapSvg { cursor: default; }
   #mapGeoSvg, #mapCanvas { pointer-events: none; }
-  .map-box svg.panning { cursor: grabbing; }
   .water { fill: #0a1c30; }
   .continent { fill: #0a5c40; stroke: #00e0c6; stroke-width: 0.7; fill-rule: evenodd; vector-effect: non-scaling-stroke; }
   .continent-outline { fill: #2c5573; stroke: #00e0c6; stroke-width: 0.7; fill-rule: evenodd; vector-effect: non-scaling-stroke; }
   .state-line { fill: none; stroke: #00e0c6; stroke-width: 0.6; opacity: 0.55; vector-effect: non-scaling-stroke; }
   .grid-ring { fill: none; stroke: #5f727faa; stroke-width: 0.8; vector-effect: non-scaling-stroke; }
   .grid-line { stroke: #5f727faa; stroke-width: 0.8; vector-effect: non-scaling-stroke; }
-  .user-dot { fill: var(--pra-blue); stroke: #fff; stroke-width: 1; cursor: pointer; }
+  .user-dot { fill: var(--pra-blue); stroke: #fff; stroke-width: 1; cursor: default; }
   .user-dot-img { }
   .user-dot-ring { fill: none; stroke: var(--pra-blue); stroke-width: 1.5; }
   .empty-hint { text-align: center; color: var(--pra-dim); font-size: .85rem; margin-top: 14px; }
@@ -49,8 +48,8 @@
   @keyframes map-loading-bounce { 0%, 60%, 100% { opacity: .25; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-4px); } }
 
   /* ── Upcoming Retreats — tactical HUD-style map callouts ── */
-  .retreat-hud { cursor: pointer; }
-  .dot-label { cursor: pointer; }
+  .retreat-hud { cursor: default; }
+  .dot-label { cursor: default; }
   .dot-label-leader { stroke: #009bff; opacity: .9; }
   .dot-label-panel { fill: rgba(0,155,255,0.14); stroke: #009bff; }
   .dot-label:hover .dot-label-panel { fill: rgba(0,155,255,0.26); }
@@ -68,7 +67,7 @@
   .map-search { position: relative; max-width: 420px; margin: 0 auto 12px; }
   .map-search-results { display: none; position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 20; background: var(--pra-panel-2, #16161c); border: 1px solid var(--pra-border); border-radius: 10px; padding: 4px; max-height: 280px; overflow-y: auto; box-shadow: 0 8px 24px rgba(0,0,0,0.5); }
   .map-search-results.show { display: block; }
-  .map-search-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 7px; cursor: pointer; font-size: .85rem; }
+  .map-search-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 7px; cursor: default; font-size: .85rem; }
   .map-search-item:hover, .map-search-item.active { background: rgba(0,155,255,0.12); }
   .map-search-item .loc { color: var(--pra-dim); font-size: .74rem; margin-left: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 50%; }
   .popup-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.6); display: none; align-items: center; justify-content: center; z-index: 100; }
@@ -77,7 +76,7 @@
   #popup .popup-box { width: min(560px, calc(100vw - 24px)); max-height: 90vh; max-height: 90dvh; overflow-y: auto; box-sizing: border-box; }
   .popup-avatar { width: 84px; height: 84px; margin: 0; font-size: 1.8rem; }
   .avatar-wrap { position: relative; }
-  .avatar-edit-badge { position: absolute; top: -2px; right: -2px; width: 28px; height: 28px; border-radius: 50%; background: #12121f; border: 1.5px solid var(--pra-border); display: flex; align-items: center; justify-content: center; cursor: pointer; transition: border-color .15s; }
+  .avatar-edit-badge { position: absolute; top: -2px; right: -2px; width: 28px; height: 28px; border-radius: 50%; background: #12121f; border: 1.5px solid var(--pra-border); display: flex; align-items: center; justify-content: center; cursor: default; transition: border-color .15s; }
   .avatar-edit-badge:hover { border-color: var(--pra-blue); }
   .avatar-edit-badge svg { width: 14px; height: 14px; }
   .archetype-link { text-decoration: none; display: block; }
@@ -91,7 +90,7 @@
   .popup-level-chip .cat { font-family: var(--font-secondary); font-size: .62rem; color: var(--pra-dim); text-transform: uppercase; letter-spacing: .04em; flex: 1; }
   .popup-level-chip .chip-val { font-weight: 700; white-space: nowrap; }
   /* Coach/admin only — same editable-chip pattern as the Levels page. */
-  .popup-level-chip .chip-val.editable { cursor: pointer; border-radius: 5px; padding: 2px 6px; transition: background .15s; }
+  .popup-level-chip .chip-val.editable { cursor: default; border-radius: 5px; padding: 2px 6px; transition: background .15s; }
   .popup-level-chip .chip-val.editable:hover { background: rgba(0,155,255,0.15); }
   .popup-chip-val-input { width: 40px; font-size: .72rem; font-weight: 700; background: rgba(255,255,255,0.06); border: 1px solid var(--pra-blue); border-radius: 5px; color: #fff; text-align: center; padding: 2px 4px; }
   .popup-team-checkbox { display: inline-block; width: 14px; height: 14px; border: 1.5px solid var(--pra-dim); border-radius: 4px; vertical-align: middle; }
@@ -185,12 +184,12 @@ function histDotPx(scale) {
   return HIST_DOT_PX * (1 + 0.5 * t);
 }
 function histSpacingPx(scale) {
-  const t = Math.min(1, Math.max(0, Math.log2(scale) / Math.log2(16)));
-  // Past city zoom, same-city people keep spreading until each has room for its
-  // ninja icon + name tag (DOT_LABEL_MIN_GAP_PX) -- fully open by ~300x.
+  // Same-city people fan out one icon apart (never shrunk or stacked), and
+  // keep opening up past city zoom so their name tags fit -- fully by ~300x.
   const t2 = Math.min(1, Math.max(0, Math.log(scale / 16) / Math.log(300 / 16)));
-  return histDotPx(scale) * (0.75 + 0.6 * t) + t2 * 80;
+  return dotPx(scale) * 1.05 + t2 * 45;
 }
+const LABEL_DIRS = [[1, -1], [-1, -1], [1, 1], [-1, 1]]; // up-right first, like the app users' tags
 function drawHistory() {
   const cv = document.getElementById("mapCanvas");
   if (!cv) return;
@@ -204,70 +203,97 @@ function drawHistory() {
   if (!historyDots.length || !mapView || !w || !h) return;
   const R = Math.min(w, h), k = R / mapView.v, offX = (w - R) / 2, offY = (h - R) / 2;
   const x0 = mapView.cx - mapView.v / 2, y0 = mapView.cy - mapView.v / 2;
-  const small = histDotPx(mapScale), full = dotPx(mapScale), c = histSpacingPx(mapScale) * 0.62;
+  const size = dotPx(mapScale), c = histSpacingPx(mapScale);
   const vis = [];
   for (const d of historyDots) {
     const b = rotPt(d.baseX, d.baseY);
     let sx = offX + (b.x - x0) * k, sy = offY + (b.y - y0) * k;
     if (d.k) { const rr = c * Math.sqrt(d.k), a = d.k * GOLDEN_ANGLE; sx += rr * Math.cos(a); sy += rr * Math.sin(a); }
-    d.sx = sx; d.sy = sy; d.labelRect = null;
+    d.sx = sx; d.sy = sy; d.labelRect = null; d.size = size; d.hitR = size / 2;
     d.vis = !(sx < -60 || sy < -60 || sx > w + 60 || sy > h + 60);
     if (d.vis) vis.push(d);
   }
-  // Room around each person = distance to the nearest other dot (history or
-  // app user), found with a grid. Every one is a ninja icon, sized by that
-  // room: small where it's crowded, full size once it fits, and a name tag
-  // once there's as much room as the app users' tags need.
-  // Mid-gesture the room check runs at most every ~90ms (sizes in between are
-  // reused); a trailing pass after the gesture settles makes it exact.
+  if (!labelFont) labelFont = "700 10.5px " + (getComputedStyle(document.documentElement).getPropertyValue("--font-secondary").trim() || "sans-serif");
+  ctx.font = labelFont;
+  // Name tags: placed greedily wherever one fits without covering another
+  // ninja or tag (tries up-right, up-left, down-right, down-left). Re-placed
+  // at most every ~90ms mid-gesture, plus an exact pass once it settles.
   const now = performance.now();
   if (!roomAt || now - roomAt > 90) {
-    roomAt = now; roomScale = mapScale;
-    const GAP = DOT_LABEL_MIN_GAP_PX, cell = new Map(), K = 100000;
-    const add = (x, y, d) => { const key = Math.floor(x / GAP) * K + Math.floor(y / GAP); const a = cell.get(key); if (a) a.push(x, y, d); else cell.set(key, [x, y, d]); };
-    dotDescriptors.forEach(dd => { const cc = dotCurrentCenter(dd, mapScale); add(offX + (cc.x - x0) * k, offY + (cc.y - y0) * k, null); });
-    vis.forEach(d => add(d.sx, d.sy, d));
-    const G2 = GAP * GAP;
-    vis.forEach(d => {
-      const gx = Math.floor(d.sx / GAP), gy = Math.floor(d.sy / GAP);
-      let near2 = Infinity;
-      for (let ix = gx - 1; ix <= gx + 1; ix++) for (let iy = gy - 1; iy <= gy + 1; iy++) {
-        const a = cell.get(ix * K + iy);
-        if (!a) continue;
-        for (let j = 0; j < a.length; j += 3) {
-          if (a[j + 2] === d) continue;
-          const dx = a[j] - d.sx, dy = a[j + 1] - d.sy, q = dx * dx + dy * dy;
-          if (q < near2) near2 = q;
+    roomAt = now;
+    const CELL = 48, K = 100000, grid = new Map();
+    const addRect = (x, y, rw, rh) => {
+      for (let gx = Math.floor(x / CELL); gx <= Math.floor((x + rw) / CELL); gx++)
+        for (let gy = Math.floor(y / CELL); gy <= Math.floor((y + rh) / CELL); gy++) {
+          const key = gx * K + gy, a = grid.get(key);
+          if (a) a.push(x, y, rw, rh); else grid.set(key, [x, y, rw, rh]);
         }
+    };
+    const hits = (x, y, rw, rh) => {
+      for (let gx = Math.floor(x / CELL); gx <= Math.floor((x + rw) / CELL); gx++)
+        for (let gy = Math.floor(y / CELL); gy <= Math.floor((y + rh) / CELL); gy++) {
+          const a = grid.get(gx * K + gy);
+          if (!a) continue;
+          for (let j = 0; j < a.length; j += 4) if (x < a[j] + a[j + 2] && a[j] < x + rw && y < a[j + 1] + a[j + 3] && a[j + 1] < y + rh) return true;
+        }
+      return false;
+    };
+    const toC = (wx, wy) => ({ x: offX + (wx - x0) * k, y: offY + (wy - y0) * k });
+    const ir = size * 0.42; // icon footprint (a bit inside the ring, so touching neighbours don't block)
+    dotDescriptors.forEach(dd => {
+      const cc = dotCurrentCenter(dd, mapScale), p = toC(cc.x, cc.y);
+      addRect(p.x - ir, p.y - ir, ir * 2, ir * 2);
+      const L = dd.label;
+      if (L && L.g.style.display !== "none") {
+        const a = toC(+L.rect.getAttribute("x"), +L.rect.getAttribute("y"));
+        addRect(a.x, a.y, (+L.rect.getAttribute("width")) * k, (+L.rect.getAttribute("height")) * k);
       }
-      const near = Math.sqrt(near2);
-      d.size = Math.max(small, Math.min(full, near * 0.9));
-      d.labeled = near2 >= G2;
     });
+    vis.forEach(d => addRect(d.sx - ir, d.sy - ir, ir * 2, ir * 2));
+    const order = vis.slice().sort((a, b) => (b.hasLevels - a.hasLevels) || (a.order - b.order));
+    for (const d of order) {
+      d.labelDir = -1;
+      if (d.tw == null) d.tw = ctx.measureText(labelName(d)).width;
+      if (!d.tw) continue;
+      for (let i = 0; i < LABEL_DIRS.length; i++) {
+        const g = labelGeom(d, LABEL_DIRS[i]);
+        if (g.rx < 0 || g.ry < 0 || g.rx + g.rw > w || g.ry + g.hh > h) continue;
+        if (hits(g.rx, g.ry, g.rw, g.hh)) continue;
+        addRect(g.rx, g.ry, g.rw, g.hh);
+        d.labelDir = i;
+        break;
+      }
+    }
   } else {
     clearTimeout(roomTrailing);
     roomTrailing = setTimeout(() => { roomAt = 0; drawHistory(); }, 120);
   }
-  vis.forEach(d => { if (!d.size) d.size = small; d.hitR = d.size / 2; });
-  // Glow first (only where an icon has room), then the icons, then the tags.
-  for (const d of vis) {
-    if (d.size < full * 0.8) continue;
-    const r = d.size / 2, g = ctx.createRadialGradient(d.sx, d.sy, r * 0.85, d.sx, d.sy, r * 1.9);
+  // Glow, then the icons (one pre-drawn sprite stamped per person), then tags.
+  const r = size / 2;
+  if (vis.length < 600) for (const d of vis) {
+    const g = ctx.createRadialGradient(d.sx, d.sy, r * 0.85, d.sx, d.sy, r * 1.9);
     g.addColorStop(0, "rgba(255,255,255,0.75)"); g.addColorStop(0.35, "rgba(255,255,255,0.35)"); g.addColorStop(1, "rgba(255,255,255,0)");
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(d.sx, d.sy, r * 1.9, 0, Math.PI * 2); ctx.fill();
   }
   const sprite = ninjaSprite();
   for (const d of vis) {
-    const s = d.size;
-    if (sprite) ctx.drawImage(sprite, d.sx - s / 2, d.sy - s / 2, s, s);
-    else { ctx.beginPath(); ctx.arc(d.sx, d.sy, s / 2, 0, Math.PI * 2); ctx.fillStyle = "#000"; ctx.fill(); ctx.lineWidth = s * 0.12; ctx.strokeStyle = "#fff"; ctx.stroke(); }
+    if (sprite) ctx.drawImage(sprite, d.sx - r, d.sy - r, size, size);
+    else { ctx.beginPath(); ctx.arc(d.sx, d.sy, r, 0, Math.PI * 2); ctx.fillStyle = "#000"; ctx.fill(); ctx.lineWidth = size * 0.12; ctx.strokeStyle = "#fff"; ctx.stroke(); }
   }
-  for (const d of vis) if (d.labeled) drawHistoryLabel(ctx, d);
+  for (const d of vis) if (d.labelDir >= 0) drawHistoryLabel(ctx, d);
   if (historyFlash && historyFlash.vis) {
     ctx.beginPath();
-    ctx.arc(historyFlash.sx, historyFlash.sy, (historyFlash.size || small) * 0.9, 0, Math.PI * 2);
+    ctx.arc(historyFlash.sx, historyFlash.sy, size * 0.9, 0, Math.PI * 2);
     ctx.lineWidth = 3; ctx.strokeStyle = "#009bff"; ctx.stroke();
   }
+}
+function labelName(d) { return [d.user.first, d.user.last].filter(Boolean).join(" ").trim().toUpperCase(); }
+function labelGeom(d, [dx, dy]) {
+  const R = d.size / 2, s = Math.SQRT1_2;
+  const x1 = d.sx + dx * s * R, y1 = d.sy + dy * s * R;
+  const x2 = x1 + dx * s * DOT_LABEL_LEADER_PX, y2 = y1 + dy * s * DOT_LABEL_LEADER_PX;
+  const padX = 7, hh = 19, rw = d.tw + padX * 2;
+  return { x1, y1, x2, y2, rx: dx > 0 ? x2 : x2 - rw, ry: y2 - hh / 2, rw, hh, padX };
 }
 // The ninja icon is painted once (black disc, handstand art, white ring) and
 // stamped for every person -- one drawImage each keeps 1,700 of them cheap.
@@ -275,6 +301,7 @@ const ninjaImg = new Image();
 let ninjaSpriteCanvas = null;
 ninjaImg.onload = () => { ninjaSpriteCanvas = null; drawHistory(); };
 ninjaImg.src = "/chat-app/assets/handstand.jpg";
+document.fonts?.ready.then(() => { historyDots.forEach(d => { d.tw = null; }); roomAt = 0; drawHistory(); });
 function ninjaSprite() {
   if (ninjaSpriteCanvas) return ninjaSpriteCanvas;
   if (!ninjaImg.complete || !ninjaImg.naturalWidth) return null;
@@ -292,20 +319,12 @@ function ninjaSprite() {
 }
 let labelFont = null;
 function drawHistoryLabel(ctx, d) {
-  const name = [d.user.first, d.user.last].filter(Boolean).join(" ").trim().toUpperCase();
-  if (!name) return;
-  if (!labelFont) labelFont = "700 10.5px " + (getComputedStyle(document.documentElement).getPropertyValue("--font-secondary").trim() || "sans-serif");
-  const R = d.size / 2, ang = -Math.PI / 4;
-  const x1 = d.sx + Math.cos(ang) * R, y1 = d.sy + Math.sin(ang) * R;
-  const x2 = x1 + Math.cos(ang) * DOT_LABEL_LEADER_PX, y2 = y1 + Math.sin(ang) * DOT_LABEL_LEADER_PX;
-  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.lineWidth = 1.2; ctx.strokeStyle = "rgba(0,155,255,0.9)"; ctx.stroke();
-  ctx.font = labelFont;
-  const tw = ctx.measureText(name).width, padX = 7, hh = 19;
-  const rx = x2, ry = y2 - hh / 2, rw = tw + padX * 2;
-  ctx.fillStyle = "rgba(0,155,255,0.14)"; ctx.fillRect(rx, ry, rw, hh);
-  ctx.lineWidth = 1; ctx.strokeStyle = "#009bff"; ctx.strokeRect(rx + 0.5, ry + 0.5, rw - 1, hh - 1);
-  ctx.fillStyle = "#fff"; ctx.textBaseline = "middle"; ctx.fillText(name, rx + padX, y2 + 0.5);
-  d.labelRect = { x: rx, y: ry, w: rw, h: hh };
+  const g = labelGeom(d, LABEL_DIRS[d.labelDir]);
+  ctx.beginPath(); ctx.moveTo(g.x1, g.y1); ctx.lineTo(g.x2, g.y2); ctx.lineWidth = 1.2; ctx.strokeStyle = "rgba(0,155,255,0.9)"; ctx.stroke();
+  ctx.fillStyle = "rgba(0,155,255,0.14)"; ctx.fillRect(g.rx, g.ry, g.rw, g.hh);
+  ctx.lineWidth = 1; ctx.strokeStyle = "#009bff"; ctx.strokeRect(g.rx + 0.5, g.ry + 0.5, g.rw - 1, g.hh - 1);
+  ctx.fillStyle = "#fff"; ctx.textBaseline = "middle"; ctx.fillText(labelName(d), g.rx + g.padX, g.y2 + 0.5);
+  d.labelRect = { x: g.rx, y: g.ry, w: g.rw, h: g.hh };
 }
 function historyHit(clientX, clientY) {
   const cv = document.getElementById("mapCanvas");
@@ -324,12 +343,13 @@ function historyHit(clientX, clientY) {
 }
 function setHistoryDots(rows) {
   const clusters = new Map();
+  let historyOrder = 0;
   historyDots = (rows || []).map(([id, first, last, lat, lng, city, region, country, hasLevels]) => {
     const { x, y } = project(lng, lat);
     const key = lat.toFixed(2) + "," + lng.toFixed(2);
     const n = clusters.get(key) || 0;
     clusters.set(key, n + 1);
-    return { hist: true, id, baseX: x, baseY: y, k: n, user: { first, last, city, region, country }, hasLevels };
+    return { hist: true, id, baseX: x, baseY: y, k: n, order: historyOrder++, user: { first, last, city, region, country }, hasLevels: hasLevels ? 1 : 0, tw: null };
   });
   drawHistory();
 }
@@ -1046,7 +1066,7 @@ async function drawUsers() {
 
       const clickTarget = document.createElementNS(NS, "g");
       clickTarget.setAttribute("class", "user-dot-group");
-      clickTarget.style.cursor = "pointer";
+      clickTarget.style.cursor = "default";
       clickTarget.style.overflow = "visible";
       // Filter on the group instead of children — group bounding box is larger,
       // giving the SVG filter region room to render the full glow at all zoom
@@ -1635,7 +1655,7 @@ if (praRootEl) new ResizeObserver(fitMapBox).observe(praRootEl);
     input.blur();
     const b = rotPt(d.baseX, d.baseY);
     if (d.hist) {
-      const rr = histSpacingPx(120) * 0.62 * Math.sqrt(d.k) / pxPerSvgUnit(120), a = d.k * GOLDEN_ANGLE;
+      const rr = histSpacingPx(120) * Math.sqrt(d.k) / pxPerSvgUnit(120), a = d.k * GOLDEN_ANGLE;
       if (window.mapFocusOn) window.mapFocusOn(b.x + (d.k ? rr * Math.cos(a) : 0), b.y + (d.k ? rr * Math.sin(a) : 0), 120);
       setTimeout(() => { historyFlash = d; drawHistory(); setTimeout(() => { historyFlash = null; drawHistory(); }, 1800); }, 750);
       return;
