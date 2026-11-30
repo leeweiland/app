@@ -206,7 +206,7 @@ function drawHistory() {
   const size = dotPx(mapScale), c = histSpacingPx(mapScale);
   const vis = [];
   for (const d of historyDots) {
-    const b = rotPt(d.baseX, d.baseY);
+    const b = rotPt(d.baseX + d.wx, d.baseY + d.wy);
     let sx = offX + (b.x - x0) * k, sy = offY + (b.y - y0) * k;
     if (d.k) { const rr = c * Math.sqrt(d.k), a = d.k * GOLDEN_ANGLE; sx += rr * Math.cos(a); sy += rr * Math.sin(a); }
     d.sx = sx; d.sy = sy; d.labelRect = null; d.size = size; d.hitR = size / 2;
@@ -358,15 +358,29 @@ function historyHit(clientX, clientY) {
   }
   return best;
 }
+// Small same-place groups (a few people in one city) fan out on screen, one
+// icon apart. Big ones (e.g. ~370 gym people in Anchorage) instead spread
+// across the city itself (~1.2 km apart on the ground), so they read as a
+// crowd at world zoom and open up into separate people as you zoom in --
+// rather than a screen-sized fan blanketing the whole map.
+const BIG_CLUSTER = 12;
+const KM = MAX_RADIUS / 20015; // map units per km (pole to pole = 20,015 km)
 function setHistoryDots(rows) {
-  const clusters = new Map();
+  const counts = new Map(), seen = new Map();
+  const keyOf = (lat, lng) => lat.toFixed(2) + "," + lng.toFixed(2);
+  (rows || []).forEach(r => { const key = keyOf(r[3], r[4]); counts.set(key, (counts.get(key) || 0) + 1); });
   let historyOrder = 0;
   historyDots = (rows || []).map(([id, first, last, lat, lng, city, region, country, hasLevels]) => {
     const { x, y } = project(lng, lat);
-    const key = lat.toFixed(2) + "," + lng.toFixed(2);
-    const n = clusters.get(key) || 0;
-    clusters.set(key, n + 1);
-    return { hist: true, id, baseX: x, baseY: y, k: n, order: historyOrder++, user: { first, last, city, region, country }, hasLevels: hasLevels ? 1 : 0, tw: null };
+    const key = keyOf(lat, lng);
+    const n = seen.get(key) || 0;
+    seen.set(key, n + 1);
+    const d = { hist: true, id, baseX: x, baseY: y, k: n, wx: 0, wy: 0, order: historyOrder++, user: { first, last, city, region, country }, hasLevels: hasLevels ? 1 : 0, tw: null };
+    if (counts.get(key) > BIG_CLUSTER) {
+      const rr = 1.2 * KM * Math.sqrt(n), a = n * GOLDEN_ANGLE;
+      d.wx = rr * Math.cos(a); d.wy = rr * Math.sin(a); d.k = 0; d.cityFan = true;
+    }
+    return d;
   });
   drawHistory();
 }
@@ -1671,6 +1685,12 @@ if (praRootEl) new ResizeObserver(fitMapBox).observe(praRootEl);
     results.classList.remove("show");
     input.value = nameOf(d.user);
     input.blur();
+    if (d.hist && d.cityFan) {
+      const c = rotPt(d.baseX + d.wx, d.baseY + d.wy);
+      if (window.mapFocusOn) window.mapFocusOn(c.x, c.y, 2000);
+      setTimeout(() => { historyFlash = d; drawHistory(); setTimeout(() => { historyFlash = null; drawHistory(); }, 1800); }, 750);
+      return;
+    }
     const b = rotPt(d.baseX, d.baseY);
     if (d.hist) {
       const rr = histSpacingPx(120) * Math.sqrt(d.k) / pxPerSvgUnit(120), a = d.k * GOLDEN_ANGLE;

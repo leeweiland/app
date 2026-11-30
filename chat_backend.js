@@ -1245,7 +1245,7 @@ async function buildHistoryGeo() {
       rows.slice(1).forEach(row => {
         const g = i => (i >= 0 ? String(row[i] || "").trim() : "");
         const text = [g(cCity), g(cState), g(cCountry)].filter(Boolean).join(", ");
-        const loc = { text, ip: g(cIp) };
+        const loc = { text, ip: g(cIp), hasCity: !!g(cCity) };
         if (!loc.text && !loc.ip) return;
         if (text && tabs[ti].startsWith("GYM")) gymCities[text] = (gymCities[text] || 0) + 1;
         const em = g(cE).toLowerCase(), nk = nameKey(g(cF), g(cL));
@@ -1254,7 +1254,9 @@ async function buildHistoryGeo() {
         if (g(cF) && !byName.has(nk)) byName.set(nk, loc);
       });
     });
-    const gymText = Object.entries(gymCities).sort((a, b) => b[1] - a[1])[0]?.[0] || "";
+    // The gym is in Anchorage (Lee, 2026-11-30): gym people with no address, and
+    // Alaska rows that only say the state, go there -- not to the middle of Alaska.
+    const gymText = "Anchorage, Alaska, United States";
     const geocodes = readJson(MAP_GEOCODE_FILE, {});
     const prev = readJson(HISTORY_GEO_FILE, { people: {} }).people || {};
     const out = {};
@@ -1264,7 +1266,9 @@ async function buildHistoryGeo() {
       const loc = byEmail.get(String(person.email || "").toLowerCase()) || byName.get(nameKey(person.first, person.last));
       let text = loc?.text || "";
       const ip = loc?.ip || "";
-      if (!text && !ip && (person.programs || []).includes("gym")) text = gymText;
+      const isGym = (person.programs || []).includes("gym");
+      if (!text && !ip && isGym) text = gymText;
+      if (text && !loc?.hasCity && (isGym || /\balaska\b|\bak\b/i.test(text))) text = gymText;
       let geo = null;
       if (text) {
         const key = text.toLowerCase();
@@ -1313,6 +1317,7 @@ function historyMapRows(points, staff) {
     if (!g) continue;
     const nk = nameKey(p.first, p.last);
     if (taken.has(nk) || sheetBlacklistedNames.has(nk) || emails.has(String(p.email || "").toLowerCase())) continue;
+    if (/\btest(ing)?\b/i.test(`${p.first} ${p.last}`) || nk === nameKey("first", "last")) continue; // test entries
     taken.add(nk);
     const hasLevels = p.levels && Object.keys(p.levels).length ? 1 : 0;
     rows.push([p.id, p.first || "", staff ? (p.last || "") : null, +g.lat.toFixed(4), +g.lng.toFixed(4), g.city, g.region, g.country, hasLevels]);
