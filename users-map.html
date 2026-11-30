@@ -176,6 +176,7 @@ let mapView = null; // { cx, cy, v } -- current viewBox, for the canvas layer
 // people fan out in a tight sunflower that opens up as you zoom in; tapping
 // one fetches their card (place + levels) on demand.
 let historyDots = [];
+let roomAt = 0, roomScale = 0, roomTrailing = null;
 let historyFlash = null;
 const HIST_DOT_PX = 11;
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
@@ -217,21 +218,37 @@ function drawHistory() {
   // app user), found with a grid. Every one is a ninja icon, sized by that
   // room: small where it's crowded, full size once it fits, and a name tag
   // once there's as much room as the app users' tags need.
-  const GAP = DOT_LABEL_MIN_GAP_PX, cell = new Map();
-  const others = [];
-  dotDescriptors.forEach(dd => { const cc = dotCurrentCenter(dd, mapScale); others.push({ x: offX + (cc.x - x0) * k, y: offY + (cc.y - y0) * k }); });
-  vis.forEach(d => others.push({ x: d.sx, y: d.sy, d }));
-  others.forEach(o => { const key = Math.floor(o.x / GAP) + "," + Math.floor(o.y / GAP); (cell.get(key) || cell.set(key, []).get(key)).push(o); });
-  vis.forEach(d => {
-    const gx = Math.floor(d.sx / GAP), gy = Math.floor(d.sy / GAP);
-    let near = Infinity;
-    for (let ix = gx - 1; ix <= gx + 1; ix++) for (let iy = gy - 1; iy <= gy + 1; iy++) {
-      for (const o of cell.get(ix + "," + iy) || []) { if (o.d === d) continue; const dist = Math.hypot(o.x - d.sx, o.y - d.sy); if (dist < near) near = dist; }
-    }
-    d.size = Math.max(small, Math.min(full, near * 0.9));
-    d.labeled = near >= GAP;
-    d.hitR = d.size / 2;
-  });
+  // Mid-gesture the room check runs at most every ~90ms (sizes in between are
+  // reused); a trailing pass after the gesture settles makes it exact.
+  const now = performance.now();
+  if (!roomAt || now - roomAt > 90) {
+    roomAt = now; roomScale = mapScale;
+    const GAP = DOT_LABEL_MIN_GAP_PX, cell = new Map(), K = 100000;
+    const add = (x, y, d) => { const key = Math.floor(x / GAP) * K + Math.floor(y / GAP); const a = cell.get(key); if (a) a.push(x, y, d); else cell.set(key, [x, y, d]); };
+    dotDescriptors.forEach(dd => { const cc = dotCurrentCenter(dd, mapScale); add(offX + (cc.x - x0) * k, offY + (cc.y - y0) * k, null); });
+    vis.forEach(d => add(d.sx, d.sy, d));
+    const G2 = GAP * GAP;
+    vis.forEach(d => {
+      const gx = Math.floor(d.sx / GAP), gy = Math.floor(d.sy / GAP);
+      let near2 = Infinity;
+      for (let ix = gx - 1; ix <= gx + 1; ix++) for (let iy = gy - 1; iy <= gy + 1; iy++) {
+        const a = cell.get(ix * K + iy);
+        if (!a) continue;
+        for (let j = 0; j < a.length; j += 3) {
+          if (a[j + 2] === d) continue;
+          const dx = a[j] - d.sx, dy = a[j + 1] - d.sy, q = dx * dx + dy * dy;
+          if (q < near2) near2 = q;
+        }
+      }
+      const near = Math.sqrt(near2);
+      d.size = Math.max(small, Math.min(full, near * 0.9));
+      d.labeled = near2 >= G2;
+    });
+  } else {
+    clearTimeout(roomTrailing);
+    roomTrailing = setTimeout(() => { roomAt = 0; drawHistory(); }, 120);
+  }
+  vis.forEach(d => { if (!d.size) d.size = small; d.hitR = d.size / 2; });
   // Glow first (only where an icon has room), then the icons, then the tags.
   for (const d of vis) {
     if (d.size < full * 0.8) continue;
