@@ -461,9 +461,9 @@
         <div class="protocol-head-controls-right">
           <button class="icon-btn text-btn" id="resetFlowBtn" title="Reset: clear this whole flow" style="display:none">Reset</button>
           <button class="icon-btn text-btn" id="aiGenerateBtn" title="AI: build a workout plan from a description" style="display:none">Generate</button>
-          <button class="icon-btn text-btn" id="applyProtocolBtn" title="Apply this protocol to a student (or everyone without one)" style="display:none">Apply</button>
           <button class="icon-btn text-btn" id="saveTemplateBtn" title="Save this protocol as a reusable template" style="display:none">Save</button>
-          <button class="icon-btn text-btn" id="loadTemplateBtn" title="Saved protocols (edit in the Flow Builder, or apply)" style="display:none">Saved Protocols</button>
+          <button class="icon-btn text-btn" id="applyProtocolBtn" title="Apply this protocol to a student (or everyone without one)" style="display:none">Apply To</button>
+          <button class="icon-btn text-btn" id="loadTemplateBtn" title="Saved protocols (tap one to open it)" style="display:none">Saved Protocols</button>
           <button class="icon-btn text-btn" id="studentProtocolsBtn" title="Student custom protocols (built from their old custom pages)" style="display:none">Student Protocols</button>
           <button class="icon-btn text-btn" id="lowTicketFolderBtn" title="Low-ticket programs (Handstand Protocol...)" style="display:none">Low Ticket Protocols</button>
           <button class="icon-btn" id="deleteProtocolBtn" title="Delete this protocol" style="display:none;color:#ff5c5c"><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M4.5 7h15M9.5 7V5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v2M6.5 7l.8 12a1.5 1.5 0 0 0 1.5 1.4h6.4a1.5 1.5 0 0 0 1.5-1.4l.8-12" stroke="#ff5c5c" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 11v6M14 11v6" stroke="#ff5c5c" stroke-width="1.6" stroke-linecap="round"/></svg></button>
@@ -743,7 +743,7 @@
   <div class="modal-backdrop" id="studentProtocolsModal">
     <div class="pra-panel modal-box">
       <div class="pra-h2" style="margin-bottom:6px">Student Custom Protocols</div>
-      <div class="pra-muted" style="font-size:.78rem;margin-bottom:10px">Built from each student's custom page. Edit opens that student's own protocol; Apply puts it on the one you have open.</div>
+      <div class="pra-muted" style="font-size:.78rem;margin-bottom:10px">Built from each student's custom page. Tap one to open it; use Apply To inside to put it on a student.</div>
       <input class="pra-input" id="studentProtocolsSearch" placeholder="Search students..." style="margin-bottom:8px"/>
       <div id="studentProtocolsResults" class="modal-scroll-body"></div>
       <button class="pra-btn pra-btn-ghost" style="margin-top:14px;width:100%;flex-shrink:0" onclick="closeModal('studentProtocolsModal')">Cancel</button>
@@ -766,7 +766,7 @@
   <div class="modal-backdrop" id="loadProtocolTemplateModal">
     <div class="pra-panel modal-box">
       <div class="pra-h2" style="margin-bottom:6px">Saved Protocols</div>
-      <div class="pra-muted" style="font-size:.78rem;margin-bottom:10px">Tap one to open it in the Flow Builder; Apply puts it on the one you have open.</div>
+      <div class="pra-muted" style="font-size:.78rem;margin-bottom:10px">Tap one to open it. Use Apply To inside to put it on a student.</div>
       <button class="pra-btn pra-btn-ghost" id="newBlankProtocolBtn" style="width:100%;margin-bottom:10px;flex-shrink:0">+ New blank protocol in the Flow Builder</button>
       <input class="pra-input" id="protocolTemplateSearch" placeholder="Search saved protocols..." autocomplete="off" style="margin-bottom:8px;flex-shrink:0"/>
       <div id="protocolTemplateResults" class="modal-scroll-body"></div>
@@ -3420,7 +3420,6 @@ async function renderStudentProtocolList(filterOnly) {
         <div class="template-item-title">${escapeHtml(t.studentName || t.name)}${t.accountId ? ' <span style="color:#009bff;font-weight:600;font-size:.72rem">&middot; in app</span>' : ''}</div>
         <div class="template-item-text">${t.days} day${t.days === 1 ? '' : 's'} &middot; ${t.videos} video${t.videos === 1 ? '' : 's'} &middot; ${escapeHtml(t.pageTitle || '')}</div>
       </div>
-      ${SP_APPLY_BTN}
       ${SP_DELETE_BTN}
     </div>
   `).join('');
@@ -3428,7 +3427,6 @@ async function renderStudentProtocolList(filterOnly) {
     const t = rows.find(x => x.id === row.dataset.id);
     row.style.cursor = 'pointer';
     row.onclick = (e) => { if (e.target.closest('button, a')) return; editStudentProtocol(t); };
-    row.querySelector('.sp-apply').onclick = () => confirmApplyStudentProtocol(t);
     row.querySelector('.template-delete-btn').onclick = () => deleteSavedProtocol(t, () => renderStudentProtocolList());
   });
 }
@@ -3476,10 +3474,14 @@ async function openInFlowBuilder(t, modalId) {
   // A program template is edited in place in its own editor -- never copied
   // into the Flow Builder draft, so auto-apply doesn't come into it.
   if (t.kind === 'program') { closeModal(modalId); return openTemplateEditor(t); }
-  if (await flowBuilderAutoApplyOn(`opening "${t.name}"`)) return;
+  // Opened in place, like a student's saved program: edits save to that saved
+  // protocol and the Flow Builder draft (and its auto-apply) is untouched, so
+  // tapping a protocol always just opens it (Lee, 2026-11-30).
   closeModal(modalId);
-  if (builderMode !== 'true') await setProtocolMode('flow', true);
-  await loadProtocolTemplateOntoPage(t, modalId);
+  editingProgram = { id: t.id, name: t.name, studentName: t.name };
+  builderMode = '';
+  await setProtocolMode('flow', 'program');
+  await loadProtocolTemplateOntoPage(t, modalId, true);
 }
 // Reset icon: clears whatever flow is open -- the Flow Builder draft, a
 // student's protocol, or your own. Only this record; a saved protocol it was
@@ -3678,7 +3680,6 @@ async function renderProtocolTemplateList(filterOnly) {
         <div class="template-item-title">${escapeHtml(t.name)}</div>
         <div class="template-item-text">${t.stepCount} step${t.stepCount === 1 ? '' : 's'} · ${new Date(t.createdAt).toLocaleDateString()}</div>
       </div>
-      ${SP_APPLY_BTN}
       ${SP_DELETE_BTN}
     </div>
   `).join('');
@@ -3688,7 +3689,6 @@ async function renderProtocolTemplateList(filterOnly) {
     row.style.cursor = 'default';
     row.style.cursor = 'pointer';
     row.onclick = (e) => { if (e.target.closest('button, a')) return; openInFlowBuilder(t, 'loadProtocolTemplateModal'); };
-    row.querySelector('.sp-apply').onclick = () => confirmApplyStudentProtocol(t, 'loadProtocolTemplateModal');
     row.querySelector('.template-delete-btn').onclick = () => deleteSavedProtocol(t, () => renderProtocolTemplateList());
   });
 }
