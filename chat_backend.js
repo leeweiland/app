@@ -4268,9 +4268,12 @@ const PROGRAM_APP_BUTTONS_DEFAULTS = {
 };
 const DRIP_UNIT_MS = { minutes: 60000, hours: 3600000, days: 86400000 };
 const PUBLIC_SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?$/;
-// The program (not a per-student protocol) whose public CRM page is /p/<slug>.
+// The template whose public CRM page is /p/<slug>: a program (settings) or a
+// regular saved protocol (pageSettings -- quizzes/homework stay normal Flow
+// Builder protocols, not low-ticket programs; Lee, 2026-11-30).
+const pageSettingsOf = t => (t && (t.settings || t.pageSettings)) || null;
 function findTemplateByPublicSlug(templates, slug) {
-  return templates.find(t => t.kind !== "student" && t.settings && t.settings.publicSlug === slug) || null;
+  return templates.find(t => t.kind !== "student" && pageSettingsOf(t) && pageSettingsOf(t).publicSlug === slug) || null;
 }
 function programSettings(template) {
   const s = { ...PROGRAM_SETTINGS_DEFAULTS, ...(template?.settings || {}) };
@@ -5446,7 +5449,7 @@ export async function handleChatRequest(req, res, url) {
       if (!PUBLIC_SLUG_RE.test(slug)) return sendJson(res, 400, { error: "Bad slug" });
       const st = findTemplateByPublicSlug(readJson(PROTOCOL_TEMPLATES_FILE, []), slug);
       if (!st || !Array.isArray(st.steps)) return sendJson(res, 404, { error: "No template" });
-      return sendJson(res, 200, { ...st, settings: programSettings(st) });
+      return sendJson(res, 200, { ...st, settings: programSettings({ settings: pageSettingsOf(st) }) });
     }
     const sku = String(url.searchParams.get("sku") || "hc21");
     if (!PRODUCTS[sku]) return sendJson(res, 400, { error: "Unknown product" });
@@ -8515,7 +8518,7 @@ export async function handleChatRequest(req, res, url) {
         catch (e) { return sendJson(res, 400, { error: e.message }); }
         // One public page per link: refuse a slug another template already has.
         if (nextSettings.publicSlug) {
-          const clash = templates.find(t => t.id !== template.id && t.kind !== "student" && t.settings && t.settings.publicSlug === nextSettings.publicSlug);
+          const clash = templates.find(t => t.id !== template.id && t.kind !== "student" && pageSettingsOf(t) && pageSettingsOf(t).publicSlug === nextSettings.publicSlug);
           if (clash) return sendJson(res, 400, { error: `Public page link "${nextSettings.publicSlug}" is already used by "${clash.name}"` });
         }
         template.settings = nextSettings;
