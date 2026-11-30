@@ -305,3 +305,8 @@ html, body { background: var(--pra-black); }
 .pra-close-x { margin: -8px -8px 0 0; width: 34px; height: 34px; flex-shrink: 0; border-radius: 50%; border: 1px solid var(--pra-border); background: rgba(16,16,20,0.88); color: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; }
 .pra-close-x:hover { border-color: var(--pra-blue); }
 .pra-close-x svg { width: 14px; height: 14px; }
+
+/* Links made by PRALinkify (chat-header.js) outside the chat page too --
+   protocol/program text in the PRA blue, never the browser default. */
+.bubble-link { color: var(--pra-blue, #009bff); text-decoration: underline; word-break: break-word; }
+.bubble-link:visited { color: var(--pra-blue, #009bff); }
