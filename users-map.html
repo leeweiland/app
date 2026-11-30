@@ -30,11 +30,11 @@
   #mapGeoSvg, #mapCanvas { pointer-events: none; }
   .map-box svg.panning { cursor: grabbing; }
   .water { fill: #0a1c30; }
-  .continent { fill: #0a5c40; stroke: #00e0c6; stroke-width: 0.6; fill-rule: evenodd; }
-  .continent-outline { fill: #2c5573; stroke: #00e0c6; stroke-width: 0.6; fill-rule: evenodd; }
-  .state-line { fill: none; stroke: #00e0c6; stroke-width: 0.25; opacity: 0.55; }
-  .grid-ring { fill: none; stroke: #5f727faa; stroke-width: 0.8; }
-  .grid-line { stroke: #5f727faa; stroke-width: 0.8; }
+  .continent { fill: #0a5c40; stroke: #00e0c6; stroke-width: 0.7; fill-rule: evenodd; vector-effect: non-scaling-stroke; }
+  .continent-outline { fill: #2c5573; stroke: #00e0c6; stroke-width: 0.7; fill-rule: evenodd; vector-effect: non-scaling-stroke; }
+  .state-line { fill: none; stroke: #00e0c6; stroke-width: 0.6; opacity: 0.55; vector-effect: non-scaling-stroke; }
+  .grid-ring { fill: none; stroke: #5f727faa; stroke-width: 0.8; vector-effect: non-scaling-stroke; }
+  .grid-line { stroke: #5f727faa; stroke-width: 0.8; vector-effect: non-scaling-stroke; }
   .user-dot { fill: var(--pra-blue); stroke: #fff; stroke-width: 1; cursor: pointer; }
   .user-dot-img { }
   .user-dot-ring { fill: none; stroke: var(--pra-blue); stroke-width: 1.5; }
@@ -201,36 +201,96 @@ function drawHistory() {
   const R = Math.min(w, h), k = R / mapView.v, offX = (w - R) / 2, offY = (h - R) / 2;
   const x0 = mapView.cx - mapView.v / 2, y0 = mapView.cy - mapView.v / 2;
   const r = histDotPx(mapScale) / 2, c = histSpacingPx(mapScale) * 0.62;
-  ctx.beginPath();
+  const vis = [];
   for (const d of historyDots) {
     const b = rotPt(d.baseX, d.baseY);
     let sx = offX + (b.x - x0) * k, sy = offY + (b.y - y0) * k;
     if (d.k) { const rr = c * Math.sqrt(d.k), a = d.k * GOLDEN_ANGLE; sx += rr * Math.cos(a); sy += rr * Math.sin(a); }
-    d.sx = sx; d.sy = sy;
-    if (sx < -r || sy < -r || sx > w + r || sy > h + r) { d.vis = false; continue; }
-    d.vis = true;
-    ctx.moveTo(sx + r, sy);
-    ctx.arc(sx, sy, r, 0, Math.PI * 2);
+    d.sx = sx; d.sy = sy; d.big = false; d.labelRect = null; d.hitR = r;
+    d.vis = !(sx < -40 || sy < -40 || sx > w + 40 || sy > h + 40);
+    if (d.vis) vis.push(d);
+  }
+  // "Has room" = nobody (history or app dot) within the label gap, found with a
+  // grid so it stays cheap at world zoom where everything is on screen.
+  const GAP = DOT_LABEL_MIN_GAP_PX, cell = new Map();
+  const ck = (x, y) => Math.floor(x / GAP) + "," + Math.floor(y / GAP);
+  const others = [];
+  if (vis.length <= 400) {
+    const toCanvas = (wx, wy) => ({ x: offX + (wx - x0) * k, y: offY + (wy - y0) * k });
+    dotDescriptors.forEach(dd => { const cc = dotCurrentCenter(dd, mapScale); others.push(toCanvas(cc.x, cc.y)); });
+    vis.forEach(d => others.push({ x: d.sx, y: d.sy, d }));
+    others.forEach(o => { const key = ck(o.x, o.y); (cell.get(key) || cell.set(key, []).get(key)).push(o); });
+    vis.forEach(d => {
+      const gx = Math.floor(d.sx / GAP), gy = Math.floor(d.sy / GAP);
+      let near = Infinity;
+      for (let ix = gx - 1; ix <= gx + 1; ix++) for (let iy = gy - 1; iy <= gy + 1; iy++) {
+        for (const o of cell.get(ix + "," + iy) || []) { if (o.d === d) continue; const dist = Math.hypot(o.x - d.sx, o.y - d.sy); if (dist < near) near = dist; }
+      }
+      d.big = near >= GAP;
+    });
+  }
+  ctx.beginPath();
+  for (const d of vis) {
+    if (d.big) continue;
+    ctx.moveTo(d.sx + r, d.sy);
+    ctx.arc(d.sx, d.sy, r, 0, Math.PI * 2);
   }
   ctx.fillStyle = "rgba(225,236,242,0.92)";
   ctx.fill();
   ctx.lineWidth = 1.2;
   ctx.strokeStyle = "#06121f";
   ctx.stroke();
+  const bigR = dotPx(mapScale) / 2;
+  for (const d of vis) { if (d.big) { drawHistoryNinja(ctx, d, bigR); d.hitR = bigR; } }
   if (historyFlash && historyFlash.vis) {
     ctx.beginPath();
-    ctx.arc(historyFlash.sx, historyFlash.sy, r * 2.2, 0, Math.PI * 2);
+    ctx.arc(historyFlash.sx, historyFlash.sy, (historyFlash.big ? bigR : r) * 1.8, 0, Math.PI * 2);
     ctx.lineWidth = 3; ctx.strokeStyle = "#009bff"; ctx.stroke();
   }
+}
+const ninjaImg = new Image();
+ninjaImg.onload = () => drawHistory();
+ninjaImg.src = "/chat-app/assets/handstand.jpg";
+let labelFont = null;
+function drawHistoryNinja(ctx, d, R) {
+  const { sx, sy } = d;
+  // white glow, same look as the app's plain-user dots
+  const g = ctx.createRadialGradient(sx, sy, R * 0.85, sx, sy, R * 1.9);
+  g.addColorStop(0, "rgba(255,255,255,0.75)"); g.addColorStop(0.35, "rgba(255,255,255,0.35)"); g.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx, sy, R * 1.9, 0, Math.PI * 2); ctx.fill();
+  ctx.save();
+  ctx.beginPath(); ctx.arc(sx, sy, R, 0, Math.PI * 2); ctx.fillStyle = "#000"; ctx.fill(); ctx.clip();
+  if (ninjaImg.complete && ninjaImg.naturalWidth) {
+    const iw = ninjaImg.naturalWidth, ih = ninjaImg.naturalHeight, f = Math.min(2 * R / iw, 2 * R / ih);
+    ctx.drawImage(ninjaImg, sx - iw * f / 2, sy - ih * f / 2, iw * f, ih * f);
+  }
+  ctx.restore();
+  ctx.beginPath(); ctx.arc(sx, sy, R, 0, Math.PI * 2); ctx.lineWidth = R * 0.24; ctx.strokeStyle = "#fff"; ctx.stroke();
+  // name tag: #009bff leader up-right + HUD panel, same as the svg labels
+  const name = [d.user.first, d.user.last].filter(Boolean).join(" ").trim().toUpperCase();
+  if (!name) return;
+  if (!labelFont) labelFont = "700 10.5px " + (getComputedStyle(document.documentElement).getPropertyValue("--font-secondary").trim() || "sans-serif");
+  const ang = -Math.PI / 4, x1 = sx + Math.cos(ang) * R, y1 = sy + Math.sin(ang) * R;
+  const x2 = x1 + Math.cos(ang) * DOT_LABEL_LEADER_PX, y2 = y1 + Math.sin(ang) * DOT_LABEL_LEADER_PX;
+  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.lineWidth = 1.2; ctx.strokeStyle = "rgba(0,155,255,0.9)"; ctx.stroke();
+  ctx.font = labelFont;
+  const tw = ctx.measureText(name).width, padX = 7, hh = 19;
+  const rx = x2, ry = y2 - hh / 2, rw = tw + padX * 2;
+  ctx.fillStyle = "rgba(0,155,255,0.14)"; ctx.fillRect(rx, ry, rw, hh);
+  ctx.lineWidth = 1; ctx.strokeStyle = "#009bff"; ctx.strokeRect(rx + 0.5, ry + 0.5, rw - 1, hh - 1);
+  ctx.fillStyle = "#fff"; ctx.textBaseline = "middle"; ctx.fillText(name, rx + padX, y2 + 0.5);
+  d.labelRect = { x: rx, y: ry, w: rw, h: hh };
 }
 function historyHit(clientX, clientY) {
   const cv = document.getElementById("mapCanvas");
   const rect = cv.getBoundingClientRect();
   const x = clientX - rect.left, y = clientY - rect.top;
-  const tol = Math.max(histDotPx(mapScale) / 2 + 3, 11);
   let best = null, bestD = Infinity;
   for (const d of historyDots) {
     if (!d.vis) continue;
+    const L = d.labelRect;
+    if (L && x >= L.x && x <= L.x + L.w && y >= L.y && y <= L.y + L.h) return d;
+    const tol = Math.max((d.hitR || histDotPx(mapScale) / 2) + 3, 11);
     const dist = Math.hypot(d.sx - x, d.sy - y);
     if (dist <= tol && dist < bestD) { best = d; bestD = dist; }
   }
