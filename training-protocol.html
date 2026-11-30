@@ -3634,7 +3634,7 @@ async function openLowTicketFolder() {
   wrap.onclick = e => { if (e.target === wrap) close(); };
   wrap.querySelector('.lt-close').onclick = close;
   const d = await fetch('/api/chat/protocol-templates').then(r => r.ok ? r.json() : { templates: [] }).catch(() => ({ templates: [] }));
-  const programs = (d.templates || []).filter(t => t.isProgram);
+  const programs = (d.templates || []).filter(t => t.isProgram && !isSavedPageTemplate(t));
   const list = wrap.querySelector('.lt-list'), search = wrap.querySelector('.lt-search');
   const draw = () => {
   const words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
@@ -3654,6 +3654,7 @@ async function openLowTicketFolder() {
   search.focus();
 }
 let savedProtocolList = [];
+const isSavedPageTemplate = t => !!(t && t.settings && t.settings.publicSlug);
 async function renderProtocolTemplateList(filterOnly) {
   const list = document.getElementById('protocolTemplateResults');
   const search = document.getElementById('protocolTemplateSearch');
@@ -3663,7 +3664,10 @@ async function renderProtocolTemplateList(filterOnly) {
     list.innerHTML = '<div class="pra-muted" style="padding:8px;font-size:.82rem">Loading…</div>';
     const r = await fetch('/api/chat/protocol-templates');
     if (!r.ok) { list.innerHTML = '<div class="pra-muted" style="padding:8px;font-size:.82rem">Could not load templates.</div>'; return; }
-    savedProtocolList = ((await r.json()).templates || []).filter(t => !t.isProgram); // programs live in their own folder
+    // Low-ticket programs live in their own folder; a template with a public
+    // CRM page (settings.publicSlug: quizzes, week-1 homework) is a saved
+    // protocol, not a product, so it's listed here (Lee, 2026-11-30).
+    savedProtocolList = ((await r.json()).templates || []).filter(t => !t.isProgram || isSavedPageTemplate(t));
   }
   const words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
   const templates = savedProtocolList.filter(t => words.every(w => String(t.name || '').toLowerCase().includes(w)));
