@@ -55,14 +55,14 @@
   .dot-label:hover .dot-label-panel { fill: rgba(0,155,255,0.26); }
   .dot-label-text { fill: #fff; font-family: var(--font-secondary); font-weight: 700; letter-spacing: .04em; }
   .retreat-hud-leader { stroke: #009bff; stroke-dasharray: 2 2; opacity: .85; }
-  .retreat-hud-panel { fill: rgba(0,155,255,0.14); stroke: #009bff; }
+  .retreat-hud-panel { fill: rgba(4,24,44,0.88); stroke: #009bff; }
   .retreat-hud-bracket { fill: none; stroke: #009bff; }
   .retreat-hud-reticle { fill: #009bff; stroke: #fff; }
   @keyframes retreat-pulse { 0%, 100% { opacity: .15; } 50% { opacity: .65; } }
   .retreat-hud-pulse { fill: none; stroke: #009bff; animation: retreat-pulse 2.4s ease-in-out infinite; }
   .retreat-hud-location { fill: #fff; font-family: var(--font-secondary); font-weight: 700; letter-spacing: .04em; }
   .retreat-hud-year { fill: #009bff; font-family: var(--font-secondary); letter-spacing: .03em; }
-  .retreat-hud:hover .retreat-hud-panel { fill: rgba(0,155,255,0.24); }
+  .retreat-hud:hover .retreat-hud-panel { fill: rgba(0,60,110,0.92); }
 
   .map-search { position: relative; max-width: 420px; margin: 0 auto 12px; }
   .map-search-results { display: none; position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 20; background: var(--pra-panel-2, #16161c); border: 1px solid var(--pra-border); border-radius: 10px; padding: 4px; max-height: 280px; overflow-y: auto; box-shadow: 0 8px 24px rgba(0,0,0,0.5); }
@@ -200,7 +200,7 @@ function drawHistory() {
   const ctx = cv.getContext("2d");
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
-  if (!historyDots.length || !mapView || !w || !h) return;
+  if (!mapView || !w || !h) return;
   const R = Math.min(w, h), k = R / mapView.v, offX = (w - R) / 2, offY = (h - R) / 2;
   const x0 = mapView.cx - mapView.v / 2, y0 = mapView.cy - mapView.v / 2;
   const size = dotPx(mapScale), c = histSpacingPx(mapScale);
@@ -219,6 +219,7 @@ function drawHistory() {
   // ninja or tag (tries up-right, up-left, down-right, down-left). Re-placed
   // at most every ~90ms mid-gesture, plus an exact pass once it settles.
   const now = performance.now();
+  let placedNow = false;
   if (!roomAt || now - roomAt > 90) {
     roomAt = now;
     const CELL = 48, K = 100000, grid = new Map();
@@ -240,16 +241,30 @@ function drawHistory() {
     };
     const toC = (wx, wy) => ({ x: offX + (wx - x0) * k, y: offY + (wy - y0) * k });
     const ir = size * 0.42; // icon footprint (a bit inside the ring, so touching neighbours don't block)
-    dotDescriptors.forEach(dd => {
-      const cc = dotCurrentCenter(dd, mapScale), p = toC(cc.x, cc.y);
-      addRect(p.x - ir, p.y - ir, ir * 2, ir * 2);
-      const L = dd.label;
-      if (L && L.g.style.display !== "none") {
-        const a = toC(+L.rect.getAttribute("x"), +L.rect.getAttribute("y"));
-        addRect(a.x, a.y, (+L.rect.getAttribute("width")) * k, (+L.rect.getAttribute("height")) * k);
+    // Obstacles: every icon (app users + history) and the retreat panels.
+    const appPts = dotDescriptors.map(dd => { const cc = dotCurrentCenter(dd, mapScale), p = toC(cc.x, cc.y); addRect(p.x - ir, p.y - ir, ir * 2, ir * 2); return p; });
+    vis.forEach(d => addRect(d.sx - ir, d.sy - ir, ir * 2, ir * 2));
+    retreatDescriptors.forEach(rd => {
+      const P = rd.els.panel, a = toC(+P.getAttribute("x"), +P.getAttribute("y"));
+      addRect(a.x, a.y, (+P.getAttribute("width")) * k, (+P.getAttribute("height")) * k);
+    });
+    // App users' names first, then everyone else's, each wherever it fits.
+    dotDescriptors.forEach((dd, i) => {
+      dd.labelDir = -1;
+      if (!dd.label) return;
+      const pt = appPts[i];
+      if (pt.x < -40 || pt.y < -40 || pt.x > w + 40 || pt.y > h + 40) return;
+      if (dd.tw == null) dd.tw = ctx.measureText(dd.label.text.textContent).width;
+      for (let j = 0; j < LABEL_DIRS.length; j++) {
+        const g = labelGeomAt(pt.x, pt.y, size, dd.tw, LABEL_DIRS[j]);
+        if (g.rx < 0 || g.ry < 0 || g.rx + g.rw > w || g.ry + g.hh > h) continue;
+        if (hits(g.rx, g.ry, g.rw, g.hh)) continue;
+        addRect(g.rx, g.ry, g.rw, g.hh);
+        dd.labelDir = j;
+        break;
       }
     });
-    vis.forEach(d => addRect(d.sx - ir, d.sy - ir, ir * 2, ir * 2));
+    placedNow = true;
     const order = vis.slice().sort((a, b) => (b.hasLevels - a.hasLevels) || (a.order - b.order));
     for (const d of order) {
       d.labelDir = -1;
@@ -268,6 +283,7 @@ function drawHistory() {
     clearTimeout(roomTrailing);
     roomTrailing = setTimeout(() => { roomAt = 0; drawHistory(); }, 120);
   }
+  if (placedNow) updateDotLabels(mapScale);
   // Glow, then the icons (one pre-drawn sprite stamped per person), then tags.
   const r = size / 2;
   if (vis.length < 600) for (const d of vis) {
@@ -288,11 +304,12 @@ function drawHistory() {
   }
 }
 function labelName(d) { return [d.user.first, d.user.last].filter(Boolean).join(" ").trim().toUpperCase(); }
-function labelGeom(d, [dx, dy]) {
-  const R = d.size / 2, s = Math.SQRT1_2;
-  const x1 = d.sx + dx * s * R, y1 = d.sy + dy * s * R;
+function labelGeom(d, dir) { return labelGeomAt(d.sx, d.sy, d.size, d.tw, dir); }
+function labelGeomAt(sx, sy, size, tw, [dx, dy]) {
+  const R = size / 2, s = Math.SQRT1_2;
+  const x1 = sx + dx * s * R, y1 = sy + dy * s * R;
   const x2 = x1 + dx * s * DOT_LABEL_LEADER_PX, y2 = y1 + dy * s * DOT_LABEL_LEADER_PX;
-  const padX = 7, hh = 19, rw = d.tw + padX * 2;
+  const padX = 7, hh = 19, rw = tw + padX * 2;
   return { x1, y1, x2, y2, rx: dx > 0 ? x2 : x2 - rw, ry: y2 - hh / 2, rw, hh, padX };
 }
 // The ninja icon is painted once (black disc, handstand art, white ring) and
@@ -301,7 +318,7 @@ const ninjaImg = new Image();
 let ninjaSpriteCanvas = null;
 ninjaImg.onload = () => { ninjaSpriteCanvas = null; drawHistory(); };
 ninjaImg.src = "/chat-app/assets/handstand.jpg";
-document.fonts?.ready.then(() => { historyDots.forEach(d => { d.tw = null; }); roomAt = 0; drawHistory(); });
+document.fonts?.ready.then(() => { historyDots.forEach(d => { d.tw = null; }); dotDescriptors.forEach(d => { d.tw = null; }); roomAt = 0; drawHistory(); });
 function ninjaSprite() {
   if (ninjaSpriteCanvas) return ninjaSpriteCanvas;
   if (!ninjaImg.complete || !ninjaImg.naturalWidth) return null;
@@ -756,38 +773,26 @@ function buildDotLabels(svg, NS) {
 }
 function updateDotLabels(scale) {
   const ppu = pxPerSvgUnit(scale);
-  const centers = dotDescriptors.map(d => dotCurrentCenter(d, scale));
-  dotDescriptors.forEach((d, i) => {
+  const px = (v) => v / ppu; // screen px -> svg units
+  const r = currentDotRadius(scale), s = Math.SQRT1_2;
+  dotDescriptors.forEach(d => {
     if (!d.label) return;
-    let nearest = Infinity;
-    for (let j = 0; j < centers.length; j++) {
-      if (j === i) continue;
-      const dist = Math.hypot(centers[i].x - centers[j].x, centers[i].y - centers[j].y) * ppu;
-      if (dist < nearest) nearest = dist;
-    }
-    const show = nearest >= DOT_LABEL_MIN_GAP_PX;
+    const show = d.labelDir >= 0 && d.tw;
     d.label.g.style.display = show ? "" : "none";
     if (!show) return;
-    const px = (v) => v / ppu; // screen px -> svg units
-    const r = currentDotRadius(scale);
-    const c = centers[i];
-    // Leader runs up-right from the dot's edge; panel sits at its end.
-    const ang = -Math.PI / 4;
-    const x1 = c.x + Math.cos(ang) * r, y1 = c.y + Math.sin(ang) * r;
-    const x2 = x1 + Math.cos(ang) * px(DOT_LABEL_LEADER_PX), y2 = y1 + Math.sin(ang) * px(DOT_LABEL_LEADER_PX);
+    const [dx, dy] = LABEL_DIRS[d.labelDir];
+    const c = dotCurrentCenter(d, scale);
+    const x1 = c.x + dx * s * r, y1 = c.y + dy * s * r;
+    const x2 = x1 + dx * s * px(DOT_LABEL_LEADER_PX), y2 = y1 + dy * s * px(DOT_LABEL_LEADER_PX);
     const { line, rect, text } = d.label;
     line.setAttribute("x1", x1); line.setAttribute("y1", y1); line.setAttribute("x2", x2); line.setAttribute("y2", y2);
     line.style.strokeWidth = px(1.2);
     text.style.fontSize = px(10.5) + "px";
-    const padX = px(7), h = px(19);
-    text.setAttribute("x", x2 + padX); text.setAttribute("y", y2 - h / 2 + px(13.5));
-    if (!d.label.wPerFont) {
-      let w = 0; try { w = text.getComputedTextLength(); } catch {}
-      if (w) d.label.wPerFont = w / px(10.5);
-    }
-    const tw = d.label.wPerFont ? d.label.wPerFont * px(10.5) : px(7 * text.textContent.length);
-    rect.setAttribute("x", x2); rect.setAttribute("y", y2 - h / 2);
-    rect.setAttribute("width", tw + padX * 2); rect.setAttribute("height", h);
+    const padX = px(7), h = px(19), rw = px(d.tw) + padX * 2;
+    const rx = dx > 0 ? x2 : x2 - rw;
+    text.setAttribute("x", rx + padX); text.setAttribute("y", y2 - h / 2 + px(13.5));
+    rect.setAttribute("x", rx); rect.setAttribute("y", y2 - h / 2);
+    rect.setAttribute("width", rw); rect.setAttribute("height", h);
     rect.style.strokeWidth = px(1);
   });
 }
@@ -838,45 +843,61 @@ function retreatPx(px, scale) { return (px * retreatSizeFactor()) / pxPerSvgUnit
 // point it evaluates lines up with where the panel will actually end up.
 const RETREAT_LEADER_LEN_PX = 150;
 
-function applyRetreatVisuals(d, scale) {
-  const reticleR = retreatPx(4, scale);
-  const pulseR = retreatPx(9, scale);
-  const panelW = retreatPx(112, scale), panelH = retreatPx(40, scale);
-  const strokeW = retreatPx(1.2, scale);
-  // Leader length is deliberately generous — see drawRetreats for how
-  // d.angle is chosen (pushed away from the crowd of person-dots, fanned
-  // out from any other nearby retreats, steered toward open water) so a
-  // longer line reliably clears all three instead of just repositioning
-  // the overlap closer in.
-  const leaderLen = retreatPx(RETREAT_LEADER_LEN_PX, scale);
-
-  const { x: px, y: py } = rotPt(d.baseX, d.baseY);
-  // Leader turns with the map so the panel keeps its place relative to the land.
-  const lx = px + Math.cos(d.angle + mapRotation) * leaderLen, ly = py + Math.sin(d.angle + mapRotation) * leaderLen;
-  // Panel is centered on the leader's far end, not anchored by a corner —
-  // keeps the math direction-agnostic since d.angle can point anywhere,
-  // not just up-right like the old fixed diagonal did. Clamped to stay
-  // fully inside the 0-800 viewBox as a hard backstop against going off-
-  // frame — the size scaling above handles the common case, this handles
-  // whatever it doesn't (a retreat near the map's own edge, an extreme
-  // fan-out angle, etc).
-  const panelMargin = retreatPx(4, scale);
-  let panelX = lx - panelW / 2, panelY = ly - panelH / 2;
-  panelX = Math.max(panelMargin, Math.min(SIZE - panelMargin - panelW, panelX));
-  panelY = Math.max(panelMargin, Math.min(SIZE - panelMargin - panelH, panelY));
-
-  d.els.reticle.setAttribute("cx", px); d.els.reticle.setAttribute("cy", py); d.els.reticle.setAttribute("r", reticleR);
-  d.els.pulse.setAttribute("cx", px); d.els.pulse.setAttribute("cy", py); d.els.pulse.setAttribute("r", pulseR);
+// At world zoom each panel sits just outside the globe's rim, in line with its
+// place (fanned apart so none overlap); zooming in (1.3x -> 3x) glides it in
+// next to the place itself. Bigger than the name tags on purpose.
+function updateRetreatVisuals(scale) {
+  if (!retreatDescriptors.length) return;
+  const rect = document.getElementById("mapSvg").getBoundingClientRect();
+  const Rm = Math.min(rect.width, rect.height) || 1;
+  const view = mapView || { cx: CENTER, cy: CENTER, v: SIZE };
+  const halfW = (view.v / 2) * rect.width / Rm, halfH = (view.v / 2) * rect.height / Rm;
+  const bounds = { x0: view.cx - halfW, y0: view.cy - halfH, x1: view.cx + halfW, y1: view.cy + halfH };
+  const t = Math.min(1, Math.max(0, (scale - 1.3) / (3 - 1.3)));
+  const panelW = retreatPx(176, scale), panelH = retreatPx(58, scale), gap = retreatPx(14, scale);
+  const items = retreatDescriptors.map(d => { const pt = rotPt(d.baseX, d.baseY); return { d, pt, ang: Math.atan2(pt.y - CENTER, pt.x - CENTER) }; });
+  if (items.length > 1) {
+    const ringR = MAX_RADIUS + gap + panelW / 2;
+    const minSep = Math.min(Math.PI / 2, (Math.hypot(panelW, panelH) * 0.75) / ringR);
+    items.sort((a, b) => a.ang - b.ang);
+    for (let it = 0; it < 40; it++) {
+      let moved = false;
+      for (let i = 0; i < items.length; i++) {
+        const a = items[i], b = items[(i + 1) % items.length];
+        let diff = b.ang - a.ang;
+        if (i === items.length - 1) diff += Math.PI * 2;
+        if (diff < minSep) { const push = (minSep - diff) / 2 + 1e-4; a.ang -= push; b.ang += push; moved = true; }
+      }
+      if (!moved) break;
+    }
+  }
+  const leader = retreatPx(RETREAT_LEADER_LEN_PX, scale);
+  items.forEach(({ d, pt, ang }) => {
+    const ux = Math.cos(ang), uy = Math.sin(ang);
+    const ext = Math.abs(ux) * panelW / 2 + Math.abs(uy) * panelH / 2;
+    const ox = CENTER + ux * (MAX_RADIUS + gap + ext), oy = CENTER + uy * (MAX_RADIUS + gap + ext);
+    const nx = pt.x + Math.cos(d.angle + mapRotation) * leader, ny = pt.y + Math.sin(d.angle + mapRotation) * leader;
+    applyRetreatVisuals(d, scale, pt, ox + (nx - ox) * t, oy + (ny - oy) * t, panelW, panelH, bounds);
+  });
+}
+function applyRetreatVisuals(d, scale, pt, pcx, pcy, panelW, panelH, bounds) {
+  const reticleR = retreatPx(5, scale), pulseR = retreatPx(11, scale), strokeW = retreatPx(1.5, scale);
+  const m = retreatPx(4, scale);
+  let panelX = pcx - panelW / 2, panelY = pcy - panelH / 2;
+  panelX = Math.max(bounds.x0 + m, Math.min(bounds.x1 - m - panelW, panelX));
+  panelY = Math.max(bounds.y0 + m, Math.min(bounds.y1 - m - panelH, panelY));
+  // Leader ends on the panel's nearest edge.
+  const lx = Math.max(panelX, Math.min(panelX + panelW, pt.x)), ly = Math.max(panelY, Math.min(panelY + panelH, pt.y));
+  d.els.reticle.setAttribute("cx", pt.x); d.els.reticle.setAttribute("cy", pt.y); d.els.reticle.setAttribute("r", reticleR);
+  d.els.pulse.setAttribute("cx", pt.x); d.els.pulse.setAttribute("cy", pt.y); d.els.pulse.setAttribute("r", pulseR);
   d.els.pulse.style.strokeWidth = strokeW;
-  d.els.leader.setAttribute("x1", px); d.els.leader.setAttribute("y1", py);
+  d.els.leader.setAttribute("x1", pt.x); d.els.leader.setAttribute("y1", pt.y);
   d.els.leader.setAttribute("x2", lx); d.els.leader.setAttribute("y2", ly);
   d.els.leader.style.strokeWidth = strokeW;
-
   d.els.panel.setAttribute("x", panelX); d.els.panel.setAttribute("y", panelY);
   d.els.panel.setAttribute("width", panelW); d.els.panel.setAttribute("height", panelH);
   d.els.panel.style.strokeWidth = strokeW;
-
-  const bracketLen = retreatPx(7, scale);
+  const bracketLen = retreatPx(9, scale);
   const corners = [
     [panelX, panelY, 1, 1], [panelX + panelW, panelY, -1, 1],
     [panelX, panelY + panelH, 1, -1], [panelX + panelW, panelY + panelH, -1, -1],
@@ -884,19 +905,15 @@ function applyRetreatVisuals(d, scale) {
   d.els.brackets.forEach((pathEl, i) => {
     const [cx0, cy0, sx, sy] = corners[i];
     pathEl.setAttribute("d", `M ${cx0 + sx * bracketLen},${cy0} L ${cx0},${cy0} L ${cx0},${cy0 + sy * bracketLen}`);
-    pathEl.style.strokeWidth = strokeW;
+    pathEl.style.strokeWidth = strokeW * 1.4;
   });
-
-  const padX = retreatPx(9, scale);
+  const padX = retreatPx(12, scale);
   d.els.locationText.setAttribute("x", panelX + padX);
-  d.els.locationText.setAttribute("y", panelY + panelH * 0.42);
-  d.els.locationText.style.fontSize = retreatPx(11, scale) + "px";
+  d.els.locationText.setAttribute("y", panelY + panelH * 0.46);
+  d.els.locationText.style.fontSize = retreatPx(16, scale) + "px";
   d.els.yearText.setAttribute("x", panelX + padX);
   d.els.yearText.setAttribute("y", panelY + panelH * 0.8);
-  d.els.yearText.style.fontSize = retreatPx(9, scale) + "px";
-}
-function updateRetreatVisuals(scale) {
-  retreatDescriptors.forEach(d => applyRetreatVisuals(d, scale));
+  d.els.yearText.style.fontSize = retreatPx(12.5, scale) + "px";
 }
 
 // Where a panel should point away FROM — the centroid of every person-dot,
@@ -986,6 +1003,7 @@ async function drawRetreats() {
 
   svg.appendChild(outerGroup);
   updateRetreatVisuals(mapScale);
+  roomAt = 0; drawHistory();
 }
 
 function buildRetreatMarker(ret, angle, outerGroup, NS, svg) {
@@ -1394,8 +1412,8 @@ function setupMapZoomPan(initial) {
     if (mapScale !== lastVisualScale) {
       lastVisualScale = mapScale;
       updateDotVisuals(mapScale);
-      updateRetreatVisuals(mapScale);
     }
+    updateRetreatVisuals(mapScale);
     drawHistory();
   }
   function pxToSvg(px) {

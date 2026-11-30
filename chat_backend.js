@@ -2167,6 +2167,7 @@ const RETREAT_LOCATION_COORDS = {
   georgia: { lat: 32.1656, lng: -82.9001 },
   atlanta: { lat: 33.749, lng: -84.388 },
   "north carolina": { lat: 35.7596, lng: -79.0193 },
+  italy: { lat: 41.8719, lng: 12.5674 },
 };
 
 // Removes the topmost element(s) containing `snippet`, capped at `maxLen`
@@ -2203,23 +2204,24 @@ async function fetchRetreatsPage() {
   // (Framer renders each one 2-3x, once per responsive breakpoint).
   const allEls = [...main.querySelectorAll("*")];
   const elIndex = new Map(allEls.map((el, i) => [el, i]));
-  const pastMarker = allEls.find(el => el.children.length === 0 && el.textContent.trim() === "PAST EVENTS");
+  const pastMarker = allEls.find(el => el.children.length === 0 && el.textContent.trim().toUpperCase() === "PAST EVENTS");
   const upcomingRetreats = [];
   if (pastMarker) {
     const seen = new Set();
     const headingEls = allEls.filter(el => el.children.length === 0 && /^[A-Za-z][A-Za-z ]+ \d{4}$/.test(el.textContent.trim()));
     const pastMarkerIdx = elIndex.get(pastMarker);
-    headingEls.forEach(el => {
+    for (const el of headingEls) {
       const startIdx = elIndex.get(el);
       const isBeforePast = startIdx < pastMarkerIdx;
       const text = el.textContent.trim();
-      if (!isBeforePast || seen.has(text)) return;
+      if (!isBeforePast || seen.has(text)) continue;
       seen.add(text);
       const m = text.match(/^(.+?)\s+(\d{4})$/);
-      if (!m) return;
+      if (!m) continue;
       const location = m[1].trim();
       const year = m[2];
-      const coords = RETREAT_LOCATION_COORDS[location.toLowerCase()];
+      // A place missing from the table above gets looked up (cached) instead of no pin.
+      const coords = RETREAT_LOCATION_COORDS[location.toLowerCase()] || await geocodeLocationTextCached(location);
 
       // Each retreat's own heading, photo, and description all sit together
       // in document order (the page repeats this whole block once per
@@ -2250,7 +2252,7 @@ async function fetchRetreatsPage() {
       const description = descParts.slice(0, 6);
 
       upcomingRetreats.push({ location, year, lat: coords?.lat ?? null, lng: coords?.lng ?? null, photo, description });
-    });
+    }
   }
 
   // Any link still left in the content (e.g. a stray internal "home" link)
