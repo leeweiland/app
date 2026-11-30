@@ -108,6 +108,11 @@ const PROTOCOL_STEP_TEMPLATES_FILE = "chat_protocol_step_templates.json";
 // any student — distinct from PROTOCOL_STEP_TEMPLATES_FILE above, which is
 // just individual saved text snippets for a single step.
 const PROTOCOL_TEMPLATES_FILE = "chat_protocol_templates.json";
+// Starting protocol defaults (both switchable in User Management): online
+// students with no matched page get Week 1 Homework, gym students get
+// Simple But Brutal.
+const DEFAULT_START_ONLINE_FALLBACK_ID = "1c2f6ac2-cb76-423d-a2dd-6e2f233291cb";
+const DEFAULT_START_GYM_ID = "6f895c29-42e6-4bc3-af3d-f43ab1a62a66";
 // Kickoff/intake form a client fills out once (locked immediately after);
 // only staff can unlock it for another round of edits. Keyed by target
 // user id, same shape as TRAINING_PROTOCOLS_FILE above.
@@ -476,6 +481,10 @@ export function getConfig() {
   if (cfg.studentCrosscheckEnabled === undefined) cfg.studentCrosscheckEnabled = false;
   if (cfg.studentCrosscheckCrm === undefined) cfg.studentCrosscheckCrm = true;
   if (cfg.autoBuildProtocolEnabled === undefined) cfg.autoBuildProtocolEnabled = true;
+  // Starting protocol (User Management > New Student Setup; applyStartProtocol).
+  if (cfg.startProtocolEnabled === undefined) cfg.startProtocolEnabled = true;
+  if (cfg.startProtocolOnlineFallbackId === undefined) cfg.startProtocolOnlineFallbackId = DEFAULT_START_ONLINE_FALLBACK_ID;
+  if (cfg.startProtocolGymId === undefined) cfg.startProtocolGymId = DEFAULT_START_GYM_ID;
   if (cfg.levelsRowOnNewStudent === undefined) cfg.levelsRowOnNewStudent = true;
   if (cfg.staffAlertsEnabled === undefined) cfg.staffAlertsEnabled = true;
   if (cfg.renewalMessageEnabled === undefined) cfg.renewalMessageEnabled = false;
@@ -567,7 +576,7 @@ function publicUser(u) {
   // /api/chat/conversations response every 3s poll repeated for every
   // participant of every chat, which is what made Chat hang on phones
   // (2026-11-24).
-  const { passwordHash, passwordSalt, ip, geo, readState, renewAck, pinnedConvoIds, favoriteConvoIds, ...rest } = u;
+  const { passwordHash, passwordSalt, ip, geo, signupUa, readState, renewAck, pinnedConvoIds, favoriteConvoIds, ...rest } = u;
   // No media (CRM Enroll popup, 2026-11-24): the app is public, so they show
   // as first name + last initial everywhere.
   if (u.noMedia && rest.last) rest.last = String(rest.last).trim().charAt(0).toUpperCase() + ".";
@@ -2574,6 +2583,69 @@ async function autoBuildProtocolFromCustomPage(person, { force = false } = {}) {
       detail: `Built from "${built.pageTitle}", but these aren't in Drive yet so they show as text only: ${names.slice(0, 8).join(", ")}${names.length > 8 ? "…" : ""}.` });
   } else clearStaffAlert("abm:" + person.id);
   return { status: "built", steps: built.steps.length, missing: built.missing.length, page: built.pageTitle };
+}
+
+// ── Starting protocol for a new student (Lee, 2026-11-30) ────────────────
+// Online: the week-1 homework / quiz page Alexis texted them (a public CRM
+// page /p/<slug>). The CRM says which one (GET /api/bridge/protocol-page:
+// their contact's PROTOCOL PAGE field, else the page link texted to them
+// from the CRM Inbox, else a "Get the app" tap / page view from their
+// sign-up IP in the 14 days before) and it maps to the saved protocol whose
+// public page is that slug. No match = the online fallback template. Gym:
+// the gym template. Both picked in User Management > New Student Setup.
+// Lands the way Apply does (fresh step ids, the template's name), only on an
+// untouched protocol, with updatedBy left null so a coach's edit still
+// protects it and a custom-page auto-build can still replace it.
+async function crmProtocolPageMatch(person) {
+  const em = String(person.email || "").trim().toLowerCase(), ph = last10(person.phone);
+  const key = String(person.first || "").trim() && String(person.last || "").trim() ? nameKey(person.first, person.last) : null;
+  // The CRM contact the student crosscheck matched (email, phone, then name).
+  const crm = crmEnrolledSnapshot() || await crmEnrolledContacts().catch(() => null) || [];
+  const hit = crm.find(c => em && c.email.trim().toLowerCase() === em) || crm.find(c => ph.length === 10 && last10(c.phone) === ph) || (key ? crm.find(c => nameKey(c.first, c.last) === key) : null);
+  const q = new URLSearchParams({ email: em, phone: person.phone || "", contactId: hit?.id || "", ip: person.ip || "", ua: person.signupUa || "", at: person.claimedAt || person.createdAt || "" });
+  const r = await crmFetch("/api/bridge/protocol-page?" + q.toString(), { signal: AbortSignal.timeout(10000) });
+  if (!r.ok) throw new Error(`CRM answered ${r.status}`);
+  return r.json();
+}
+function startProtocolTemplates() {
+  return readJson(PROTOCOL_TEMPLATES_FILE, []).filter(t => t.kind !== "student" && t.kind !== "program" && Array.isArray(t.steps) && t.steps.length);
+}
+async function applyStartProtocol(person, { force = false, dryRun = false } = {}) {
+  const cfg = getConfig();
+  if (!force && !cfg.startProtocolEnabled) return { status: "off" };
+  if (!person || !isClientRole(person.role)) return { status: "not-student" };
+  const name = `${String(person.first || "").trim()} ${String(person.last || "").trim()}`.trim();
+  let match = null, templateId, signal;
+  if (person.role === "gym") { templateId = cfg.startProtocolGymId; signal = "gym"; }
+  else {
+    match = await crmProtocolPageMatch(person).catch(e => ({ slug: null, signal: null, error: e.message }));
+    const byPage = match.slug ? findTemplateByPublicSlug(startProtocolTemplates(), match.slug) : null;
+    if (byPage) { templateId = byPage.id; signal = match.signal; }
+    else { templateId = cfg.startProtocolOnlineFallbackId; signal = "fallback"; }
+  }
+  const tpl = startProtocolTemplates().find(t => t.id === templateId) || null;
+  const out = { signal, slug: match?.slug || null, detail: match?.error ? `CRM: ${match.error}` : (match?.detail || ""), templateId: tpl?.id || templateId || null, templateName: tpl?.name || null };
+  if (!tpl) {
+    console.log(`[start protocol] ${name}: no template ${templateId || "(none picked)"} -- left as is`);
+    return { status: "no-template", ...out };
+  }
+  if (dryRun) return { status: "dry-run", ...out };
+  // Fresh read after the CRM call so a write made meanwhile isn't clobbered.
+  const all = readJson(TRAINING_PROTOCOLS_FILE, {});
+  const existing = all[person.id];
+  if (!isUntouchedProtocol(existing)) {
+    console.log(`[start protocol] ${name}: left alone (protocol already edited by a coach)`);
+    return { status: "left-alone", ...out };
+  }
+  const idMap = new Map();
+  tpl.steps.forEach(s => idMap.set(s.id, randomUUID()));
+  const steps = tpl.steps.map(s => ({ ...s, id: idMap.get(s.id), parentId: s.parentId ? idMap.get(s.parentId) : null }));
+  const now = new Date().toISOString();
+  all[person.id] = { ...(existing || {}), steps, protocolName: tpl.name, updatedAt: now, updatedBy: null,
+    startProtocol: { templateId: tpl.id, name: tpl.name, slug: out.slug, signal, at: now } };
+  writeJson(TRAINING_PROTOCOLS_FILE, all);
+  console.log(`[start protocol] ${name} (${person.role}): "${tpl.name}" via ${signal}${out.slug ? " /p/" + out.slug : ""}${out.detail ? " -- " + out.detail : ""}`);
+  return { status: "applied", ...out };
 }
 
 // ── Renewal auto-message ────────────────────────────────────────────────
@@ -4958,7 +5030,7 @@ function syncDefaultGroups() {
       return src.map(s => ({ ...s, id: idMap.get(s.id), parentId: s.parentId ? idMap.get(s.parentId) : null }));
     };
     let changed = false;
-    const autoBuildList = [];
+    const autoBuildList = [], startList = new Set();
     newlyCreatedGroups.forEach(({ person }) => {
       const mine = studentPrograms.find(t => nameKey(t.studentName) === nameKey(`${person.first}${person.last}`));
       const existing = allProtocols[person.id];
@@ -4973,7 +5045,11 @@ function syncDefaultGroups() {
         changed = true;
         console.log(`[protocol] ${person.first} ${person.last}: applied their saved program "${mine.name}"`);
       } else {
-        if (draft?.steps?.length) {
+        // Starting protocol (User Management) replaces the Flow Builder
+        // default draft while it's on: online = the homework page they came
+        // from, gym = the gym template (applyStartProtocol, async).
+        if (cfg.startProtocolEnabled) startList.add(person.id);
+        else if (draft?.steps?.length) {
           allProtocols[person.id] = { ...existing, steps: cloneSteps(draft.steps), protocolName: draft.protocolName || null, updatedAt: new Date().toISOString(), updatedBy: null };
           changed = true;
         }
@@ -4983,7 +5059,13 @@ function syncDefaultGroups() {
       }
     });
     if (changed) writeJson(TRAINING_PROTOCOLS_FILE, allProtocols);
-    autoBuildList.forEach(person => autoBuildProtocolFromCustomPage(person).catch(e => console.error("[auto-build]", e.message)));
+    // Starting protocol first, then the custom-page auto-build: their own
+    // custom page (when they have one) is more personal than a homework page,
+    // so it still replaces the starting protocol.
+    autoBuildList.forEach(person => {
+      const start = startList.has(person.id) ? applyStartProtocol(person).catch(e => console.error("[start protocol]", e.message)) : Promise.resolve();
+      start.finally(() => autoBuildProtocolFromCustomPage(person).catch(e => console.error("[auto-build]", e.message)));
+    });
   }
 }
 
@@ -5632,7 +5714,7 @@ export async function handleChatRequest(req, res, url) {
         first, last, email: newEmail, phone: phone || u.phone || "",
         passwordSalt: salt, passwordHash: hash,
         profilePictureFileId: profilePictureFileId || u.profilePictureFileId || null,
-        ip, geo, termsAcceptedAt: new Date().toISOString(),
+        ip, geo, signupUa: String(req.headers["user-agent"] || "").slice(0, 300), termsAcceptedAt: new Date().toISOString(),
         claimedAt: new Date().toISOString(), claimedBy: claim.by, lastLoginAt: new Date().toISOString(),
       });
       writeJson(USERS_FILE, users);
@@ -5665,6 +5747,8 @@ export async function handleChatRequest(req, res, url) {
       role: users.length === 0 ? "admin" : "user",
       profilePictureFileId: profilePictureFileId || null,
       ip, geo, // geo: { city, region, country, lat, lng } | null — used by the users map
+      // With ip: matched against CRM homework-page visits (applyStartProtocol).
+      signupUa: String(req.headers["user-agent"] || "").slice(0, 300),
       createdAt: new Date().toISOString(),
       // Only reachable once the agreedToTerms check above passed, so this
       // is always "now" -- a durable record of *when* they agreed, not
@@ -6682,12 +6766,17 @@ export async function handleChatRequest(req, res, url) {
       const BOOL_KEYS = ["signupEnabled", "forgotPasswordEnabled", "studentCrosscheckEnabled", "studentCrosscheckCrm", "studentGroupEnabled", "autoBuildProtocolEnabled",
         "levelsRowOnNewStudent", "appSheetTypeEnabled", "staffAlertsEnabled", "defaultProtocolEnabled", "welcomeMessageEnabled", "movesPublicDefault",
         "renewalMessageEnabled", "renewalPillsStaff", "holdPillsStaff", "renewalStudentNotice", "crmFinishedSync", "crmBlacklistArchive",
-        "traineeWelcomeEnabled", "traineeRefundMakeUser", "traineeCrosscheckEnabled"];
+        "traineeWelcomeEnabled", "traineeRefundMakeUser", "traineeCrosscheckEnabled", "startProtocolEnabled"];
       const NUM_KEYS = { loginSessionDays: [1, 365, 30], resetLinkMinutes: [5, 1440, 60], minPasswordLength: [4, 64, 8], renewalMessageDaysBefore: [1, 90, 14] };
       const STR_KEYS = ["welcomeMessageText", "renewalMessageText", "renewalMessageSenderId", "renewalStudentText", "traineeWelcomeText",
-        "appSheetId", "appSheetTab", "levelsSheetId", "crosscheckOnlineTab", "crosscheckGymTab", "crosscheckBlacklistTab"];
+        "appSheetId", "appSheetTab", "levelsSheetId", "crosscheckOnlineTab", "crosscheckGymTab", "crosscheckBlacklistTab",
+        "startProtocolOnlineFallbackId", "startProtocolGymId"];
       if (req.method === "POST") {
         const body = await readJsonBody(req);
+        // Starting protocol picks must be a saved protocol (or "" = none).
+        for (const k of ["startProtocolOnlineFallbackId", "startProtocolGymId"]) {
+          if (body[k] && !startProtocolTemplates().some(t => t.id === String(body[k]))) return sendJson(res, 400, { error: "Pick a saved protocol" });
+        }
         const cfg = getConfig();
         for (const k of BOOL_KEYS) if (body[k] !== undefined) cfg[k] = !!body[k];
         for (const [k, [lo, hi, def]] of Object.entries(NUM_KEYS)) if (body[k] !== undefined) cfg[k] = Math.max(lo, Math.min(hi, Number(body[k]) || def));
@@ -6725,7 +6814,13 @@ export async function handleChatRequest(req, res, url) {
       };
       const noMedia = users.filter(u => u.noMedia && !u.archived).map(u => ({ id: u.id, name: `${u.first} ${u.last}`, role: u.role }));
       const noMediaPending = Object.keys(readJson(NO_MEDIA_FILE, { pending: {} }).pending || {}).length;
-      return sendJson(res, 200, { settings, staff, counts, defaultProtocol, sheets, noMedia, noMediaPending, accessFeatures: ACCESS_FEATURES, accessRoles: ACCESS_ROLES,
+      // Starting protocol: the templates to pick from, and which page maps to which.
+      const startTemplates = startProtocolTemplates();
+      const startProtocol = {
+        templates: startTemplates.map(t => ({ id: t.id, name: t.name, slug: pageSettingsOf(t)?.publicSlug || "" })).sort((a, b) => a.name.localeCompare(b.name)),
+        pages: startTemplates.filter(t => pageSettingsOf(t)?.publicSlug).map(t => ({ slug: pageSettingsOf(t).publicSlug, id: t.id, name: t.name, url: `${CRM_BASE_URL}/p/${pageSettingsOf(t).publicSlug}` })).sort((a, b) => a.slug.localeCompare(b.slug)),
+      };
+      return sendJson(res, 200, { settings, staff, counts, defaultProtocol, startProtocol, sheets, noMedia, noMediaPending, accessFeatures: ACCESS_FEATURES, accessRoles: ACCESS_ROLES,
         defaultRenewalMessage: DEFAULT_RENEWAL_MESSAGE, defaultTraineeWelcome: DEFAULT_TRAINEE_WELCOME });
     }
     // Products sold in the CRM (Products tab), what a purchase does there, and
@@ -6769,6 +6864,20 @@ export async function handleChatRequest(req, res, url) {
         return sendJson(res, 200, { id, ok: true, title: d.properties?.title || id, url: `https://docs.google.com/spreadsheets/d/${id}/edit`, tabs: (d.sheets || []).map(x => ({ title: x.properties.title, gid: x.properties.sheetId })) });
       } catch (e) {
         return sendJson(res, 200, { id, ok: false, error: e.message });
+      }
+    }
+    // Starting protocol by hand for one student (User Management): dryRun
+    // only says which page/template they'd get; otherwise applies it (only
+    // onto an untouched protocol, switch on or off).
+    if (p === "/api/admin/start-protocol" && req.method === "POST") {
+      if (!isAdmin(user)) return sendJson(res, 403, { error: "Admins only" });
+      const { userId, dryRun } = await readJsonBody(req);
+      const target = readJson(USERS_FILE, []).find(u => u.id === userId);
+      if (!target) return sendJson(res, 404, { error: "User not found" });
+      try {
+        return sendJson(res, 200, await applyStartProtocol(target, { force: true, dryRun: !!dryRun }));
+      } catch (e) {
+        return sendJson(res, 500, { error: e.message });
       }
     }
     // Run auto-build by hand for one student (from a banner/User Management).

@@ -1966,6 +1966,9 @@ window.addEventListener('pageshow', () => {
 
   function render() {
     const s = state.settings, c = state.counts, sh = state.sheets, dp = state.defaultProtocol;
+    const sp = state.startProtocol || { templates: [], pages: [] };
+    const spEx = sp.pages.find(pg => pg.slug === 'week-1-homework') || sp.pages[0] || {};
+    const startSelect = (id, cur) => `<select class="pra-select" id="${id}"><option value="">None (leave them empty)</option>${sp.templates.map(t => `<option value="${esc(t.id)}" ${t.id === cur ? 'selected' : ''}>${esc(t.name)}${t.slug ? ' (/p/' + esc(t.slug) + ')' : ''}</option>`).join('')}</select>`;
     const staffOpts = state.staff.map(u => `<option value="${esc(u.id)}" ${s.renewalMessageSenderId === u.id ? 'selected' : ''}>${esc(u.name)}</option>`).join('');
     const num = (key, val, w = 70) => `<input class="pra-input" type="number" data-num="${key}" value="${esc(val)}" style="width:${w}px"/>`;
     const roleNames = { user: 'User', trainee: 'Trainee', online: 'Online', gym: 'Gym', coach: 'Coach' };
@@ -2024,8 +2027,15 @@ window.addEventListener('pageshow', () => {
         row('Welcome message', 'Posted into their new group. Use {{firstName}} and {{lastName}}.', toggle('welcomeMessageEnabled', s.welcomeMessageEnabled),
           `<div class="um-sub" style="display:block"><textarea class="pra-input" id="umWelcomeText" data-linktool rows="6" style="width:100%;max-width:none">${esc(s.welcomeMessageText)}</textarea><button class="pra-btn um-save" type="button" id="umWelcomeSave">Save message</button>${savedMsg('umWelcomeMsg')}</div>`,
           ['posted automatically.', 'nothing is posted.']) +
-        row('Default protocol', `Now: <b style="color:#fff">${esc(dp.name)}</b> (${dp.days} day${dp.days === 1 ? '' : 's'}, ${dp.videos} videos). <a href="/chat-app/training-protocol.html?userId=${esc(window.__umMeId || '')}" target="_blank" rel="noopener">Edit</a>`, toggle('defaultProtocolEnabled', s.defaultProtocolEnabled), '',
+        row('Default protocol', `Now: <b style="color:#fff">${esc(dp.name)}</b> (${dp.days} day${dp.days === 1 ? '' : 's'}, ${dp.videos} videos). <a href="/chat-app/training-protocol.html?userId=${esc(window.__umMeId || '')}" target="_blank" rel="noopener">Edit</a>${s.startProtocolEnabled ? '<br><span style="color:#ffb84d">Not used for new students while Starting protocol (below) is on.</span>' : ''}`, toggle('defaultProtocolEnabled', s.defaultProtocolEnabled), '',
           ['they start with it.', 'they start empty.']) +
+        row('Starting protocol', 'What a new student starts on. Never replaces a protocol a coach worked on; their own custom page (Auto-build, below) still wins when they have one.', toggle('startProtocolEnabled', s.startProtocolEnabled),
+          `<div class="um-sub">Online students start with: <b style="color:#fff">the homework page they came from</b> (fallback: ${startSelect('umStartOnline', s.startProtocolOnlineFallbackId)}) ${savedMsg('umStartOnlineMsg')}</div>
+           <div class="um-sub">Gym students start with: ${startSelect('umStartGym', s.startProtocolGymId)} ${savedMsg('umStartGymMsg')}</div>
+           <div class="um-desc" style="margin-top:6px"><b style="color:#cfd6dd">How the page is matched:</b> Alexis texts them a page like <a href="${esc(spEx.url || '#')}" target="_blank" rel="noopener">/p/${esc(spEx.slug || 'week-1-homework')}</a> and they tap Get the app on it. The CRM checks, in order: (1) their contact's <b>PROTOCOL PAGE</b> field, filled in when the phone that opened the page sends a CRM form (e.g. the Big Picture Intake), (2) the newest page link texted to them from the CRM Inbox, (3) a Get the app tap or page view from the same internet connection as their app sign-up in the 14 days before. Nothing found = the fallback.</div>
+           <div class="um-desc" style="margin-top:4px"><b style="color:#cfd6dd">Pages:</b> ${sp.pages.length ? sp.pages.map(pg => `<a href="${esc(pg.url)}" target="_blank" rel="noopener">/p/${esc(pg.slug)}</a> &rarr; ${esc(pg.name)}`).join(' &middot; ') : 'No saved protocol has a public page yet.'}</div>
+           <div class="um-sub"><select class="pra-select" id="umStartUser"><option value="">Check a student…</option></select><button class="pra-btn" type="button" id="umStartCheck" style="font-size:.74rem;padding:7px 12px">Check</button><button class="pra-btn" type="button" id="umStartApply" style="font-size:.74rem;padding:7px 12px">Apply</button><span class="um-saved" id="umStartMsg"></span></div>`,
+          ['each new Online / Gym student starts on it.', 'the Default protocol above is used.']) +
         row('Auto-build their program', 'Builds it from their custom.pacificrimathletics.com page. Never replaces a protocol a coach worked on.', toggle('autoBuildProtocolEnabled', s.autoBuildProtocolEnabled),
           `<div class="um-sub"><select class="pra-select" id="umBuildUser"><option value="">Run it now for…</option></select><button class="pra-btn" type="button" id="umBuildBtn" style="font-size:.74rem;padding:7px 12px">Build</button><span class="um-saved" id="umBuildMsg"></span></div>`,
           ['built for each new student.', 'run it by hand here.']) +
@@ -2219,6 +2229,23 @@ window.addEventListener('pageshow', () => {
     if (document.getElementById('umTraineeSave')) document.getElementById('umTraineeSave').onclick = async () => {
       flash('umTraineeMsg', await save({ traineeWelcomeText: document.getElementById('umTraineeText').value }));
     };
+    [['umStartOnline', 'startProtocolOnlineFallbackId', 'umStartOnlineMsg'], ['umStartGym', 'startProtocolGymId', 'umStartGymMsg']].forEach(([id, key, msg]) => {
+      document.getElementById(id).onchange = async (e) => { flash(msg, await save({ [key]: e.target.value })); };
+    });
+    const startRun = async (dryRun) => {
+      const id = document.getElementById('umStartUser').value, msg = document.getElementById('umStartMsg');
+      if (!id) return;
+      msg.style.color = ''; msg.textContent = dryRun ? 'Checking…' : 'Applying…';
+      const r = await fetch('/api/admin/start-protocol', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userId: id, dryRun }) });
+      const d = await r.json().catch(() => ({}));
+      const via = { 'contact-field': 'their PROTOCOL PAGE field', 'sent-link': 'the page link texted to them', 'ip-app-button': 'a Get the app tap from their sign-up connection', 'ip-page-view': 'a page view from their sign-up connection', fallback: 'no page matched, so the fallback', gym: 'Gym' }[d.signal] || d.signal || '';
+      const what = d.templateName ? `"${d.templateName}"${via ? ` (${via}${d.slug ? ', /p/' + d.slug : ''})` : ''}${d.detail ? ` · ${d.detail}` : ''}` : '';
+      const text = { 'dry-run': `Would get ${what}`, applied: `Applied ${what}`, 'left-alone': `Left alone: a coach has already worked on their protocol. Would be ${what}`, 'no-template': 'No template picked for them', 'not-student': 'Not an Online or Gym student' }[d.status] || d.error || 'Something went wrong';
+      msg.style.color = d.status === 'applied' || d.status === 'dry-run' ? '#22c55e' : '#ffb84d';
+      msg.textContent = text;
+    };
+    document.getElementById('umStartCheck').onclick = () => startRun(true);
+    document.getElementById('umStartApply').onclick = () => { if (confirm('Put the starting protocol on this student? Only if nobody has edited their protocol yet.')) startRun(false); };
     document.getElementById('umBuildBtn').onclick = async () => {
       const id = document.getElementById('umBuildUser').value, msg = document.getElementById('umBuildMsg');
       if (!id) return;
@@ -2273,8 +2300,10 @@ window.addEventListener('pageshow', () => {
   }
   async function loadStudents() {
     const d = await fetch('/api/chat/katas/students').then(r => r.ok ? r.json() : { students: [] }).catch(() => ({ students: [] }));
-    const sel = document.getElementById('umBuildUser');
-    if (sel) sel.insertAdjacentHTML('beforeend', d.students.map(u => `<option value="${esc(u.id)}">${esc(u.first + ' ' + u.last)}</option>`).join(''));
+    for (const id of ['umBuildUser', 'umStartUser']) {
+      const sel = document.getElementById(id);
+      if (sel) sel.insertAdjacentHTML('beforeend', d.students.map(u => `<option value="${esc(u.id)}">${esc(u.first + ' ' + u.last)}</option>`).join(''));
+    }
   }
   async function loadAlerts() {
     const el = document.getElementById('umAlerts');
