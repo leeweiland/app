@@ -185,7 +185,10 @@ function histDotPx(scale) {
 }
 function histSpacingPx(scale) {
   const t = Math.min(1, Math.max(0, Math.log2(scale) / Math.log2(16)));
-  return histDotPx(scale) * (0.75 + 0.6 * t);
+  // Past city zoom, same-city people keep spreading until each has room for its
+  // ninja icon + name tag (DOT_LABEL_MIN_GAP_PX) -- fully open by ~300x.
+  const t2 = Math.min(1, Math.max(0, Math.log(scale / 16) / Math.log(300 / 16)));
+  return histDotPx(scale) * (0.75 + 0.6 * t) + t2 * 80;
 }
 function drawHistory() {
   const cv = document.getElementById("mapCanvas");
