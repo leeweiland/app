@@ -676,6 +676,7 @@
   .mk-video-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .mk-video-badge { position: absolute; top: 5px; left: 5px; font-size: .58rem; font-weight: 800; letter-spacing: .05em; padding: 2px 6px; border-radius: 5px; background: rgba(0,0,0,.72); color: #fff; }
   .mk-video-badge.drive { background: rgba(0,155,255,.85); }
+  .mk-video-short { position: absolute; top: 5px; right: 5px; font-size: .58rem; font-weight: 800; letter-spacing: .05em; padding: 2px 6px; border-radius: 5px; background: rgba(255,0,51,.85); color: #fff; }
   .mk-video-dur { position: absolute; bottom: 5px; right: 5px; font-size: .62rem; font-weight: 700; padding: 1px 5px; border-radius: 4px; background: rgba(0,0,0,.75); color: #fff; }
   .mk-video-title { font-size: .74rem; line-height: 1.25; margin: 6px 7px 7px; max-height: 2.5em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   #mkPanel #templateList { flex: 1 1 auto; }
@@ -1414,7 +1415,7 @@
           <div class="paste-preview" id="pastePreview" style="display:none"></div>
           <div class="mention-dropdown" id="mentionDropdown"></div>
           <div class="composer-pill">
-            <button class="icon-btn composer-icon" id="mkBtn" title="Emoji, GIFs, videos and more"><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M20 12.6V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h5.6L20 12.6z" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/><path d="M12.6 20v-3.4a4 4 0 0 1 4-4H20" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/><circle cx="9" cy="9.6" r="1.05" fill="#009bff"/><circle cx="14" cy="9.6" r="1.05" fill="#009bff"/><path d="M8.2 13.1c.9 1.1 2.1 1.6 3.4 1.5" stroke="#009bff" stroke-width="1.5" stroke-linecap="round"/></svg></button>
+            <button class="icon-btn composer-icon" id="mkBtn" title="Videos, GIFs, emoji and more"><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M21.44 11.05l-9.19 9.19a5.5 5.5 0 0 1-7.78-7.78l9.19-9.19a3.5 3.5 0 0 1 4.95 4.95l-9.19 9.19a1.5 1.5 0 0 1-2.12-2.12l8.49-8.48" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
             <textarea id="textInput" class="composer-textarea" placeholder="Type a message…" rows="1"></textarea>
             <!-- Matches the SVG line-art + glow convention used by every other
                  icon button in the app (.icon-btn svg, chat-header.js's
@@ -1447,7 +1448,7 @@
               <div class="mk-scroll gif-grid" id="gifGrid"></div>
             </div>
             <div class="mk-sec" data-sec="video">
-              <input class="pra-input mk-search" id="mkVideoSearch" placeholder="Search our YouTube + Drive videos"/>
+              <input class="pra-input mk-search" id="mkVideoSearch" placeholder="Search YouTube (videos + Shorts) and Drive"/>
               <div class="mk-scroll"><div class="mk-video-grid" id="mkVideoList"></div></div>
             </div>
             <div class="mk-sec" data-sec="saved">
@@ -1473,9 +1474,9 @@
               </div>
             </div>
             <div class="mk-tabs">
+              <button type="button" class="mk-tab mk-staff" data-mk="video" title="Videos"><svg viewBox="0 0 24 24" fill="none"><rect x="2.5" y="5" width="19" height="14" rx="3.5" stroke="currentColor" stroke-width="1.7"/><path d="M10 9.2v5.6l4.8-2.8L10 9.2z" fill="currentColor"/></svg></button>
               <button type="button" class="mk-tab" data-mk="emoji" title="Emoji"><svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.7"/><path d="M8 14.2c1 1.5 2.4 2.2 4 2.2s3-.7 4-2.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="9" cy="9.8" r="1.2" fill="currentColor"/><circle cx="15" cy="9.8" r="1.2" fill="currentColor"/></svg></button>
               <button type="button" class="mk-tab" data-mk="gif" title="GIFs">GIF</button>
-              <button type="button" class="mk-tab mk-staff" data-mk="video" title="Videos"><svg viewBox="0 0 24 24" fill="none"><rect x="2.5" y="5" width="19" height="14" rx="3.5" stroke="currentColor" stroke-width="1.7"/><path d="M10 9.2v5.6l4.8-2.8L10 9.2z" fill="currentColor"/></svg></button>
               <button type="button" class="mk-tab mk-staff" data-mk="saved" title="Saved messages"><svg viewBox="0 0 24 24" fill="none"><rect x="5" y="3.5" width="14" height="17" rx="2" stroke="currentColor" stroke-width="1.7"/><path d="M8.5 9h7M8.5 12.5h7M8.5 16h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
               <button type="button" class="mk-tab" data-mk="attach" title="Attach a photo or video"><svg viewBox="0 0 24 24" fill="none"><path d="M21.44 11.05l-9.19 9.19a5.5 5.5 0 0 1-7.78-7.78l9.19-9.19a3.5 3.5 0 0 1 4.95 4.95l-9.19 9.19a1.5 1.5 0 0 1-2.12-2.12l8.49-8.48" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
             </div>
@@ -5739,7 +5740,7 @@ function setupComposer() {
   mkBtn.onclick = () => {
     if (mkWhich && document.querySelector('.composer.mk-dock')) { closeMediaKb(true); return; }
     if (mkWhich) { closeMediaKb(false); return; }
-    openMediaKb(mkLastTab);
+    openMediaKb('video'); // Videos first for coaches (students get Emoji -- openMediaKb falls back)
   };
   document.querySelectorAll('#mkPanel .mk-tab').forEach(b => b.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -6797,7 +6798,7 @@ let pendingVideo = null;   // a video picked in the Videos tab, waiting for Send
 let mkVideoQuery = null;   // what the Videos list currently shows
 let mkGifQuery = null;
 const MK_KEYBOARD_SVG = '<svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="2.5" y="6" width="19" height="12.5" rx="2.2" stroke="#fff" stroke-width="1.6"/><path d="M6.2 9.6h.01M9.4 9.6h.01M12.6 9.6h.01M15.8 9.6h.01M18 9.6h.01M6.2 12.4h.01M9.4 12.4h.01M12.6 12.4h.01M15.8 12.4h.01M18 12.4h.01" stroke="#fff" stroke-width="1.9" stroke-linecap="round"/><path d="M8.2 15.4h7.6" stroke="#009bff" stroke-width="1.7" stroke-linecap="round"/></svg>';
-const MK_STICKER_SVG = '<svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M20 12.6V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h5.6L20 12.6z" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/><path d="M12.6 20v-3.4a4 4 0 0 1 4-4H20" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/><circle cx="9" cy="9.6" r="1.05" fill="#009bff"/><circle cx="14" cy="9.6" r="1.05" fill="#009bff"/><path d="M8.2 13.1c.9 1.1 2.1 1.6 3.4 1.5" stroke="#009bff" stroke-width="1.5" stroke-linecap="round"/></svg>';
+const MK_STICKER_SVG = '<svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M21.44 11.05l-9.19 9.19a5.5 5.5 0 0 1-7.78-7.78l9.19-9.19a3.5 3.5 0 0 1 4.95 4.95l-9.19 9.19a1.5 1.5 0 0 1-2.12-2.12l8.49-8.48" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const MK_CLOCK_SVG = '<svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.5V12l3 2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
 function mkIsPhone() { return (document.querySelector('.pra-root')?.getBoundingClientRect().width || innerWidth) <= 768; }
 function mkRememberKeyboard(h) {
@@ -6864,7 +6865,7 @@ function mkSyncBtn() {
   if (b.dataset.kb === String(kb)) return;
   b.dataset.kb = String(kb);
   b.innerHTML = kb ? MK_KEYBOARD_SVG : MK_STICKER_SVG;
-  b.title = kb ? 'Keyboard' : 'Emoji, GIFs, videos and more';
+  b.title = kb ? 'Keyboard' : 'Videos, GIFs, emoji and more';
 }
 
 // Emoji tab: "Recent" (this device) first, then the usual categories.
@@ -6919,7 +6920,7 @@ async function loadMkVideos(q) {
   const yt = d.youtube || [], drive = d.drive || [];
   mkVideoItems = [...yt, ...drive];
   const card = (v, i) => `<div class="mk-video" data-i="${i}" title="${escapeHtml(v.title)}">
-      <div class="mk-video-thumb">${v.thumb ? `<img src="${escapeHtml(v.thumb)}" loading="lazy" referrerpolicy="no-referrer" alt="" onerror="this.remove()"/>` : ''}<span class="mk-video-badge ${v.source}">${v.source === 'drive' ? 'DRIVE' : escapeHtml(v.brand)}</span>${v.durationSec ? `<span class="mk-video-dur">${mkDur(v.durationSec)}</span>` : ''}</div>
+      <div class="mk-video-thumb">${v.thumb ? `<img src="${escapeHtml(v.thumb)}" loading="lazy" referrerpolicy="no-referrer" alt="" onerror="this.remove()"/>` : ''}<span class="mk-video-badge ${v.source}">${v.source === 'drive' ? 'DRIVE' : escapeHtml(v.brand)}</span>${v.kind === 'short' ? '<span class="mk-video-short">SHORT</span>' : ''}${v.durationSec ? `<span class="mk-video-dur">${mkDur(v.durationSec)}</span>` : ''}</div>
       <div class="mk-video-title">${escapeHtml(v.title)}</div>
     </div>`;
   let html = '';

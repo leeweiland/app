@@ -25,7 +25,7 @@ import ffmpegPath from "ffmpeg-static";
 import { sendApnsPush, apnsConfigured } from "./apns.js";
 import { logActivity } from "./activity_log_backend.js";
 import * as MessagesDB from "./chat_messages_sqlite.js";
-import { searchYouTube, matchesQuery } from "./content_library.js";
+import { searchYouTube, matchesQuery, searchDriveVideos as searchDriveVideosShared } from "./content_library.js";
 import { transcribeRequestAudio, readRequestAudio, transcribeAudioBuffer } from "./transcribe.js";
 import { buildFromCustomPage } from "./protocol_import.js";
 import { analyzeTextWithOpenAI } from "./openai_vision_backend.js";
@@ -684,21 +684,8 @@ let driveTokenCache = null; // { token, expiresAt }
 // per-student folders are left out -- this is for sending OUR content.
 async function searchDriveVideos(q) {
   const cfg = getConfig();
-  const skip = new Set([cfg.chatImagesFolderId, cfg.chatVideosFolderId, cfg.callRecordingsFolderId, cfg.profilePhotosFolderId, cfg.intakeFormsFolderId, cfg.clientNotesFolderId].filter(Boolean));
-  const words = q.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 4);
-  const nameQ = words.map(w => `name contains '${w.replace(/\\/g, "").replace(/'/g, "\\'")}'`).join(" and ");
-  const query = `mimeType contains 'video/' and trashed = false` + (nameQ ? ` and ${nameQ}` : "");
-  const token = await getDriveAccessToken();
-  const u = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(query)}&pageSize=80&corpora=allDrives&includeItemsFromAllDrives=true&supportsAllDrives=true&orderBy=modifiedTime desc&fields=files(id,name,modifiedTime,parents,thumbnailLink,videoMediaMetadata(durationMillis))`;
-  const r = await fetch(u, { headers: { Authorization: "Bearer " + token }, signal: AbortSignal.timeout(15000) });
-  const d = await r.json();
-  if (!r.ok) throw new Error(d.error?.message || `Drive ${r.status}`);
-  const seen = new Set();
-  return (d.files || [])
-    .filter(f => !(f.parents || []).some(pid => skip.has(pid)))
-    .filter(f => { const k = f.name.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return matchesQuery(f.name, q); })
-    .slice(0, 40)
-    .map(f => ({ source: "drive", fileId: f.id, title: f.name.replace(/\.[a-z0-9]{2,4}$/i, ""), thumb: f.thumbnailLink || "", durationSec: f.videoMediaMetadata?.durationMillis ? Math.round(Number(f.videoMediaMetadata.durationMillis) / 1000) : null, modifiedTime: f.modifiedTime }));
+  const skip = [cfg.chatImagesFolderId, cfg.chatVideosFolderId, cfg.callRecordingsFolderId, cfg.profilePhotosFolderId, cfg.intakeFormsFolderId, cfg.clientNotesFolderId];
+  return searchDriveVideosShared(q, await getDriveAccessToken(), skip);
 }
 
 export async function getDriveAccessToken() {
