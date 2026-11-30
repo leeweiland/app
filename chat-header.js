@@ -700,6 +700,82 @@ window.PRABack = (function () {
   }
 
   // A section this account can't open (User Management > Access by Role).
+  // Swipe left / right on a page = next / previous top-nav page (Chat,
+  // Calendar, Train, Videos, Admin, Profile), sliding under the finger like
+  // the CRM's Inbox / Logs tabs (Lee, 2026-11-30); at the first / last page
+  // it only stretches a little. The next page slides in when it opens.
+  function setupPageSwipe(root, iconsEl) {
+    const SKIP_IDS = new Set(['chat-app-header', 'chat-app-header-spacer', 'chat-app-bottom-bar', 'chat-app-bottom-bar-spacer']);
+    const EASE = 'cubic-bezier(.2,.7,.2,1)';
+    const targets = () => [...root.children].filter(el => !SKIP_IDS.has(el.id) && !/^(SCRIPT|STYLE|LINK)$/.test(el.tagName) && getComputedStyle(el).position !== 'fixed' && el.getClientRects().length);
+    const clear = (el) => { el.style.transition = ''; el.style.transform = ''; el.style.opacity = ''; el.style.willChange = ''; };
+    const pages = () => [...iconsEl.querySelectorAll('a.cah-icon')];
+    const activeIndex = () => pages().findIndex(a => a.classList.contains('active'));
+    const scrollsX = (el) => {
+      for (let n = el; n && n !== document.body; n = n.parentElement) {
+        if (n.scrollWidth > n.clientWidth + 2 && /auto|scroll/.test(getComputedStyle(n).overflowX)) return true;
+      }
+      return false;
+    };
+    // Arriving from a swipe: slide this page in from the side it came from.
+    try {
+      const d = Number(sessionStorage.getItem('cahSlideIn'));
+      sessionStorage.removeItem('cahSlideIn');
+      if (d === 1 || d === -1) {
+        const els = targets();
+        els.forEach(el => { el.style.transition = 'none'; el.style.transform = `translateX(${d * window.innerWidth * 0.5}px)`; el.style.opacity = '0'; });
+        void document.body.offsetWidth;
+        requestAnimationFrame(() => {
+          els.forEach(el => { el.style.transition = `transform 240ms ${EASE}, opacity 240ms`; el.style.transform = 'translateX(0)'; el.style.opacity = '1'; });
+          setTimeout(() => els.forEach(clear), 260);
+        });
+      }
+    } catch {}
+    let sw = null, busy = false;
+    document.addEventListener('touchstart', (e) => {
+      sw = null;
+      if (busy || e.touches.length !== 1 || pages().length < 2 || activeIndex() < 0) return;
+      if (e.target.closest('input, textarea, select, [contenteditable], video, canvas, iframe, .leaflet-container, [role="dialog"], .modal, .pra-modal, .sp-overlay, .mk-panel, #chat-app-header, #chat-app-bottom-bar, [data-no-page-swipe]') || scrollsX(e.target)) return;
+      const t = e.touches[0];
+      sw = { x: t.clientX, y: t.clientY, t: Date.now(), lock: null, dx: 0, els: [] };
+    }, { passive: true });
+    document.addEventListener('touchmove', (e) => {
+      if (!sw) return;
+      const t = e.touches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y;
+      if (sw.lock === null) {
+        if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+        sw.lock = Math.abs(dx) > Math.abs(dy) * 1.4 ? 'x' : 'y';
+        if (sw.lock === 'x') { sw.els = targets(); sw.els.forEach(el => { el.style.transition = 'none'; el.style.willChange = 'transform'; }); }
+      }
+      if (sw.lock !== 'x') return;
+      if (e.cancelable) e.preventDefault();
+      const hasNext = !!pages()[activeIndex() + (dx < 0 ? 1 : -1)];
+      sw.dx = hasNext ? dx : dx * 0.25; sw.hasNext = hasNext;
+      const fade = 1 - Math.min(Math.abs(dx) / window.innerWidth, 1) * 0.4;
+      sw.els.forEach(el => { el.style.transform = `translateX(${sw.dx}px)`; el.style.opacity = String(fade); });
+    }, { passive: false });
+    const end = () => {
+      if (!sw || sw.lock !== 'x') { sw = null; return; }
+      const { dx, els, t, hasNext } = sw; sw = null;
+      const W = window.innerWidth, dir = dx < 0 ? 1 : -1, speed = Math.abs(dx) / Math.max(1, Date.now() - t);
+      if (!hasNext || !(Math.abs(dx) > W * 0.25 || (Math.abs(dx) > 40 && speed > 0.5))) {
+        els.forEach(el => { el.style.transition = `transform 200ms ${EASE}, opacity 200ms`; el.style.transform = 'translateX(0)'; el.style.opacity = ''; });
+        setTimeout(() => els.forEach(clear), 220);
+        return;
+      }
+      const next = pages()[activeIndex() + dir];
+      if (!next) { els.forEach(clear); return; }
+      busy = true;
+      els.forEach(el => { el.style.transition = `transform 170ms ${EASE}, opacity 170ms`; el.style.transform = `translateX(${-dir * W}px)`; el.style.opacity = '0'; });
+      try { sessionStorage.setItem('cahSlideIn', String(dir)); } catch {}
+      setTimeout(() => { location.href = next.href; }, 150);
+      // Coming back to this page from the browser history shows it normally.
+      window.addEventListener('pageshow', () => { busy = false; els.forEach(clear); }, { once: true });
+    };
+    document.addEventListener('touchend', end, { passive: true });
+    document.addEventListener('touchcancel', () => { if (sw?.lock === 'x') sw.els.forEach(clear); sw = null; }, { passive: true });
+  }
+
   function showAccessLock() {
     if (document.getElementById('pra-access-lock')) return;
     const st = document.createElement('style');
@@ -891,6 +967,7 @@ window.PRABack = (function () {
     headerSpacer.id = 'chat-app-header-spacer';
     root.insertBefore(headerSpacer, root.firstChild);
     root.insertBefore(bar, headerSpacer.nextSibling);
+    try { setupPageSwipe(root, icons); } catch (e) { console.error('page swipe', e); }
 
     // nav.js's ad-strip bar is ALSO fixed at top:0 — offsetting this bar's
     // own `top` by the ad strip's actual rendered height keeps them
