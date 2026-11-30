@@ -9,7 +9,7 @@
 <script src="/chat-app/profile-panel.js"></script>
 <style>
   body { margin: 0; }
-  .wrap { max-width: 1400px; margin: 0 auto; padding: 12px 12px 30px; }
+  .wrap { max-width: 1400px; margin: 0 auto; padding: 12px 12px 12px; }
   /* aspect-ratio:1/1 is the desktop/tablet default (unchanged, wide-screen
      look). Below 640px (see the override further down and fitMapBox's own
      width check) it's dropped instead: the box fills whatever rectangle is
@@ -1355,7 +1355,10 @@ function fitMapBox() {
   // the map itself fit fine. Measuring it directly instead of guessing.
   const bottomBarSpacerEl = document.getElementById("chat-app-bottom-bar-spacer");
   const bottomBarReserve = bottomBarSpacerEl ? bottomBarSpacerEl.getBoundingClientRect().height : 0;
-  const bottomPad = 14 + bottomBarReserve;
+  // .wrap's own bottom padding sits below the box too -- measured, not guessed.
+  const wrapEl = mapBox.closest(".wrap");
+  const wrapPad = wrapEl ? parseFloat(getComputedStyle(wrapEl).paddingBottom) || 0 : 0;
+  const bottomPad = wrapPad + 2 + bottomBarReserve;
   // window.innerHeight is the REAL browser window — correct in production,
   // but wrong inside chat-header.js's admin device-preview frame, where the
   // page is pinned to a simulated phone/tablet size well short of the real
