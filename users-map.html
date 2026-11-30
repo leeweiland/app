@@ -21,10 +21,10 @@
      regression on a landscape screen, so it's scoped to narrow widths only,
      where a portrait phone's "small square stuck at the top, dead space
      below" was the actual complaint. */
-  .map-box { position: relative; width: 100%; aspect-ratio: 1/1; min-height: 300px; margin: 0 auto; overflow: hidden; touch-action: none; }
-  @container pra-app (max-width: 640px) {
-    .map-box { aspect-ratio: unset; }
-  }
+  /* Fills the rest of the screen at every width: full width, height = what's
+     left above the bottom nav (fitMapBox). The square map is letterboxed
+     ("meet") inside it, so nothing is ever cut off. */
+  .map-box { position: relative; width: 100%; height: 70vh; min-height: 300px; margin: 0 auto; overflow: hidden; touch-action: none; }
   .map-box svg { width: 100%; height: 100%; display: block; cursor: grab; }
   .map-box svg.panning { cursor: grabbing; }
   .water { fill: #0a1c30; }
@@ -38,7 +38,7 @@
   .user-dot-ring { fill: none; stroke: var(--pra-blue); stroke-width: 1.5; }
   .empty-hint { text-align: center; color: var(--pra-dim); font-size: .85rem; margin-top: 14px; }
 
-  .map-loading { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 10px 0 16px; }
+  .map-loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 10px; pointer-events: none; z-index: 2; }
   .map-loading-label { font-family: var(--font-secondary); font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: #fff; }
   .map-loading-dots { display: flex; gap: 5px; }
   .map-loading-dots span { width: 6px; height: 6px; border-radius: 50%; background: var(--pra-blue); animation: map-loading-bounce 1.1s ease-in-out infinite; }
@@ -63,9 +63,7 @@
   .retreat-hud-year { fill: #009bff; font-family: var(--font-secondary); letter-spacing: .03em; }
   .retreat-hud:hover .retreat-hud-panel { fill: rgba(0,155,255,0.24); }
 
-  .map-rotate-hint { display: none; }
-  @media (hover: hover) and (pointer: fine) { .map-rotate-hint { display: inline; } }
-  .map-search { position: relative; max-width: 420px; margin: 0 auto 14px; }
+  .map-search { position: relative; max-width: 420px; margin: 0 auto 12px; }
   .map-search-results { display: none; position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 20; background: var(--pra-panel-2, #16161c); border: 1px solid var(--pra-border); border-radius: 10px; padding: 4px; max-height: 280px; overflow-y: auto; box-shadow: 0 8px 24px rgba(0,0,0,0.5); }
   .map-search-results.show { display: block; }
   .map-search-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 7px; cursor: pointer; font-size: .85rem; }
@@ -105,20 +103,16 @@
   <script src="/nav.js"></script>
   <script src="/chat-app/chat-header.js"></script>
   <div class="wrap">
-    <div class="pra-h1 pra-glow" style="text-align:center;margin-bottom:6px;font-family:var(--font-secondary);font-size:clamp(.9rem, 6vw, 2.2rem);white-space:nowrap">Strength Ninjas World Map</div>
-    <div style="display:flex;flex-direction:column;align-items:center;gap:10px;margin-bottom:22px;text-align:center">
-      <div class="pra-muted" style="font-size:.85rem">Every dot is a Strength Ninja of the Pacific Rim Athletics Universe somewhere in the world. Tap one to see who...<span class="map-rotate-hint"> Shift + drag to rotate.</span></div>
-      <button class="pra-btn pra-btn-ghost" id="refreshLevelsBtn" style="display:none;white-space:nowrap;font-size:.8rem;padding:8px 14px" title="Re-fetch levels straight from the sheet, skipping the 10-minute cache — use after editing the spreadsheet directly">↻ Refresh Levels</button>
-    </div>
-    <div class="map-loading" id="mapLoading">
-      <span class="map-loading-label">Loading</span>
-      <span class="map-loading-dots"><span></span><span></span><span></span></span>
-    </div>
+    <div class="pra-h1 pra-glow" style="text-align:center;margin-bottom:14px;font-family:var(--font-secondary);font-size:clamp(.9rem, 6vw, 2.2rem);white-space:nowrap">Strength Ninjas World Map</div>
     <div class="map-search">
       <input class="pra-input" id="mapSearchInput" placeholder="Search a student…" autocomplete="off" data-lpignore="true" data-1p-ignore/>
       <div class="map-search-results" id="mapSearchResults"></div>
     </div>
     <div class="map-box pra-panel" id="mapBox" style="padding:6px">
+      <div class="map-loading" id="mapLoading">
+        <span class="map-loading-label">Loading</span>
+        <span class="map-loading-dots"><span></span><span></span><span></span></span>
+      </div>
       <svg id="mapSvg" viewBox="0 0 800 800"></svg>
     </div>
     <div class="empty-hint" id="emptyHint" style="display:none">No located users yet.</div>
@@ -171,18 +165,24 @@ function setMapRotation(rot) {
 }
 let mapScale = 1;
 
-// The blur radii here are SVG user-units, not screen pixels — inside a
-// zoomable viewBox those get multiplied by the current zoom scale right
-// along with everything else, so a filter set once at a fixed px value
-// balloons into a screen-covering haze at high zoom. Deriving it from the
-// dot's already screen-px-anchored radius (see currentDotRadius) keeps the
-// glow's on-screen size constant the same way the dot itself stays constant.
-function roleGlowFilter(role, r) {
-  const inner = r / 3, outer = (r * 2) / 3;
-  if (role === "admin")  return `drop-shadow(0 0 ${inner}px #009bff) drop-shadow(0 0 ${outer}px #009bff)`;
-  if (role === "coach")  return `drop-shadow(0 0 ${inner}px #ff3333) drop-shadow(0 0 ${outer}px #ff3333)`;
-  if (role === "student") return `drop-shadow(0 0 ${inner}px #39ff14) drop-shadow(0 0 ${outer}px #39ff14)`;
-  return `drop-shadow(0 0 ${inner}px rgba(255,255,255,0.9)) drop-shadow(0 0 ${outer}px rgba(255,255,255,0.6))`;
+// One shared radial gradient per role. Replaces a live CSS drop-shadow filter
+// on every dot, which the browser re-blurred on every pinch/pan frame.
+const GLOW_COLORS = { admin: "#009bff", coach: "#ff3333", student: "#39ff14", user: "#ffffff" };
+function ensureGlowDefs(svg, NS) {
+  if (document.getElementById("glow-defs")) return;
+  const defs = document.createElementNS(NS, "defs");
+  defs.setAttribute("id", "glow-defs");
+  Object.entries(GLOW_COLORS).forEach(([role, color]) => {
+    const g = document.createElementNS(NS, "radialGradient");
+    g.setAttribute("id", "glow-" + role);
+    [["0.45", 0.95], ["0.62", 0.55], ["1", 0]].forEach(([off, op]) => {
+      const st = document.createElementNS(NS, "stop");
+      st.setAttribute("offset", off); st.setAttribute("stop-color", color); st.setAttribute("stop-opacity", op);
+      g.appendChild(st);
+    });
+    defs.appendChild(g);
+  });
+  svg.insertBefore(defs, svg.firstChild);
 }
 function roleStroke(role) {
   if (role === "admin") return "#009bff";
@@ -224,7 +224,7 @@ function project(lng, lat) {
 // Densifying each edge in lng/lat space before projecting fixes that: it's
 // the same technique mapping libraries (e.g. d3-geo's adaptive resampling)
 // use for exactly this reason.
-function densifyRing(ring, steps = 10) {
+function densifyRing(ring) {
   const out = [];
   for (let i = 0; i < ring.length - 1; i++) {
     const [alng, alat] = ring[i];
@@ -236,6 +236,7 @@ function densifyRing(ring, steps = 10) {
     if (blng - alng > 180) blng -= 360;
     else if (alng - blng > 180) blng += 360;
     out.push([alng, alat]);
+    const steps = Math.max(1, Math.ceil(Math.hypot(blng - alng, blat - alat) / 1.5));
     for (let s = 1; s < steps; s++) {
       const t = s / steps;
       out.push([alng + (blng - alng) * t, alat + (blat - alat) * t]);
@@ -335,6 +336,7 @@ async function drawContinents() {
   // Grid drawn once now (under the land) purely so it's in the DOM in the
   // right relative order for anything depending on paint order; the copy
   // that's actually visible over land is redrawn again below, on top.
+  const statesP = fetch("/chat-app/us-states.json").then(r => r.json()).catch(e => { console.warn("us state boundaries failed to load", e); return null; });
   try {
     const r = await fetch("/chat-app/world-boundaries.json");
     const geo = await r.json();
@@ -388,8 +390,8 @@ async function drawContinents() {
   // fill) so the country-level land fill underneath still shows through;
   // only the line itself is added on top.
   try {
-    const statesR = await fetch("/chat-app/us-states.json");
-    const statesGeo = await statesR.json();
+    const statesGeo = await statesP;
+    if (!statesGeo) throw new Error("no states");
     const stateGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
     statesGeo.features.forEach(f => {
       featureToPathParts(f.geometry).forEach(d => {
@@ -515,7 +517,7 @@ function applyDotSize(d, r, scale, hover) {
   const { dx, dy } = spreadOffset(d.n, d.angle, baseR, scale);
   const b = rotPt(d.baseX, d.baseY);
   const x = b.x + dx, y = b.y + dy;
-  d.clickTarget.style.filter = roleGlowFilter(d.role, r);
+  if (d.els.glow) { d.els.glow.setAttribute("cx", x); d.els.glow.setAttribute("cy", y); d.els.glow.setAttribute("r", r * 1.9); }
   if (d.kind === "img") {
     d.els.clipCircle.setAttribute("cx", x); d.els.clipCircle.setAttribute("cy", y); d.els.clipCircle.setAttribute("r", r);
     if (d.els.bg) { d.els.bg.setAttribute("cx", x); d.els.bg.setAttribute("cy", y); d.els.bg.setAttribute("r", r); }
@@ -583,8 +585,11 @@ function updateDotLabels(scale) {
     text.style.fontSize = px(10.5) + "px";
     const padX = px(7), h = px(19);
     text.setAttribute("x", x2 + padX); text.setAttribute("y", y2 - h / 2 + px(13.5));
-    let tw = 0; try { tw = text.getComputedTextLength(); } catch {}
-    if (!tw) tw = px(7 * text.textContent.length);
+    if (!d.label.wPerFont) {
+      let w = 0; try { w = text.getComputedTextLength(); } catch {}
+      if (w) d.label.wPerFont = w / px(10.5);
+    }
+    const tw = d.label.wPerFont ? d.label.wPerFont * px(10.5) : px(7 * text.textContent.length);
     rect.setAttribute("x", x2); rect.setAttribute("y", y2 - h / 2);
     rect.setAttribute("width", tw + padX * 2); rect.setAttribute("height", h);
     rect.style.strokeWidth = px(1);
@@ -829,15 +834,21 @@ function buildRetreatMarker(ret, angle, outerGroup, NS, svg) {
   retreatDescriptors.push({ baseX: x, baseY: y, angle, els: { leader, panel, brackets, pulse, reticle, locationText, yearText } });
 }
 
+let usersMapPrefetch = fetch("/api/chat/users-map?t=" + Date.now(), { cache: "no-store" });
 async function drawUsers() {
-  const r = await fetch("/api/chat/users-map?t=" + Date.now(), { cache: "no-store" });
+  const r = usersMapPrefetch ? await usersMapPrefetch : await fetch("/api/chat/users-map?t=" + Date.now(), { cache: "no-store" });
+  usersMapPrefetch = null;
   if (!r.ok) return;
   const d = await r.json();
   users = d.points;
   document.getElementById("emptyHint").style.display = users.length ? "none" : "block";
   const svg = document.getElementById("mapSvg");
   const NS = "http://www.w3.org/2000/svg";
+  ensureGlowDefs(svg, NS);
+  document.getElementById("dotGroup")?.remove();
+  document.getElementById("dotLabels")?.remove();
   const dotGroup = document.createElementNS(NS, "g");
+  dotGroup.setAttribute("id", "dotGroup");
 
   // Group users sharing (near-)identical coordinates into clusters so each
   // member can be given a distinct angle to spread out at.
@@ -863,12 +874,16 @@ async function drawUsers() {
       // Filter on the group instead of children — group bounding box is larger,
       // giving the SVG filter region room to render the full glow at all zoom
       // levels. Actual value is set (and kept in sync with zoom) in
-      // applyDotSize, not here — see roleGlowFilter's comment.
+      // applyDotSize, not here.
       clickTarget.addEventListener("click", () => openPopup(u));
 
       // A real uploaded profile picture wins over the archetype illustration
       // — it's who they actually are, not a stand-in for their quiz result.
-      const imageUrl = (u.profilePictureFileId ? "/api/chat/media/" + u.profilePictureFileId : null) || u.archetypeImage || "/chat-app/assets/handstand.jpg";
+      // Small cached thumbnails (128px) -- the originals are full-size photos
+      // and ~1.6MB archetype PNGs, which is what made the dots load slowly.
+      const imageUrl = (u.profilePictureFileId ? "/api/chat/map-thumb?f=" + encodeURIComponent(u.profilePictureFileId) : null)
+        || (u.archetypeImage ? (/^https:\/\/custom\.pacificrimathletics\.com\//.test(u.archetypeImage) ? "/api/chat/map-thumb?u=" + encodeURIComponent(u.archetypeImage) : u.archetypeImage) : null)
+        || "/chat-app/assets/handstand.jpg";
       const isFallback = !u.profilePictureFileId && !u.archetypeImage;
 
       const clipId = "archetype-clip-" + (i++);
@@ -880,12 +895,18 @@ async function drawUsers() {
       defs.appendChild(clipPath);
       clickTarget.appendChild(defs);
 
+      const glow = document.createElementNS(NS, "circle");
+      glow.setAttribute("fill", `url(#glow-${GLOW_COLORS[u.role] ? u.role : "user"})`);
+      glow.style.pointerEvents = "none";
+      clickTarget.appendChild(glow);
+
       const bg = document.createElementNS(NS, "circle");
       bg.setAttribute("fill", "#000");
       clickTarget.appendChild(bg);
 
       const img = document.createElementNS(NS, "image");
       img.setAttribute("href", imageUrl);
+      img.setAttribute("decoding", "async");
       img.setAttribute("preserveAspectRatio", isFallback ? "xMidYMid meet" : "xMidYMid slice");
       img.setAttribute("clip-path", `url(#${clipId})`);
       clickTarget.appendChild(img);
@@ -895,7 +916,7 @@ async function drawUsers() {
       ring.setAttribute("stroke", stroke);
       clickTarget.appendChild(ring);
 
-      const desc = { baseX: x, baseY: y, angle, n: members.length, kind: "img", role: u.role, user: u, clickTarget, els: { clipCircle, img, ring, bg } };
+      const desc = { baseX: x, baseY: y, angle, n: members.length, kind: "img", role: u.role, user: u, clickTarget, els: { clipCircle, img, ring, bg, glow } };
       dotDescriptors.push(desc);
 
       // Hover is managed centrally (see setupDotHover) via cursor distance
@@ -1150,7 +1171,13 @@ function setupMapZoomPan(initial) {
     cx = Math.min(SIZE - half, Math.max(half, cx));
     cy = Math.min(SIZE - half, Math.max(half, cy));
   }
+  let applyQueued = false;
   function apply() {
+    if (applyQueued) return;
+    applyQueued = true;
+    requestAnimationFrame(() => { applyQueued = false; applyNow(); });
+  }
+  function applyNow() {
     clampCenter();
     const v = SIZE / mapScale;
     svg.setAttribute("viewBox", `${cx - v / 2} ${cy - v / 2} ${v} ${v}`);
@@ -1284,13 +1311,13 @@ function setupMapZoomPan(initial) {
       const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
       mapScale = clampScale(fromS * Math.pow(scale / fromS, e));
       cx = fromCx + (x - fromCx) * e; cy = fromCy + (y - fromCy) * e;
-      apply();
+      applyNow();
       if (k < 1) requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
   };
 
-  apply(); // render the initial framing (world view, or the cluster view passed in via `initial`)
+  applyNow(); // render the initial framing (world view, or the cluster view passed in via `initial`)
 }
 
 // Frames the initial view on wherever the actual users are instead of the
@@ -1328,7 +1355,7 @@ function fitMapBox() {
   // the map itself fit fine. Measuring it directly instead of guessing.
   const bottomBarSpacerEl = document.getElementById("chat-app-bottom-bar-spacer");
   const bottomBarReserve = bottomBarSpacerEl ? bottomBarSpacerEl.getBoundingClientRect().height : 0;
-  const bottomPad = 32 + bottomBarReserve;
+  const bottomPad = 14 + bottomBarReserve;
   // window.innerHeight is the REAL browser window — correct in production,
   // but wrong inside chat-header.js's admin device-preview frame, where the
   // page is pinned to a simulated phone/tablet size well short of the real
@@ -1343,31 +1370,9 @@ function fitMapBox() {
   const wrapRect = contentWrap ? contentWrap.getBoundingClientRect() : null;
   const viewportBottom = (wrapRect && wrapRect.height > 0) ? wrapRect.bottom : window.innerHeight;
   const available = viewportBottom - top - bottomPad;
-  // .pra-root's own rendered width, not window.innerWidth: same reasoning
-  // as viewportBottom above — needs to reflect the simulated device frame's
-  // width when one is active, not the real (possibly much wider) browser
-  // window.
-  const root = document.querySelector(".pra-root");
-  const containerWidth = root ? root.getBoundingClientRect().width : window.innerWidth;
-  const fitted = Math.max(240, Math.floor(available));
-  if (containerWidth <= 640) {
-    // Narrow/mobile: fill the whole available rectangle (matches the CSS's
-    // aspect-ratio override at this width) — an explicit height always
-    // wins over aspect-ratio, so max-width is cleared to make sure it isn't
-    // still capping the width from a previous wide-viewport pass.
-    mapBox.style.height = fitted + "px";
-    mapBox.style.maxWidth = "";
-  } else {
-    // Wide/desktop: stay square (aspect-ratio:1/1 governs, so clearing
-    // height lets it), but cap max-width to whatever vertical room is
-    // actually available — without this a wide-but-short window (a large
-    // monitor with the browser not maximized, a laptop lid mostly closed,
-    // the admin device-preview frame at certain sizes, etc) let the square
-    // grow past the viewport's own height and forced a page scroll to see
-    // the rest of it.
-    mapBox.style.height = "";
-    mapBox.style.maxWidth = fitted + "px";
-  }
+  // Full width, and every pixel of height down to the bottom nav, on phone
+  // and desktop alike; the square map letterboxes inside ("meet").
+  mapBox.style.height = Math.max(300, Math.floor(available)) + "px";
 }
 window.addEventListener("resize", () => requestAnimationFrame(fitMapBox));
 requestAnimationFrame(fitMapBox);
@@ -1390,25 +1395,10 @@ if (praRootEl) new ResizeObserver(fitMapBox).observe(praRootEl);
   const me = (await meRes.json()).user;
   currentUser = me;
   isStaffUser = me.role === "coach" || me.role === "admin" || me.role === "admin2";
-  if (isStaffUser) {
-    const refreshBtn = document.getElementById("refreshLevelsBtn");
-    refreshBtn.style.display = "";
-    refreshBtn.addEventListener("click", async () => {
-      refreshBtn.disabled = true;
-      refreshBtn.textContent = "Refreshing…";
-      try {
-        await fetch("/api/chat/levels/refresh", { method: "POST" });
-        await drawUsers(); // re-fetches users-map points, which re-matches levels fresh now that the cache is cleared
-      } finally {
-        refreshBtn.disabled = false;
-        refreshBtn.textContent = "↻ Refresh Levels";
-      }
-    });
-  }
   await drawContinents();
   await drawUsers();
-  await drawRetreats();
   document.getElementById("mapLoading").style.display = "none";
+  drawRetreats(); // page scrape -- don't hold the map on it
   // Opening on the full world (not computeClusterFraming()) for now — auto-
   // framing on the cluster pushes the pole off-center, which made it much
   // harder to sanity-check the map against a reference (the pole location

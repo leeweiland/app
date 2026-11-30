@@ -1464,7 +1464,7 @@ async function fetchLevelsTab(tabName, program) {
   return people;
 }
 async function fetchAllLevels() {
-  if (levelsCache && Date.now() - levelsCache.at < 10 * 60 * 1000) return levelsCache.people;
+  if (levelsCache && Date.now() - levelsCache.at < 60 * 1000) return levelsCache.people; // 60s: sheet edits show on the next map/levels open
   const tabs = await Promise.all(LEVELS_TABS.map(([t, prog]) => fetchLevelsTab(t, prog)));
   const people = tabs.flat();
   levelsCache = { at: Date.now(), people };
@@ -2899,6 +2899,36 @@ async function publicAvatarFile(fileId) {
     await new Promise((resolve, reject) => execFile(FFMPEG_EXE, ["-y", "-i", src, "-vf", "scale=160:160:force_original_aspect_ratio=increase,crop=160:160", "-frames:v", "1", "-q:v", "4", out], { timeout: 30000 }, (e) => e ? reject(e) : resolve()));
   } finally { try { unlinkSync(src); } catch {} }
   return out;
+}
+// Map dot thumbnails: profile photos (Drive) and archetype PNGs (~1.6MB each)
+// shrunk once to 128px JPEGs on the volume, then served with a long cache --
+// the map was pulling every full-size original on every open.
+const MAP_THUMB_DIR = join(DATA_DIR, "map_thumb_cache");
+const mapThumbInflight = new Map();
+async function mapThumbFile(kind, id) {
+  const key = kind === "f" ? id.replace(/[^\w-]/g, "") : createHash("sha1").update(id).digest("hex");
+  const out = join(MAP_THUMB_DIR, kind + "_" + key + ".jpg");
+  if (existsSync(out)) return out;
+  if (mapThumbInflight.has(out)) return mapThumbInflight.get(out);
+  const job = (async () => {
+    mkdirSync(MAP_THUMB_DIR, { recursive: true });
+    let r;
+    if (kind === "f") {
+      const accessToken = await getDriveAccessToken();
+      r = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}?alt=media`, { headers: { Authorization: `Bearer ${accessToken}` } });
+    } else r = await fetch(id);
+    if (!r.ok) throw new Error(`thumb source ${r.status}`);
+    const src = join(tmpdir(), `mapth-${randomUUID()}`);
+    const tmpOut = out + "." + randomUUID() + ".jpg";
+    writeFileSync(src, Buffer.from(await r.arrayBuffer()));
+    try {
+      await new Promise((resolve, reject) => execFile(FFMPEG_EXE, ["-y", "-i", src, "-vf", "scale=128:128:force_original_aspect_ratio=increase,crop=128:128", "-frames:v", "1", "-q:v", "4", tmpOut], { timeout: 30000 }, (e) => e ? reject(e) : resolve()));
+      renameSync(tmpOut, out);
+    } finally { try { unlinkSync(src); } catch {} try { unlinkSync(tmpOut); } catch {} }
+    return out;
+  })().finally(() => mapThumbInflight.delete(out));
+  mapThumbInflight.set(out, job);
+  return job;
 }
 async function handlePublicLevelsRequest(req, res, url) {
   const p = url.pathname;
@@ -6274,7 +6304,7 @@ export async function handleChatRequest(req, res, url) {
       // Anything switched on for Trainees in User Management > Access.
       const acc = accessFor(user);
       const byAccess = (acc.katas && p.startsWith("/api/chat/katas")) || (acc.levels && p.startsWith("/api/chat/levels"))
-        || (acc.map && p.startsWith("/api/chat/users-map")) || (acc.videos && (p.startsWith("/api/chat/moves") || p.startsWith("/api/chat/badges")))
+        || (acc.map && (p.startsWith("/api/chat/users-map") || p === "/api/chat/map-thumb")) || (acc.videos && (p.startsWith("/api/chat/moves") || p.startsWith("/api/chat/badges")))
         || (acc.physique && (p.startsWith("/api/chat/body") || p.startsWith("/api/chat/food") || p.startsWith("/api/chat/progress")));
       if (!allowed && !byAccess) return sendJson(res, 403, { error: "Not part of the Handstand Protocol" });
     }
@@ -6903,6 +6933,23 @@ export async function handleChatRequest(req, res, url) {
       } catch (e) {
         return sendJson(res, 500, { error: e.message });
       }
+    }
+
+    // Small cached map-dot image: ?f=<profile photo Drive id> or ?u=<archetype image URL>.
+    if (p === "/api/chat/map-thumb" && req.method === "GET") {
+      const f = url.searchParams.get("f"), u = url.searchParams.get("u");
+      let kind, id;
+      if (f && readJson(USERS_FILE, []).some(x => x.profilePictureFileId === f)) { kind = "f"; id = f; }
+      else if (u && /^https:\/\/custom\.pacificrimathletics\.com\//.test(u)) { kind = "u"; id = u; }
+      else { res.writeHead(404); res.end(); return true; }
+      try {
+        const file = await mapThumbFile(kind, id);
+        res.writeHead(200, { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=2592000, immutable", "Content-Length": statSync(file).size });
+        createReadStream(file).pipe(res);
+      } catch (e) {
+        res.writeHead(302, { Location: kind === "f" ? "/api/chat/media/" + encodeURIComponent(id) : id }); res.end();
+      }
+      return true;
     }
 
     // ─── Single-person profile (chat sidebar → profile popup) ─────────────
