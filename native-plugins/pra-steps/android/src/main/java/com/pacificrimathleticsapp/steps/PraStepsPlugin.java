@@ -384,4 +384,34 @@ public class PraStepsPlugin extends Plugin {
             openAppSettings(call);
         }
     }
+
+    // ── Upload keep-alive (upload-queue.js) ──────────────────────────────
+    // Starts (or updates the text of) UploadKeepAliveService while chat
+    // photos/videos are sending, so they keep going with the app in the
+    // background or the screen locked. Also keeps the WebView renderer at
+    // full priority while hidden, since that is where the upload runs.
+    @PluginMethod
+    public void uploadKeepAlive(PluginCall call) {
+        String text = call.getString("text", "Sending…");
+        Context ctx = getContext();
+        try {
+            if (UploadKeepAliveService.running) UploadKeepAliveService.update(ctx, text);
+            else ctx.startForegroundService(new Intent(ctx, UploadKeepAliveService.class).putExtra("text", text));
+        } catch (Exception e) { call.reject(e.getMessage()); return; }
+        new Handler(Looper.getMainLooper()).post(() -> {
+            try { getBridge().getWebView().setRendererPriorityPolicy(android.webkit.WebView.RENDERER_PRIORITY_IMPORTANT, false); } catch (Exception ignored) {}
+        });
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void uploadKeepAliveStop(PluginCall call) {
+        Context ctx = getContext();
+        try { ctx.stopService(new Intent(ctx, UploadKeepAliveService.class)); } catch (Exception ignored) {}
+        new Handler(Looper.getMainLooper()).post(() -> {
+            try { getBridge().getWebView().setRendererPriorityPolicy(android.webkit.WebView.RENDERER_PRIORITY_IMPORTANT, true); } catch (Exception ignored) {}
+        });
+        call.resolve();
+    }
+
 }

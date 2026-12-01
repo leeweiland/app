@@ -24,9 +24,24 @@ public class PraStepsPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "getDailySteps", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "getDailyHealth", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openAppSettings", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "openNotificationSettings", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "openNotificationSettings", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "backgroundUploadChunk", returnType: CAPPluginReturnPromise)
     ]
     private let pedometer = CMPedometer()
+    // ── Chat uploads (upload-queue.js) ───────────────────────────────────
+    // One 4 MB chunk (base64) of a photo/video, uploaded by iOS in the
+    // background (PraBackgroundUploader) -- keeps going with the app
+    // suspended or the phone locked.
+    override public func load() {
+        PraBackgroundUploader.shared.restore()
+    }
+    @objc func backgroundUploadChunk(_ call: CAPPluginCall) {
+        guard let urlStr = call.getString("url"), let url = URL(string: urlStr),
+              let b64 = call.getString("data"), let data = Data(base64Encoded: b64),
+              let tag = call.getString("tag") else { call.reject("url, data and tag are required"); return }
+        do { try PraBackgroundUploader.shared.enqueue(url: url, data: data, tag: tag); call.resolve() }
+        catch { call.reject(error.localizedDescription) }
+    }
     // ── Settings shortcuts (permissions reminder card in chat.html) ──────
     // The app's own page in Settings (Camera, Microphone, Notifications...).
     @objc func openAppSettings(_ call: CAPPluginCall) {
