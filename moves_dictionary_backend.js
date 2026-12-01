@@ -195,7 +195,7 @@ async function readBody(req, max = 30 * 1024 * 1024) {
 // Every word must appear in the transcript; the snippet is around the first
 // place the whole phrase (or else the first word) shows up.
 function transcriptMatches(q) {
-  const words = q.toLowerCase().split(/s+/).filter(Boolean);
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return [];
   const phrase = words.join(" ");
   const out = [];
@@ -248,7 +248,7 @@ export async function handleMovesDictionaryRequest(req, res, url) {
         const body = JSON.parse((await readBody(req)).toString("utf8"));
         let added = 0;
         for (const [id, text] of Object.entries(body.transcripts || {})) {
-          if (!/^[w-]{11}$/.test(id) || typeof text !== "string" || !text.trim()) continue;
+          if (!/^[A-Za-z0-9_-]{11}$/.test(id) || typeof text !== "string" || !text.trim()) continue;
           loadTranscripts().set(id, { text: text.trim(), lower: text.trim().toLowerCase() }); added++;
         }
         if (added) saveTranscripts();

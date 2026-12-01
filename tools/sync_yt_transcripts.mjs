@@ -78,26 +78,29 @@ console.log(`${videos.length} videos, ${have.size} have transcripts, ${missing.l
 let batch = {};
 async function flush() {
   if (!Object.keys(batch).length) return;
-  const r = await api("/api/moves-dictionary/transcripts", { method: "POST", body: JSON.stringify({ transcripts: batch }) });
+  const send = batch; batch = {};
+  const r = await api("/api/moves-dictionary/transcripts", { method: "POST", body: JSON.stringify({ transcripts: send }) });
   console.log(`  saved ${r.added} (app now has ${r.total})`);
-  batch = {};
 }
 
 const idea = existsSync(IDEA_DB) ? new DatabaseSync(IDEA_DB, { readOnly: true }) : null;
-let n = 0;
-for (const v of missing) {
-  n++;
+let n = 0, pausedUntil = 0;
+async function one(v) {
   const row = idea?.prepare("SELECT text FROM transcripts WHERE video_id=? AND text IS NOT NULL AND text<>''").get(v.id);
   let text = row?.text || "";
   if (!text) {
+    while (Date.now() < pausedUntil) await new Promise(r => setTimeout(r, 2000));
     let res = await ytdlp(v.id);
-    if (res.rateLimited) { console.log("  rate limited, waiting 60s"); await new Promise(r => setTimeout(r, 60000)); res = await ytdlp(v.id); }
+    if (res.rateLimited) { console.log("  rate limited, pausing 60s"); pausedUntil = Date.now() + 60000; await new Promise(r => setTimeout(r, 60000)); res = await ytdlp(v.id); }
     text = res.text;
     if (!text && !res.rateLimited) { none.add(v.id); writeFileSync(NONE_FILE, JSON.stringify([...none])); }
   }
   if (text) batch[v.id] = text;
-  if (n % 10 === 0) console.log(`${n}/${missing.length}`);
+  if (++n % 20 === 0) console.log(`${n}/${missing.length}`);
   if (Object.keys(batch).length >= 25) await flush();
 }
+// One at a time with a short gap: 4 at once got YouTube rate limits (429).
+const queue = missing.slice();
+await Promise.all(Array.from({ length: 1 }, async () => { while (queue.length) { await one(queue.shift()); await new Promise(r => setTimeout(r, 1500)); } }));
 await flush();
 console.log("done");
