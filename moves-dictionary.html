@@ -17,6 +17,16 @@
   .yt-info { padding: 12px 14px; }
   .yt-title { font-weight: 700; font-size: .92rem; line-height: 1.35; }
   .yt-date { font-family: var(--font-secondary); font-size: .74rem; color: var(--pra-dim); margin-top: 4px; }
+  .yt-snippet { font-size: .8rem; color: var(--pra-dim); margin-top: 6px; line-height: 1.4; }
+  .yt-snippet mark { background: none; color: var(--pra-blue); font-weight: 700; }
+  .yt-badge { position: absolute; top: 8px; left: 8px; background: rgba(0,0,0,.75); color: #fff; font-family: var(--font-secondary); font-size: .66rem; letter-spacing: .06em; padding: 3px 7px; border-radius: 6px; }
+
+  .vid-tools { display: flex; flex-direction: column; gap: 10px; margin-bottom: 18px; }
+  .vid-search { width: 100%; box-sizing: border-box; font-size: 1rem; }
+  .vid-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .vid-filters select { width: 100%; box-sizing: border-box; }
+  .vid-count { font-family: var(--font-secondary); font-size: .78rem; color: var(--pra-dim); }
+  .grid-more { grid-column: 1 / -1; height: 1px; }
 
   /* Plays right in the feed (no popup): the tapped card's thumbnail becomes
      the YouTube player. */
@@ -38,18 +48,48 @@
   <script src="/chat-app/chat-header.js"></script>
   <div class="wrap">
     <div class="pra-h1 pra-glow" style="text-align:center;margin-bottom:18px;font-family:var(--font-secondary)">Powerbatics Training Videos</div>
+    <div class="vid-tools">
+      <input class="pra-input vid-search" id="vidSearch" type="search" placeholder="Search titles and what's said in the videos…" autocomplete="off">
+      <div class="vid-filters">
+        <select class="pra-select" id="vidChannel" aria-label="Channel">
+          <option value="">All channels</option>
+          <option value="LW">Lee Weiland</option>
+          <option value="PRA">Pacific Rim Athletics</option>
+          <option value="PB">Powerbatics</option>
+        </select>
+        <select class="pra-select" id="vidKind" aria-label="Type">
+          <option value="">Longs + Shorts</option>
+          <option value="long">Long videos</option>
+          <option value="short">Shorts</option>
+        </select>
+        <select class="pra-select" id="vidSort" aria-label="Sort">
+          <option value="newest">Newest</option>
+          <option value="popular">Most popular</option>
+          <option value="oldest">Oldest</option>
+        </select>
+      </div>
+      <div class="vid-count" id="vidCount"></div>
+    </div>
     <div class="grid" id="grid"><div class="pra-muted">Loading…</div></div>
   </div>
 </div>
 
 <script>
-// Lee Weiland YouTube channel, long-form videos only (no Shorts), newest first.
+// All 3 channels (Lee Weiland, Pacific Rim Athletics, Powerbatics), long
+// videos and Shorts. Search matches titles here and transcripts on the
+// server (/api/moves-dictionary/search); channel / type / sort filters.
 let videos = [];
+let shown = [];            // current filtered + sorted list
+let snippets = new Map();  // id -> transcript snippet for the current search
+let renderedCount = 0;
+const PAGE = 48;
 const esc = (t) => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtDate = (iso) => { try { return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }); } catch { return ''; } };
+const fmtViews = (n) => n == null ? '' : (n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(n >= 1e4 ? 0 : 1) + 'K' : String(n)) + ' views';
+const $ = (id) => document.getElementById(id);
 
 async function load(attempt = 0) {
-  const grid = document.getElementById('grid');
+  const grid = $('grid');
   try {
     const r = await fetch('/api/moves-dictionary/youtube');
     const d = await r.json();
@@ -62,16 +102,89 @@ async function load(attempt = 0) {
     grid.innerHTML = '<div class="pra-muted" style="grid-column:1/-1;text-align:center">Could not load the videos right now. <a href="#" onclick="load();return false" style="color:var(--pra-blue)">Try again</a></div>';
     return;
   }
-  grid.innerHTML = videos.map(v => `
+  apply();
+}
+
+// ── Search / filter / sort ──────────────────────────────────────────────
+let searchSeq = 0, searchTimer = null;
+const currentQuery = () => $('vidSearch').value.trim();
+const queryWords = () => currentQuery().toLowerCase().split(/\s+/).filter(Boolean);
+const titleHit = (v, words) => words.every(w => v.title.toLowerCase().includes(w));
+function onSearchInput() {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(runSearch, 250);
+}
+async function runSearch() {
+  const q = currentQuery();
+  const seq = ++searchSeq;
+  snippets = new Map();
+  apply(); // title matches right away
+  if (q.length < 2) return;
+  try {
+    const d = await fetch('/api/moves-dictionary/search?q=' + encodeURIComponent(q)).then(r => r.json());
+    if (seq !== searchSeq) return;
+    snippets = new Map((d.matches || []).map(m => [m.id, m.snippet]));
+    apply();
+  } catch {}
+}
+function apply() {
+  const words = queryWords();
+  const channel = $('vidChannel').value, kind = $('vidKind').value, sort = $('vidSort').value;
+  shown = videos.filter(v =>
+    (!channel || v.brand === channel) && (!kind || v.kind === kind) &&
+    (!words.length || titleHit(v, words) || snippets.has(v.id)));
+  const byDate = (a, b) => (b.publishedAt || '').localeCompare(a.publishedAt || '');
+  if (sort === 'popular') shown.sort((a, b) => (b.views || 0) - (a.views || 0) || byDate(a, b));
+  else if (sort === 'oldest') shown.sort((a, b) => -byDate(a, b));
+  else shown.sort(byDate);
+  // A search lists title matches before transcript-only matches.
+  if (words.length) shown.sort((a, b) => (titleHit(b, words) ? 1 : 0) - (titleHit(a, words) ? 1 : 0));
+  $('vidCount').textContent = shown.length === videos.length ? `${videos.length} videos` : `${shown.length} of ${videos.length} videos`;
+  stopPlaying();
+  renderedCount = 0;
+  $('grid').innerHTML = shown.length ? '' : '<div class="pra-muted" style="grid-column:1/-1;text-align:center">No videos match.</div>';
+  renderMore();
+}
+function highlight(snippet) {
+  let html = esc(snippet);
+  for (const w of queryWords().filter(x => x.length > 1)) {
+    html = html.replace(new RegExp('(' + esc(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'ig'), '<mark>$1</mark>');
+  }
+  return html;
+}
+function cardHtml(v) {
+  const words = queryWords();
+  const meta = [v.brandName, fmtViews(v.views), fmtDate(v.publishedAt)].filter(Boolean).join(' · ');
+  const snip = words.length && !titleHit(v, words) && snippets.get(v.id);
+  return `
     <div class="pra-card yt-card" data-id="${esc(v.id)}">
-      <div class="yt-thumb"><img loading="lazy" src="${esc(v.thumb)}" alt=""><div class="play-icon">▶</div></div>
+      <div class="yt-thumb"><img loading="lazy" src="${esc(v.thumb)}" alt=""><div class="play-icon">▶</div>${v.kind === 'short' ? '<div class="yt-badge">SHORT</div>' : ''}</div>
       <div class="yt-info">
         <div class="yt-title">${esc(v.title)}</div>
-        <div class="yt-date">${fmtDate(v.publishedAt)}</div>
+        <div class="yt-date">${esc(meta)}</div>
+        ${snip ? `<div class="yt-snippet">“${highlight(snip)}”</div>` : ''}
       </div>
-    </div>`).join('') || '<div class="pra-muted">No videos yet.</div>';
-  grid.querySelectorAll('.yt-card').forEach(el => el.onclick = () => playInFeed(el));
+    </div>`;
 }
+// Cards go in 48 at a time as you scroll (1,500+ videos).
+const moreObserver = new IntersectionObserver((entries) => { if (entries.some(e => e.isIntersecting)) renderMore(); }, { rootMargin: '800px' });
+function renderMore() {
+  const grid = $('grid');
+  grid.querySelector('.grid-more')?.remove();
+  const next = shown.slice(renderedCount, renderedCount + PAGE);
+  if (!next.length) return;
+  grid.insertAdjacentHTML('beforeend', next.map(cardHtml).join(''));
+  renderedCount += next.length;
+  grid.querySelectorAll('.yt-card:not([data-bound])').forEach(el => { el.dataset.bound = '1'; el.onclick = () => playInFeed(el); });
+  if (renderedCount < shown.length) {
+    const sentinel = document.createElement('div');
+    sentinel.className = 'grid-more';
+    grid.appendChild(sentinel);
+    moreObserver.observe(sentinel);
+  }
+}
+$('vidSearch').addEventListener('input', onSearchInput);
+['vidChannel', 'vidKind', 'vidSort'].forEach(id => $(id).addEventListener('change', apply));
 
 // ── Play in the feed ────────────────────────────────────────────────────
 // One video at a time: starting another puts the last one back to its
@@ -81,7 +194,7 @@ function stopPlaying() {
   if (!playingCard) return;
   exitFullscreen();
   const v = videos.find(x => x.id === playingCard.dataset.id);
-  playingCard.querySelector('.yt-thumb').innerHTML = v ? `<img src="${esc(v.thumb)}" alt=""><div class="play-icon">▶</div>` : '';
+  playingCard.querySelector('.yt-thumb').innerHTML = v ? `<img src="${esc(v.thumb)}" alt=""><div class="play-icon">▶</div>${v.kind === 'short' ? '<div class="yt-badge">SHORT</div>' : ''}` : '';
   playingCard.classList.remove('playing');
   playingCard = null;
 }
