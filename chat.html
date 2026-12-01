@@ -469,6 +469,7 @@
   .optimistic-overlay { position: absolute; inset: 5px; border-radius: 10px; background: rgba(0,0,0,0.45); display: flex; align-items: center; justify-content: center; }
   .optimistic-pct { color: #fff; font-size: .8rem; font-weight: 700; text-shadow: 0 1px 3px rgba(0,0,0,0.6); padding: 0 12px; text-align: center; }
   .optimistic-overlay-error { background: rgba(120,0,0,0.55); }
+  .upload-cancel-btn { position: absolute; top: 10px; right: 10px; width: 28px; height: 28px; border-radius: 50%; border: none; background: rgba(0,0,0,0.6); color: #fff; font-size: 14px; line-height: 28px; padding: 0; cursor: pointer; z-index: 2; }
   /* WhatsApp-style grid for a multi-file send (see sendFilesImmediately /
      renderGridBubble) — one bubble holding up to 4 visible tiles, the last
      one dimmed with a "+N" count when the batch has more than that. */
@@ -1239,6 +1240,7 @@
   <script src="/chat-app/voice-note.js"></script>
 <script src="/chat-app/voice-player.js"></script>
 <script src="/chat-app/chat-header.js"></script>
+<script src="/chat-app/upload-queue.js"></script>
   <script src="https://unpkg.com/@daily-co/daily-js@0.92.2/dist/daily.js"></script>
 
   <div id="pushBanner" class="push-banner" style="display:none">🔔 Turn on notifications for new messages</div>
@@ -4767,12 +4769,14 @@ function renderMessages(messages, forceScrollDown) {
   // browsing the sidebar there) -- this is what made the slowdown desktop-
   // specific. Only touch the DOM, and only re-register the lazy-media
   // observer, when the row list actually changed.
-  const currentRows = [...body.children].filter(el => el.classList.contains('bubble-row'));
+  const currentRows = [...body.children].filter(el => el.classList.contains('bubble-row') && !el.classList.contains('upload-pending-row'));
   const rowsChanged = currentRows.length !== finalRows.length || currentRows.some((el, i) => el !== finalRows[i]);
   if (rowsChanged) {
     body.replaceChildren(...finalRows);
     body.querySelectorAll('video[data-src], img[data-src]').forEach(v => chatMediaLazyObserver.observe(v));
   }
+  // Photos/videos still uploading (upload-queue.js) stay at the bottom.
+  if (window.PRAUploads) PRAUploads.reattach();
   const newLastMessage = messages[messages.length - 1];
   if (forceScrollDown || wasAtBottom) {
     scrollThreadToBottom(body);
@@ -6454,37 +6458,20 @@ async function sendCameraCapture() {
     ? cameraCapturedBlob
     : new Blob([cameraCapturedBlob], { type: (isVideo ? EXT_MIME[nameExt] : null) || (isVideo ? 'video/mp4' : 'image/jpeg') });
   const ext = isVideo ? (blob.type.includes('mp4') ? '.mp4' : blob.type.includes('quicktime') ? '.mov' : '.webm') : '.jpg';
-  const fd = new FormData();
-  fd.append('files', blob, 'capture' + ext);
   // Only sent when the student actually dragged a handle — an untouched
   // full-range selection uploads the raw capture as-is, skipping a
   // pointless server-side re-encode of a clip nobody asked to trim.
   const isTrimmed = isVideo && isVideoTrimmed();
-  if (isTrimmed) {
-    fd.append('trimStart', String(cameraTrimStart));
-    fd.append('trimEnd', String(cameraTrimEnd));
-  }
-  if (isVideo && document.getElementById('cameraKataToggle').checked) fd.append('kata', 'true');
   const convoId = activeConvoId;
-
-  // Close right away and show the clip in the thread immediately (with a
-  // sending overlay) instead of leaving the coach/student staring at the
-  // modal for however long the upload+trim actually takes — matches every
-  // other chat app's "message appears right away, catches up once it's
-  // actually delivered" convention.
-  const optimistic = addOptimisticMediaBubble(blob, isVideo);
+  // Resumable, one-file upload that keeps going in the background
+  // (upload-queue.js); the thread shows it with progress right away.
+  PRAUploads.enqueue(convoId, [blob], {
+    name: 'capture' + ext,
+    trimStart: isTrimmed ? cameraTrimStart : undefined,
+    trimEnd: isTrimmed ? cameraTrimEnd : undefined,
+    kata: isVideo && document.getElementById('cameraKataToggle').checked,
+  });
   closeCameraCapture();
-
-  try {
-    await uploadFormDataWithProgress('/api/chat/conversations/' + convoId + '/messages', fd, (pct) => {
-      optimistic.setProgress(pct);
-    });
-    optimistic.remove();
-    refreshThread(true);
-  } catch (e) {
-    console.error('[sendCameraCapture]', e);
-    optimistic.setError('Could not send — try again from the attach icon.');
-  }
 }
 
 // Gym capture's own send -- no open thread to post an optimistic bubble
@@ -6531,77 +6518,6 @@ async function sendGymCapture(destination) {
   }
 }
 
-// A local-only bubble shown the instant Send is tapped — same markup shape
-// as a real bubble-row (see renderBubble) so it sits in the thread
-// correctly, but never touches currentThreadMessages/lastRenderedMessagesJson
-// since it's not a real message; refreshThread's own re-render (once the
-// upload actually finishes) replaces it with the genuine one.
-function addOptimisticMediaBubble(blob, isVideo) {
-  const threadBody = document.getElementById('threadBody');
-  const url = URL.createObjectURL(blob);
-  const row = document.createElement('div');
-  row.className = 'bubble-row mine';
-  row.innerHTML = `
-    <div>
-      <div class="bubble-wrap">
-        <div class="bubble media optimistic-bubble">
-          ${isVideo ? `<video src="${url}" muted playsinline autoplay loop></video>` : `<img src="${url}"/>`}
-          <div class="optimistic-overlay"><div class="optimistic-pct">Sending…</div></div>
-        </div>
-      </div>
-    </div>
-  `;
-  threadBody.appendChild(row);
-  threadBody.scrollTop = threadBody.scrollHeight;
-  const pctEl = row.querySelector('.optimistic-pct');
-  return {
-    setProgress(pct) { pctEl.textContent = `Sending… ${pct}%`; },
-    setError(msg) {
-      row.querySelector('.optimistic-overlay').classList.add('optimistic-overlay-error');
-      pctEl.textContent = msg;
-    },
-    remove() { row.remove(); URL.revokeObjectURL(url); },
-  };
-}
-
-// Multi-file version of addOptimisticMediaBubble above — one WhatsApp-style
-// grid tile (see .msg-grid CSS / renderGridBubble) instead of N separate
-// bubbles, with the same single "Sending… NN%" overlay covering the whole
-// grid rather than one per file.
-function addOptimisticMediaGridBubble(files) {
-  const threadBody = document.getElementById('threadBody');
-  const items = files.map(f => ({ url: URL.createObjectURL(f), isVideo: f.type.startsWith('video/') }));
-  const visible = items.slice(0, 4);
-  const extra = items.length - visible.length;
-  const cellsHtml = visible.map((it, i) => {
-    const moreCount = (i === visible.length - 1 && extra > 0) ? extra : 0;
-    const media = it.isVideo ? `<video src="${it.url}" muted playsinline></video>` : `<img src="${it.url}"/>`;
-    return `<div class="msg-grid-item">${media}${moreCount ? `<div class="msg-grid-more">+${moreCount}</div>` : ''}</div>`;
-  }).join('');
-  const row = document.createElement('div');
-  row.className = 'bubble-row mine';
-  row.innerHTML = `
-    <div>
-      <div class="bubble-wrap">
-        <div class="bubble media optimistic-bubble">
-          <div class="msg-grid">${cellsHtml}</div>
-          <div class="optimistic-overlay"><div class="optimistic-pct">Sending…</div></div>
-        </div>
-      </div>
-    </div>
-  `;
-  threadBody.appendChild(row);
-  threadBody.scrollTop = threadBody.scrollHeight;
-  const pctEl = row.querySelector('.optimistic-pct');
-  return {
-    setProgress(pct) { pctEl.textContent = `Sending… ${pct}%`; },
-    setError(msg) {
-      row.querySelector('.optimistic-overlay').classList.add('optimistic-overlay-error');
-      pctEl.textContent = msg;
-    },
-    remove() { row.remove(); items.forEach(it => URL.revokeObjectURL(it.url)); },
-  };
-}
 
 // Entry point for picking/dropping/pasting MORE THAN ONE file at once —
 // skips the staged-preview strip and (for video) the trim panel entirely,
@@ -6610,22 +6526,10 @@ function addOptimisticMediaGridBubble(files) {
 // immediately. The convoId is pinned up front so a mid-upload conversation
 // switch still lands the finished send in the right thread instead of
 // wherever the coach happened to navigate to next.
-async function sendFilesImmediately(files) {
+function sendFilesImmediately(files) {
   if (!activeConvoId) return;
-  const convoId = activeConvoId;
-  const fd = new FormData();
-  files.forEach(f => fd.append('files', f));
-  const optimistic = addOptimisticMediaGridBubble(files);
-  try {
-    await uploadFormDataWithProgress('/api/chat/conversations/' + convoId + '/messages', fd, (pct) => {
-      optimistic.setProgress(pct);
-    });
-    optimistic.remove();
-    if (convoId === activeConvoId) refreshThread(true);
-  } catch (e) {
-    console.error('[sendFilesImmediately]', e);
-    optimistic.setError('Could not send — try again from the attach icon.');
-  }
+  // One upload per file, resumable, keeps going in the background (upload-queue.js).
+  PRAUploads.enqueue(activeConvoId, files);
 }
 
 // XHR instead of fetch specifically for this upload — WKWebView (iOS)
@@ -7212,10 +7116,7 @@ async function sendReaction(messageId, emoji) {
 
 async function sendFiles(files) {
   if (!activeConvoId) return;
-  const fd = new FormData();
-  Array.from(files).forEach(f => fd.append('files', f));
-  await fetch('/api/chat/conversations/' + activeConvoId + '/messages', { method: 'POST', body: fd });
-  refreshThread(true);
+  PRAUploads.enqueue(activeConvoId, files);
 }
 
 async function deleteMessage(mid) {

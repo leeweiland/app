@@ -12,6 +12,7 @@ import { request as httpsRequest } from "https";
 import { execFileSync, execFile } from "child_process";
 import { Readable } from "stream";
 import { pipeline } from "stream/promises";
+import * as fsPromises from "fs/promises";
 import Busboy from "busboy";
 import webPush from "web-push";
 // firebase-admin v14 is fully modular now — no admin.credential.cert(...)
@@ -3763,6 +3764,178 @@ try {
   if (n) console.log("[chat video] marked", n, "unfinished video(s) from before restart as failed");
 } catch (e) { console.error("[chat video] boot check", e.message); }
 
+// ── Resumable chat uploads (Dec 1: John Grippo's 9 Day-1 videos) ──────────
+// One multipart POST carrying every picked video was all-or-nothing: his
+// phone dropped the connection 6 times at 23-76 MB in and nothing arrived.
+// Now each file is its own upload, sent in 4 MB numbered chunks that can
+// arrive in any order and be retried one at a time, and the message posts
+// itself the moment the last chunk lands (so the iOS app's background
+// uploader -- which keeps going with the phone locked -- needs nothing else).
+// Chunk PUT/status/cancel are authorized by the upload's own random key
+// instead of the session cookie, since the native uploader has no cookies.
+// Files live on the container disk (the volume is too small); a redeploy
+// loses unfinished ones and the app simply starts that file over.
+const CHUNK_UPLOAD_DIR = join(tmpdir(), "chat-uploads");
+const CHUNK_SIZE = 4 * 1024 * 1024;
+const CHUNK_UPLOAD_MAX = 4 * 1024 * 1024 * 1024;
+const chunkUploads = new Map(); // id -> state (also saved as <id>.json)
+try { mkdirSync(CHUNK_UPLOAD_DIR, { recursive: true }); } catch {}
+function chunkUploadSave(st) { try { writeFileSync(join(CHUNK_UPLOAD_DIR, st.id + ".json"), JSON.stringify(st)); } catch (e) { console.error("[chunk upload save]", e.message); } }
+function chunkUploadGet(id) {
+  if (!/^[a-f0-9-]{36}$/.test(id)) return null;
+  if (chunkUploads.has(id)) return chunkUploads.get(id);
+  try { const st = JSON.parse(readFileSync(join(CHUNK_UPLOAD_DIR, id + ".json"), "utf8")); chunkUploads.set(id, st); return st; } catch { return null; }
+}
+function chunkUploadStatus(st) {
+  const missing = [];
+  for (let i = 0; i < st.chunks; i++) if (st.received[i] !== "1") missing.push(i);
+  return { uploadId: st.id, key: st.key, chunkSize: st.chunkSize, chunks: st.chunks, missing, done: !!st.messageId, messageId: st.messageId || null, failed: st.failed || null, finishing: !!st.finishing };
+}
+function chunkUploadRemoveFiles(st) {
+  try { unlinkSync(join(CHUNK_UPLOAD_DIR, st.id + ".bin")); } catch {}
+}
+// Hourly: forget uploads untouched for 2 days (finished ones after 1 day).
+setInterval(() => {
+  try {
+    const now = Date.now();
+    for (const f of readdirSync(CHUNK_UPLOAD_DIR)) {
+      const full = join(CHUNK_UPLOAD_DIR, f);
+      const age = now - statSync(full).mtimeMs;
+      if (age > 2 * 86400000 || (f.endsWith(".json") && age > 86400000 && /"messageId":"/.test(readFileSync(full, "utf8")))) {
+        try { unlinkSync(full); } catch {}
+        chunkUploads.delete(f.replace(/\.(json|bin)$/, ""));
+      }
+    }
+  } catch {}
+}, 3600000).unref?.();
+
+// Session-auth: POST /api/chat/conversations/:id/uploads starts (or, with the
+// same clientId, picks back up) one file's upload.
+function startChunkUpload(user, convoId, body) {
+  const size = Number(body.size);
+  const mimeType = String(body.mimeType || "");
+  if (!Number.isFinite(size) || size <= 0 || size > CHUNK_UPLOAD_MAX) return { error: "bad file size" };
+  if (!mimeType.startsWith("video/") && !mimeType.startsWith("image/")) return { error: "only photos and videos" };
+  const clientId = String(body.clientId || "").slice(0, 80);
+  if (clientId) {
+    for (const st of chunkUploads.values()) {
+      if (st.clientId === clientId && st.userId === user.id && st.convoId === convoId && st.size === size) return { status: chunkUploadStatus(st) };
+    }
+  }
+  const trimStart = Number(body.trimStart), trimEnd = Number(body.trimEnd);
+  const st = {
+    id: randomUUID(), key: randomBytes(24).toString("hex"), clientId, userId: user.id, convoId,
+    name: String(body.name || "upload").slice(0, 200), mimeType, size, chunkSize: CHUNK_SIZE,
+    chunks: Math.ceil(size / CHUNK_SIZE), received: "", kata: body.kata === true,
+    trim: Number.isFinite(trimStart) && Number.isFinite(trimEnd) && trimEnd > trimStart ? { start: trimStart, end: trimEnd } : null,
+    createdAt: Date.now(), updatedAt: Date.now(),
+  };
+  st.received = "0".repeat(st.chunks);
+  writeFileSync(join(CHUNK_UPLOAD_DIR, st.id + ".bin"), "");
+  chunkUploads.set(st.id, st);
+  chunkUploadSave(st);
+  return { status: chunkUploadStatus(st) };
+}
+
+async function finishChunkUpload(st) {
+  if (st.finishing || st.messageId) return;
+  st.finishing = true; st.failed = null; chunkUploadSave(st);
+  try {
+    const users = readJson(USERS_FILE, []);
+    const user = users.find(u => u.id === st.userId);
+    const convo = readJson(CONVOS_FILE, []).find(c => c.id === st.convoId);
+    if (!user || !convo || !convo.participantIds.includes(user.id)) throw new Error("conversation no longer available");
+    const cfg = getConfig();
+    const accessToken = await getDriveAccessToken();
+    const ext = extFromMime(st.mimeType, st.name);
+    const binPath = join(CHUNK_UPLOAD_DIR, st.id + ".bin");
+    const msgId = randomUUID();
+    let msg;
+    if (st.mimeType.startsWith("video/")) {
+      const tempPath = join(CHUNK_UPLOAD_DIR, st.id + "-src" + ext);
+      renameSync(binPath, tempPath);
+      const trim = st.trim;
+      let posterFileId = null;
+      try {
+        const thumb = await extractVideoFrameAsync(tempPath, trim ? Math.max(0, trim.start) + 0.1 : 0.1, 480);
+        if (thumb) {
+          const r = await uploadStreamToDrive(Readable.from(thumb), { name: `${user.first} ${user.last} VIDEO THUMBNAIL.jpg`.toUpperCase(), mimeType: "image/jpeg", folderId: cfg.chatImagesFolderId, accessToken });
+          posterFileId = r.id;
+        }
+      } catch (e) { console.error("[chunk upload thumbnail]", e.message); }
+      msg = { id: msgId, conversationId: st.convoId, senderId: user.id, type: "video", posterFileId: posterFileId || undefined, mimeType: st.mimeType, name: st.name, createdAt: new Date().toISOString() };
+      MessagesDB.insertMessages([msg]);
+      enqueueChatVideo({ msgId, tempPath, ext, mimeType: st.mimeType, trim: trim || null, user, folderId: cfg.chatVideosFolderId }).catch(() => {});
+      if (st.kata) {
+        const katas = readJson(KATAS_FILE, {});
+        katas[msgId] = { senderId: user.id, createdAt: msg.createdAt };
+        writeJson(KATAS_FILE, katas);
+        badgesCache = null;
+      }
+    } else {
+      const buffer = readFileSync(binPath);
+      const label = await guessContentLabel(buffer, st.mimeType);
+      const baseName = `${user.first} ${user.last} ${label}`.toUpperCase();
+      const result = await uploadStreamToDrive(Readable.from(buffer), { name: baseName + ext, mimeType: st.mimeType, folderId: cfg.chatImagesFolderId, accessToken });
+      msg = { id: msgId, conversationId: st.convoId, senderId: user.id, type: "image", driveFileId: result.id, mimeType: st.mimeType, name: st.name, driveFileName: baseName, createdAt: new Date().toISOString() };
+      MessagesDB.insertMessages([msg]);
+      chunkUploadRemoveFiles(st);
+    }
+    st.messageId = msgId; st.finishing = false; chunkUploadSave(st);
+    const senderName = `${user.first || ""} ${user.last || ""}`.trim() || "New message";
+    notifyParticipants(st.convoId, user.id, { title: senderName, body: `sent a ${msg.type}`, conversationId: st.convoId }).catch(() => {});
+  } catch (e) {
+    console.error("[chunk upload finish]", st.id, e.message);
+    st.finishing = false; st.failed = e.message; chunkUploadSave(st);
+  }
+}
+
+// Key-auth routes (no session): PUT a chunk, GET status, DELETE to cancel.
+async function handleChunkUploadRequest(req, res, url) {
+  const m = url.pathname.match(/^\/api\/chat\/uploads\/([a-f0-9-]{36})(?:\/(\d+))?$/);
+  if (!m) return false;
+  if (req.method === "OPTIONS") {
+    res.writeHead(204, { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, PUT, DELETE, OPTIONS", "Access-Control-Allow-Headers": "Content-Type" });
+    res.end(); return true;
+  }
+  const st = chunkUploadGet(m[1]);
+  const key = url.searchParams.get("key") || "";
+  if (!st || !key || key.length !== st.key.length || !timingSafeEqual(Buffer.from(key), Buffer.from(st.key))) {
+    req.resume();
+    return sendJson(res, 404, { error: "upload not found" });
+  }
+  if (req.method === "GET" && m[2] === undefined) {
+    if (!st.messageId && !st.finishing && !st.received.includes("0")) finishChunkUpload(st); // retry a failed finish
+    return sendJson(res, 200, chunkUploadStatus(st));
+  }
+  if (req.method === "DELETE" && m[2] === undefined) {
+    chunkUploads.delete(st.id); chunkUploadRemoveFiles(st);
+    try { unlinkSync(join(CHUNK_UPLOAD_DIR, st.id + ".json")); } catch {}
+    return sendJson(res, 200, { ok: true });
+  }
+  if (req.method === "PUT" && m[2] !== undefined) {
+    const index = Number(m[2]);
+    if (index >= st.chunks) { req.resume(); return sendJson(res, 400, { error: "bad chunk index" }); }
+    const expected = Math.min(st.chunkSize, st.size - index * st.chunkSize);
+    if (st.received[index] === "1" || st.messageId) { req.resume(); return sendJson(res, 200, chunkUploadStatus(st)); }
+    const parts = []; let len = 0; let tooBig = false;
+    try {
+      for await (const c of req) { len += c.length; if (len > expected) { tooBig = true; break; } parts.push(c); }
+    } catch { return true; } // connection dropped mid-chunk: the sender retries it
+    if (tooBig || len !== expected) return sendJson(res, 400, { error: `chunk ${index} was ${len} bytes, expected ${expected}` });
+    if (!chunkUploads.has(st.id)) return sendJson(res, 404, { error: "upload cancelled" });
+    const fh = await fsPromises.open(join(CHUNK_UPLOAD_DIR, st.id + ".bin"), "r+");
+    try { await fh.write(Buffer.concat(parts), 0, len, index * st.chunkSize); } finally { await fh.close(); }
+    st.received = st.received.slice(0, index) + "1" + st.received.slice(index + 1);
+    st.updatedAt = Date.now();
+    chunkUploadSave(st);
+    if (!st.received.includes("0")) await finishChunkUpload(st);
+    return sendJson(res, 200, chunkUploadStatus(st));
+  }
+  req.resume();
+  return sendJson(res, 405, { error: "method not allowed" });
+}
+
 function remuxVideoForWeb(inputPath, outputPath) {
   execFileSync(FFMPEG_EXE, [
     "-y", "-i", inputPath,
@@ -5436,6 +5609,8 @@ export async function handleChatRequest(req, res, url) {
     if (req.method === "HEAD") { res.end(); return true; }
     createReadStream(file).pipe(res); return true;
   }
+  // Resumable chat upload chunks (key-auth, see handleChunkUploadRequest).
+  if (await handleChunkUploadRequest(req, res, url)) return true;
   // CRM "8 CERTIFICATE" flow: is the level still up (not put back), and the certificate.
   if ((p === "/api/bridge/level-check" || p === "/api/bridge/certificate" || p === "/api/bridge/discount-card") && req.method === "POST") {
     if (!bridgeKeyOk(req)) return sendJson(res, 401, { error: "Bad key" });
@@ -9282,6 +9457,15 @@ export async function handleChatRequest(req, res, url) {
         return sendJson(res, 200, { messages: msgs, typingUserIds: getTypingUserIds(convoId, user.id), activeCall: publicCall(findOpenCall(convoId)) });
       }
 
+      if (sub === "/uploads" && req.method === "POST") {
+        if (convo.type === "dm") {
+          const otherId = convo.participantIds.find(id => id !== user.id);
+          if (readJson(BLOCKS_FILE, []).some(b => b.blockerId === otherId && b.blockedId === user.id)) return sendJson(res, 403, { error: "You can't message this person." });
+        }
+        const r = startChunkUpload(user, convoId, await readJsonBody(req));
+        if (r.error) return sendJson(res, 400, { error: r.error });
+        return sendJson(res, 200, r.status);
+      }
       if (sub === "/messages" && req.method === "POST") {
         // Blocking has to actually stop contact, not just hide the thread
         // from the blocker's own list above — otherwise the blocked person
