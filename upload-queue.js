@@ -256,7 +256,8 @@
         }
       } catch (e) {
         if (j.cancelled) return;
-        if (e.status === 400 || e.status === 403) { j.failed = e.message; setRowText(j, "Couldn't send: " + e.message, true); return; }
+        // 400/403, or the chat itself gone (404 when starting): retrying won't help.
+        if (e.status === 400 || e.status === 403 || (e.status === 404 && !j.uploadId)) { j.failed = e.message; setRowText(j, "Couldn't send: " + e.message, true); return; }
         console.warn('[uploads] retrying', j.name, e && e.message);
         setRowText(j, (navigator.onLine === false ? 'Waiting for connection… ' : 'Reconnecting… ') + (j.pct || 0) + '%');
         await waitForRetry(backoff);
@@ -310,6 +311,7 @@
 
   // files: File/Blob list. opts (single camera clip): { trimStart, trimEnd, kata, name }
   function enqueue(convoId, files, opts) {
+    if (!convoId) return;
     opts = opts || {};
     const now = Date.now();
     Array.from(files).forEach((f, i) => {
