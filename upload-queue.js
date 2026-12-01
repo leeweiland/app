@@ -28,7 +28,13 @@
   const cap = () => window.Capacitor;
   const platform = () => (cap() && cap().getPlatform ? cap().getPlatform() : 'web');
   const steps = () => (cap() && cap().Plugins ? cap().Plugins.PraSteps : null);
-  const iosNative = () => platform() === 'ios' && steps() && typeof steps().backgroundUploadChunk === 'function';
+  // Capacitor plugin objects answer every method name (unknown ones reject),
+  // so ask the native side which methods this app build really has.
+  const nativeHas = (method) => {
+    const h = cap() && Array.isArray(cap().PluginHeaders) ? cap().PluginHeaders.find(x => x.name === 'PraSteps') : null;
+    return !!(h && (h.methods || []).some(m => m.name === method));
+  };
+  const iosNative = () => platform() === 'ios' && nativeHas('backgroundUploadChunk');
 
   // ── IndexedDB (best effort: if storing a huge file fails, the upload
   // still runs from memory, it just can't survive the app being closed) ──
@@ -108,7 +114,7 @@
   // ── Android keep-alive / overall status line ──────────────────────────
   let keepAliveOn = false, lastKeepAliveText = '';
   function keepAlive(text) {
-    if (platform() !== 'android' || !steps() || typeof steps().uploadKeepAlive !== 'function') return;
+    if (platform() !== 'android' || !nativeHas('uploadKeepAlive')) return;
     if (keepAliveOn && text === lastKeepAliveText) return;
     keepAliveOn = true; lastKeepAliveText = text;
     steps().uploadKeepAlive({ text }).catch(() => {});
