@@ -794,6 +794,36 @@ window.PRABack = (function () {
       <div class="t">Locked</div><div class="s">This part of the app is for current students.</div><a href="/chat-app/chat.html">Back to chat</a></div>`;
     document.body.appendChild(el);
   }
+  // App update banner (Dec 2, 2026): phones on an app build older than
+  // Android 1.12 / iOS 1.5 -- the builds whose uploads keep going with the
+  // screen locked -- get a banner sending them to the store. Old builds are
+  // spotted by the native method only the new build has (PraSteps headers).
+  // Stays up until they update; no dismiss.
+  const APP_STORE_URLS = {
+    android: { method: 'uploadKeepAlive', url: 'https://play.google.com/store/apps/details?id=com.pacificrimathleticsapp.app', store: 'Google Play' },
+    ios: { method: 'backgroundUploadChunk', url: 'https://apps.apple.com/us/app/pacific-rim-athletics-app/id6799860403', store: 'the App Store' },
+  };
+  function appUpdateNeeded() {
+    const cap = window.Capacitor;
+    if (!cap?.isNativePlatform?.()) return null;
+    const want = APP_STORE_URLS[cap.getPlatform?.()];
+    if (!want) return null;
+    const h = Array.isArray(cap.PluginHeaders) ? cap.PluginHeaders.find(x => x.name === 'PraSteps') : null;
+    if (h && (h.methods || []).some(m => m.name === want.method)) return null;
+    return want;
+  }
+  function showUpdateBanner() {
+    const want = appUpdateNeeded();
+    if (!want || document.getElementById('pra-update-banner')) return;
+    const el = document.createElement('a');
+    el.id = 'pra-update-banner';
+    el.href = want.url;
+    el.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);z-index:499;width:min(520px,calc(100vw - 24px));display:flex;align-items:center;gap:10px;background:rgba(16,16,20,.96);border:1px solid #009bff;border-radius:10px;padding:9px 12px;color:#fff;font-size:.8rem;line-height:1.35;text-decoration:none;font-family:var(--font-primary, sans-serif);box-shadow:0 4px 18px rgba(0,0,0,.4)';
+    el.innerHTML = '<span style="flex:1"><b>New app version.</b> Update so your videos keep sending with the screen off.</span><span style="flex-shrink:0;padding:6px 12px;border-radius:8px;background:#009bff;font-weight:700">Update</span>';
+    document.body.appendChild(el);
+    const place = () => { const hd = document.getElementById('chat-app-header'); el.style.top = ((hd && hd.getBoundingClientRect().bottom) || 0) + 8 + 'px'; };
+    place(); window.addEventListener('resize', place); setTimeout(place, 400);
+  }
   // Student's own renewal notice (User Management > Renewals), orange or pink.
   function showRenewalNotice(n) {
     if (document.getElementById('pra-renewal-notice')) return;
@@ -807,7 +837,7 @@ window.PRABack = (function () {
     el.children[1].textContent = n.text;
     el.querySelector('button').onclick = () => { el.remove(); try { sessionStorage.setItem('pra-renewal-dismissed', n.endDate); } catch {} };
     document.body.appendChild(el);
-    const place = () => { const h = document.getElementById('chat-app-header'); el.style.top = ((h && h.getBoundingClientRect().bottom) || 0) + 8 + 'px'; };
+    const place = () => { const h = document.getElementById('chat-app-header'); const u = document.getElementById('pra-update-banner'); el.style.top = (u ? u.getBoundingClientRect().bottom : ((h && h.getBoundingClientRect().bottom) || 0)) + 8 + 'px'; };
     place(); window.addEventListener('resize', place); setTimeout(place, 400);
   }
 
@@ -893,6 +923,7 @@ window.PRABack = (function () {
       if (f && myAccess && !myAccess[f] && ownProtocol) showAccessLock();
     }
     if (isAdmin) bar.classList.add('cah-admin');
+    showUpdateBanner();
     if (renewalNotice) showRenewalNotice(renewalNotice);
     if (['coach', 'admin', 'admin2'].includes(myRole)) mountStaffAlerts(bar);
     if (myId) {
