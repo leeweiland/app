@@ -81,6 +81,8 @@
      font setting can't push them onto a 2nd line). */
   #threadHeadIconsRow.thread-head-icons { flex-direction: column; align-items: flex-end; gap: 6px; min-width: 0; max-width: 100%; }
   .thr-row { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; justify-content: safe flex-end; min-width: 0; max-width: 100%; overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
+  .thr-row { scrollbar-width: none; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; touch-action: pan-x; }
+  .thr-row::-webkit-scrollbar { display: none; }
   .thr-row.thr-empty { display: none; }
   .thr-scroll { display: flex; align-items: center; gap: 2px; min-width: 0; max-width: 100%; }
   .thr-scroll .thr-row { flex: 0 1 auto; }
@@ -1336,7 +1338,7 @@
             <!-- One row that scrolls sideways (Lee, 2026-11-25): Video Call, Schedule,
                  Group, Favorites, Media, Search -- nothing else. Channel is in the
                  sidebar, Details is the name itself. -->
-            <div class="thr-scroll">
+            <div class="thr-scroll" data-no-page-swipe>
               <button type="button" class="thr-chev thr-chev-l" aria-label="Scroll left">&lsaquo;</button>
               <div class="thr-row">
                 <button class="icon-btn text-btn thr-staff-btn" id="startCallBtn" title="Video call">Video Call</button>
@@ -9779,8 +9781,8 @@ function setupCallUI() {
     chevs();
     requestAnimationFrame(() => { chevs(); busy = false; });
   };
-  // Fades + mouse drag/wheel; starts at the left end (Video Call).
-  rows.forEach(r => { if (window.PRAHScroll) window.PRAHScroll(r, '#startCallBtn'); });
+  // Plain native sideways scroll (Lee, 2026-12-02): no re-centering, no
+  // wheel/drag hijack, no wrap -- swipe over, swipe back. Chevrons stay.
   if (window.ResizeObserver) new ResizeObserver(() => fit()).observe(box);
   // Buttons shown/hidden for this chat -> refit. (Its own writes land while
   // `busy` is still set, so they don't loop.)
