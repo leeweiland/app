@@ -457,6 +457,7 @@ export function getConfig() {
   if (!cfg.traineeWelcomeByProduct || typeof cfg.traineeWelcomeByProduct !== "object") cfg.traineeWelcomeByProduct = {};
   if (cfg.traineeWelcomeByProduct.hc21 === undefined) cfg.traineeWelcomeByProduct.hc21 = cfg.traineeWelcomeText;
   if (cfg.traineeWelcomeByProduct.bsp21 === undefined) cfg.traineeWelcomeByProduct.bsp21 = "Hey {{firstName}}, welcome to the Bodyweight Strength Protocol! This is your private chat with me and Alexis. Start with Day 1, and send us a video any time you want feedback.";
+  if (cfg.traineeWelcomeByProduct["hc21-gym"] === undefined) cfg.traineeWelcomeByProduct["hc21-gym"] = cfg.traineeWelcomeByProduct.hc21;
   if (cfg.traineeRefundMakeUser === undefined) cfg.traineeRefundMakeUser = true;
   if (cfg.traineeCrosscheckEnabled === undefined) cfg.traineeCrosscheckEnabled = true;
   if (!cfg.productPrograms || typeof cfg.productPrograms !== "object") cfg.productPrograms = {};
@@ -4449,6 +4450,8 @@ const HANDSTAND_TEMPLATE_NAME = "Powerbatics Handstand Protocol";
 const PRODUCTS = {
   hc21: { templateName: HANDSTAND_TEMPLATE_NAME, bumps: ["wrist", "shoulder", "hips"] },
   bsp21: { templateName: "Bodyweight Strength Protocol", bumps: ["bsp_knees", "bsp_spine", "bsp_neck"] },
+  // The Handstand Protocol: Anchorage (2026-12-03): the gym duplicate of hc21, same add-ons, its own program template.
+  "hc21-gym": { templateName: "Powerbatics Handstand Protocol: Anchorage", bumps: ["wrist", "shoulder", "hips"] },
 };
 const productOf = (sku) => PRODUCTS[String(sku || "hc21")] ? String(sku || "hc21") : null;
 // Refund (CRM -> /api/bridge/trainee/revoke, or the Admin Panel's Refund):
@@ -5697,7 +5700,7 @@ export async function handleChatRequest(req, res, url) {
     return sendJson(res, 200, { ok: true, appUsers: hits.length, action: `${hits.length ? "app account updated" : "saved for sign-up"}; ${levels}` });
   }
   // The app's protocol is the master copy (Lee, 2026-11-26): the CRM's no-login
-  // members page mirrors it. GET /api/bridge/protocol-template?sku=hc21|bsp21.
+  // members page mirrors it. GET /api/bridge/protocol-template?sku=hc21|bsp21|hc21-gym.
   if (p === "/api/bridge/protocol-template" && req.method === "GET") {
     if (!process.env.PRA_APP_BRIDGE_KEY) return sendJson(res, 503, { error: "Bridge not configured" });
     if (!bridgeKeyOk(req)) return sendJson(res, 401, { error: "Bad key" });
