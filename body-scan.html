@@ -280,6 +280,14 @@
 .health-modal { font-family: var(--font-secondary, var(--font-primary)); width: 100%; max-width: 460px; max-height: 85vh; overflow-y: auto; background: #101014; border: 1px solid var(--pra-border); border-radius: 16px; padding: 20px; color: #fff; box-sizing: border-box; }
 .health-device { display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 13px 14px; margin-bottom: 8px; border: 1px solid var(--pra-border); border-radius: 10px; background: rgba(255,255,255,0.03); color: #fff; font: inherit; text-align: left; cursor: pointer; }
 .health-device:hover { border-color: var(--pra-blue); }
+.mfp-import-card { display: flex; align-items: center; gap: 14px; width: 100%; padding: 16px 18px; margin: 0 0 22px; color: #fff; font: inherit; text-align: left; cursor: pointer; transition: border-color .15s, box-shadow .18s; }
+.mfp-import-card:hover { border-color: var(--pra-blue); box-shadow: 0 0 18px var(--pra-blue-glow); }
+.mfp-import-card:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; border-color: var(--pra-border); }
+.mfp-import-icon { width: 28px; height: 28px; flex: 0 0 auto; overflow: visible; }
+.mfp-import-text { flex: 1; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.mfp-import-title { font-family: var(--font-primary); font-weight: 700; font-size: .95rem; }
+.mfp-import-sub { font-family: var(--font-secondary, var(--font-primary)); font-size: .78rem; color: var(--pra-dim); }
+.mfp-import-chev { color: var(--pra-blue); font-size: 1.6rem; line-height: 1; }
 .health-steps-list { margin: 12px 0 18px; padding-left: 20px; line-height: 1.55; font-size: .9rem; }
 </style>
 </head>
@@ -436,7 +444,11 @@
         <button class="pra-btn" id="foodSaveBtn" style="width:100%;margin-top:14px">LOG MEAL</button>
         <div class="spinner" id="foodSpinner">Estimating…</div>
       </div>
-      <button class="pra-btn-ghost" id="mfpImportBtn" style="width:100%;margin:-8px 0 22px">IMPORT FROM MYFITNESSPAL</button>
+      <button class="pra-panel mfp-import-card" id="mfpImportBtn">
+        <svg class="mfp-import-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/><path d="M12 3v12M7.5 10.5 12 15l4.5-4.5" stroke="#009bff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span class="mfp-import-text"><span class="mfp-import-title">Import from MyFitnessPal</span><span class="mfp-import-sub">Bring over your past meals, macros and weigh-ins</span></span>
+        <span class="mfp-import-chev">&rsaquo;</span>
+      </button>
 
       <div class="pra-h2" style="margin:24px 0 10px">History</div>
       <div id="foodEntriesEmpty" class="pra-muted" style="font-size:.85rem;display:none">Nothing logged for this day yet.</div>
