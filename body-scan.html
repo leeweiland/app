@@ -832,7 +832,8 @@ function renderHubTabs(preserveActive) {
     // server-side) -- load once per session rather than on every tab
     // switch back to Reports; Regenerate below forces a fresh one on
     // demand.
-    if (!reportsMontageLoaded) { reportsMontageLoaded = true; loadReportsMontage(); }
+    // Highlight reel switched off for now (Lee, 2026-12-03); flip REPORTS_REEL_ON to bring it back.
+    if (REPORTS_REEL_ON && !reportsMontageLoaded) { reportsMontageLoaded = true; loadReportsMontage(); }
   }
 }
 
@@ -1124,6 +1125,7 @@ const activityLoadSentinelObserver = new IntersectionObserver((entries) => {
   if (entries[0].isIntersecting && activeHub === 'activity') loadActivityPage(false);
 }, { rootMargin: '400px' });
 
+const REPORTS_REEL_ON = false;
 let reportsMontageLoaded = false;
 async function loadReportsMontage(url = '/api/body-reports/montage', opts = {}) {
   const section = document.getElementById('reportsMontageSection');
