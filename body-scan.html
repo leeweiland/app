@@ -538,7 +538,7 @@
       <div id="reportsMontageSection" style="display:none;margin-bottom:20px">
         <video id="reportsMontageVideo" controls playsinline preload="metadata" style="width:100%;border-radius:12px;background:#000;display:block"></video>
         <div style="display:flex;align-items:center;justify-content:center;gap:10px;margin-top:6px">
-          <div class="pra-muted" style="font-size:.72rem">Highlight reel of your coach-favorited photos &amp; videos</div>
+          <div class="pra-muted" style="font-size:.72rem">Your highlight reel, cut from the training videos you've sent</div>
           <button id="reportsMontageRegenBtn" style="background:none;border:none;color:var(--pra-blue);cursor:pointer;font-size:.72rem;white-space:nowrap;text-decoration:underline;padding:0">Regenerate</button>
         </div>
       </div>
@@ -1117,24 +1117,40 @@ async function loadReportsMontage(url = '/api/body-reports/montage', opts = {}) 
   const section = document.getElementById('reportsMontageSection');
   const empty = document.getElementById('reportsMontageEmpty');
   const loading = document.getElementById('reportsMontageLoading');
-  section.style.display = 'none';
   empty.style.display = 'none';
-  loading.style.display = 'block';
   try {
     // Regenerate's own POST call bypasses apiFetch on purpose -- the button
     // that triggers it is disabled in viewing mode, and regeneration is
     // never done on someone else's behalf regardless.
     const r = await (opts.method === 'POST' ? fetch(url, opts) : apiFetch(url, opts));
     const d = await r.json();
-    if (!r.ok || !d.montage) { empty.style.display = 'block'; return; }
-    document.getElementById('reportsMontageVideo').src = mediaUrl(`/api/body-reports/montage/media/${d.montage.driveFileId}`);
-    section.style.display = 'block';
-  } catch {
-    empty.style.display = 'block';
-  } finally {
+    clearTimeout(reportsMontagePoll);
+    if (r.ok && d.montage) {
+      const src = mediaUrl(`/api/body-reports/montage/media/${d.montage.driveFileId}`);
+      const vid = document.getElementById('reportsMontageVideo');
+      if (vid.dataset.fileId !== d.montage.driveFileId) { vid.dataset.fileId = d.montage.driveFileId; vid.src = src; }
+      section.style.display = 'block';
+    } else section.style.display = 'none';
+    // Built in the background on the server -- check back until it's done.
+    if (r.ok && d.building) {
+      if (!d.montage) loading.style.display = 'block';
+      reportsMontagePoll = setTimeout(() => { if (activeHub === 'reports') loadReportsMontage(); else reportsMontageLoaded = false; }, 6000);
+      return;
+    }
     loading.style.display = 'none';
+    if (!r.ok || !d.montage) {
+      empty.textContent = d && d.videoCount === 0
+        ? 'Send your training videos in chat and your highlight reel builds itself from them.'
+        : 'Your highlight reel is not ready yet.';
+      empty.style.display = 'block';
+    }
+  } catch {
+    loading.style.display = 'none';
+    empty.textContent = 'Your highlight reel is not ready yet.';
+    empty.style.display = 'block';
   }
 }
+let reportsMontagePoll = null;
 document.getElementById('reportsMontageRegenBtn').onclick = () => {
   loadReportsMontage('/api/body-reports/montage/regenerate', { method: 'POST' });
 };
