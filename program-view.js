@@ -80,6 +80,8 @@
   .pv-text-title { font-weight: 700; font-size: 1rem; margin-bottom: 6px; color: #fff; }
   .pv-yt { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: #000; }
   .pv-yt iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  .pv-yt-sound { position: absolute; left: 50%; bottom: 62px; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 999px; border: 1px solid rgba(255,255,255,.35); background: rgba(0,0,0,.72); color: #fff; font: 600 .95rem/1 var(--font-primary, inherit); cursor: pointer; z-index: 2; }
+  .pv-yt-sound svg { width: 18px; height: 18px; }
   .pv-yt-thumb { width: 100%; display: block; border-radius: 10px; }
   .pv-yt-title { font-weight: 700; font-size: 1.02rem; margin: 12px 0 4px; }
   /* Agitate + solve sit in the neon box; the button is solid neon with black text (Lee, 2026-11-17). */
@@ -234,9 +236,15 @@
     if (!btns) return '';
     return `<div class="pv-app"><div class="pv-label" data-hero="appHeading">${esc(ab.heading || 'Get the app')}</div><div class="pv-app-row">${btns}</div></div>`;
   }
-  function youtubeHtml(s, compact) {
+  // auto (the Start video above the accordions, Lee 2026-12-02): autoplay + loop.
+  // Browsers only allow sound after a tap on the page, so it starts muted and
+  // unmutes on the first tap anywhere (or the "Tap for sound" pill); if the page
+  // already had a tap (in-app navigation) it unmutes as soon as it loads.
+  function youtubeHtml(s, compact, auto) {
     const id = encodeURIComponent(s.youtubeId || '');
     if (compact) return `<div class="step-type">YouTube</div><img class="pv-yt-thumb" src="https://i.ytimg.com/vi/${id}/hqdefault.jpg" alt=""/><div class="pv-compact" style="margin-top:6px"><b>${esc(s.title || '')}</b></div>`;
+    if (auto) return `<div class="pv-yt"><iframe data-yt-auto src="https://www.youtube-nocookie.com/embed/${id}?rel=0&modestbranding=1&playsinline=1&autoplay=1&mute=1&loop=1&playlist=${id}&enablejsapi=1&origin=${encodeURIComponent(location.origin)}" title="${esc(s.title || 'Video')}" allow="autoplay; accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen></iframe><button type="button" class="pv-yt-sound"><svg viewBox="0 0 24 24" fill="none"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>Tap for sound</button></div>
+      ${s.title ? `<div class="pv-yt-title">${esc(s.title)}</div>` : ''}${s.intro ? `<div class="pv-text"><p>${esc(s.intro)}</p></div>` : ''}`;
     return `<div class="pv-yt"><iframe src="https://www.youtube-nocookie.com/embed/${id}?rel=0&modestbranding=1&playsinline=1" title="${esc(s.title || 'Video')}" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen loading="lazy"></iframe></div>
       ${s.title ? `<div class="pv-yt-title">${esc(s.title)}</div>` : ''}${s.intro ? `<div class="pv-text"><p>${esc(s.intro)}</p></div>` : ''}`;
   }
@@ -260,7 +268,7 @@
       return timerHtml(s);
     }
     if (s.type === 'cta') return ctaHtml(s, opts.settings, opts.dayNumber, compact);
-    if (s.type === 'youtube') return youtubeHtml(s, compact);
+    if (s.type === 'youtube') return youtubeHtml(s, compact, !!opts.autoplay);
     if (s.type === 'section') return `<div class="pv-section-badge">${esc(s.title || s.content || 'Section')}</div>`;
     return '';
   }
@@ -276,7 +284,7 @@
       return `<div class="pv-step" data-step-id="${esc(s.id)}">${askBtn ? `<div class="pv-step-label"><span></span>${askBtn}</div>` : ''}<img loading="lazy" src="/api/chat/media/${encodeURIComponent(s.driveFileId)}" alt="${esc(s.alt || s.caption || '')}"/></div>`;
     }
     if (s.type === 'text') return `<div class="pv-step" data-step-id="${esc(s.id)}">${textHtml(s.content, s.title)}</div>`;
-    if (['timer', 'cta', 'youtube'].includes(s.type)) return `<div class="pv-step" data-step-id="${esc(s.id)}">${stepHtml(s, { settings: ctx.settings, dayNumber: ctx.dayNumber })}</div>`;
+    if (['timer', 'cta', 'youtube'].includes(s.type)) return `<div class="pv-step" data-step-id="${esc(s.id)}">${stepHtml(s, { settings: ctx.settings, dayNumber: ctx.dayNumber, autoplay: ctx.autoplay })}</div>`;
     return '';
   }
 
@@ -318,7 +326,7 @@
     // the first section's first step when it is a video or YouTube step.
     const sections = (pr.sections || []).filter(s => s.steps.length);
     const lead = sections[0] && ['youtube', 'video'].includes(sections[0].steps[0].type) ? sections[0].steps[0] : null;
-    const featureHtml = lead ? `<div class="pv-feature">${programStepHtml(lead, { ...ctxBase, dayNumber: 0 })}</div>` : '';
+    const featureHtml = lead ? `<div class="pv-feature">${programStepHtml(lead, { ...ctxBase, dayNumber: 0, autoplay: true })}</div>` : '';
     const sectionBlock = (sec, i) => {
       const open = staff ? false : (asc || newest <= 1);
       const rest = i === 0 && lead ? sec.steps.slice(1) : sec.steps;
@@ -402,6 +410,37 @@
     if (chatBtn) chatBtn.onclick = () => opts.onOpenChat();
     mountTimers(container);
     startCountdowns(container, opts.onUnlock);
+    wireAutoYoutube(container);
+  }
+
+  // ── Autoplaying Start video: sound on after the first tap ─────────────
+  function ytCmd(f, func, args = []) { try { f.contentWindow.postMessage(JSON.stringify({ event: 'command', func, args }), '*'); } catch {} }
+  function ytUnmute(f) {
+    if (!f.isConnected) return;
+    f.dataset.unmuted = '1';
+    const pill = f.parentElement && f.parentElement.querySelector('.pv-yt-sound');
+    if (pill) pill.remove();
+    // The player may still be starting: repeat until it has surely heard us.
+    [0, 700, 1600, 3200].forEach(ms => setTimeout(() => { ytCmd(f, 'unMute'); ytCmd(f, 'setVolume', [100]); ytCmd(f, 'playVideo'); }, ms));
+  }
+  let ytGestureHooked = false;
+  function wireAutoYoutube(container) {
+    const frames = [...container.querySelectorAll('iframe[data-yt-auto]')];
+    if (!frames.length) return;
+    const tapped = () => !!(navigator.userActivation && navigator.userActivation.hasBeenActive);
+    frames.forEach(f => {
+      const pill = f.parentElement.querySelector('.pv-yt-sound');
+      if (pill) pill.onclick = (e) => { e.preventDefault(); e.stopPropagation(); ytUnmute(f); };
+      f.addEventListener('load', () => { if (tapped()) ytUnmute(f); });
+    });
+    if (ytGestureHooked) return;
+    ytGestureHooked = true;
+    const onGesture = () => {
+      document.querySelectorAll('iframe[data-yt-auto]:not([data-unmuted])').forEach(ytUnmute);
+      ['pointerdown', 'keydown', 'touchend'].forEach(t => document.removeEventListener(t, onGesture, true));
+      ytGestureHooked = false;
+    };
+    ['pointerdown', 'keydown', 'touchend'].forEach(t => document.addEventListener(t, onGesture, true));
   }
 
   // ── Locked-day countdowns ─────────────────────────────────────────────
