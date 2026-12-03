@@ -82,7 +82,145 @@ function applySyncedSteps(userId, days) {
   return changed;
 }
 
+// ── MyFitnessPal import. MFP's Premium "Export" emails a zip of CSVs
+// (Nutrition Summary, Exercise Summary, Progress/Measurement Summary); the
+// Fuel tab unzips it in the browser and posts the CSV text here. Nutrition
+// rows become one meal entry per day+meal (source "myfitnesspal"), weights
+// go on the same weigh-in series as scans/check-ins. Re-importing replaces
+// only earlier MFP entries for those days, never anything logged here.
+const STATS_FILE = "chat_body_stats.json";
+
+function parseCsv(text) {
+  const rows = []; let row = [], cell = "", q = false;
+  text = String(text || "").replace(/^﻿/, "");
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; }
+      else cell += c;
+    } else if (c === '"') q = true;
+    else if (c === ",") { row.push(cell); cell = ""; }
+    else if (c === "\n" || c === "\r") {
+      if (c === "\r" && text[i + 1] === "\n") i++;
+      row.push(cell); cell = "";
+      if (row.some(v => v.trim() !== "")) rows.push(row);
+      row = [];
+    } else cell += c;
+  }
+  row.push(cell);
+  if (row.some(v => v.trim() !== "")) rows.push(row);
+  return rows;
+}
+
+// MFP writes ISO dates; older/regional exports use M/D/YYYY.
+function mfpDate(v) {
+  const s = String(v || "").trim();
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (m) return `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
+  m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
+  if (m) return `${m[3].length === 2 ? "20" + m[3] : m[3]}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}`;
+  return null;
+}
+
+function mfpNum(v) {
+  const n = Number(String(v ?? "").replace(/[^0-9.\-]/g, ""));
+  return String(v ?? "").trim() !== "" && Number.isFinite(n) ? n : null;
+}
+
+export function importMyFitnessPal(userId, files, weightUnit) {
+  const meals = new Map(); // "date|meal" -> aggregated entry
+  const weights = new Map(); // date -> { weightKg, bodyFatPct }
+  const today = new Date().toISOString().slice(0, 10);
+  const lbs = weightUnit !== "kg";
+  for (const f of (Array.isArray(files) ? files : []).slice(0, 20)) {
+    const rows = parseCsv(f?.text);
+    if (rows.length < 2) continue;
+    const head = rows[0].map(h => h.trim().toLowerCase());
+    const col = (...tests) => head.findIndex(h => tests.some(t => (t instanceof RegExp ? t.test(h) : h === t)));
+    const iDate = col("date");
+    if (iDate < 0) continue;
+    const iMeal = col("meal");
+    const iCal = col("calories", /^calories\b/);
+    if (iMeal >= 0 && iCal >= 0) {
+      const iFat = col(/^fat\b/), iCarb = col(/^carbohydrates?\b/, /^carbs\b/), iProt = col(/^protein\b/);
+      const iFood = col("food", "food name", "name");
+      for (const r of rows.slice(1)) {
+        const date = mfpDate(r[iDate]);
+        const cal = mfpNum(r[iCal]);
+        if (!date || date > today || cal == null || cal < 0 || cal > 20000) continue;
+        const meal = String(r[iMeal] || "").trim().slice(0, 40) || "Food";
+        const key = `${date}|${meal.toLowerCase()}`;
+        const m = meals.get(key) || { date, meal, calories: 0, proteinG: 0, fatG: 0, carbG: 0, foods: [] };
+        m.calories += cal;
+        m.proteinG += mfpNum(r[iProt]) || 0;
+        m.fatG += mfpNum(r[iFat]) || 0;
+        m.carbG += mfpNum(r[iCarb]) || 0;
+        if (iFood >= 0 && r[iFood] && m.foods.length < 12) m.foods.push(String(r[iFood]).trim().slice(0, 60));
+        meals.set(key, m);
+      }
+      continue;
+    }
+    const iW = col("weight", /^weight\b/, /^body weight\b/);
+    if (iW >= 0 && col("exercise") < 0) {
+      const iBf = col(/body fat/);
+      for (const r of rows.slice(1)) {
+        const date = mfpDate(r[iDate]);
+        const w = mfpNum(r[iW]);
+        if (!date || date > today || w == null || w <= 0) continue;
+        const kg = lbs ? w * 0.453592 : w;
+        if (kg < 20 || kg > 400) continue;
+        const bf = iBf >= 0 ? mfpNum(r[iBf]) : null;
+        weights.set(date, { weightKg: Math.round(kg * 100) / 100, bodyFatPct: bf != null && bf > 0 && bf < 80 ? bf : null });
+      }
+    }
+  }
+
+  const round = n => Math.round(n * 10) / 10;
+  const log = readJson(LOG_FILE, {});
+  const mine = log[userId] || (log[userId] = {});
+  const mealDates = new Set([...meals.values()].map(m => m.date));
+  for (const d of mealDates) if (mine[d]) mine[d] = mine[d].filter(e => e.source !== "myfitnesspal");
+  for (const m of meals.values()) {
+    if (m.calories <= 0) continue;
+    (mine[m.date] || (mine[m.date] = [])).push({
+      id: randomUUID(), createdAt: `${m.date}T12:00:00.000Z`, source: "myfitnesspal", driveFileId: null,
+      description: `${m.meal}${m.foods.length ? ": " + m.foods.join(", ") : ""} (MyFitnessPal)`,
+      calories: Math.round(m.calories),
+      macros: { proteinG: round(m.proteinG), fatG: round(m.fatG), carbG: round(m.carbG) },
+    });
+  }
+  for (const d of Object.keys(mine)) if (!mine[d].length) delete mine[d];
+  if (meals.size) writeJson(LOG_FILE, log);
+
+  if (weights.size) {
+    const stats = readJson(STATS_FILE, {});
+    const list = (stats[userId] || []).filter(e => !(e.source === "myfitnesspal" && weights.has(String(e.createdAt).slice(0, 10))));
+    for (const [date, w] of weights) {
+      list.push({ id: randomUUID(), createdAt: `${date}T12:00:00.000Z`, weightKg: w.weightKg, heightCm: null, bodyFatPct: w.bodyFatPct, note: null, source: "myfitnesspal", scanId: null });
+    }
+    stats[userId] = list;
+    writeJson(STATS_FILE, stats);
+  }
+
+  const allDates = [...mealDates, ...weights.keys()].sort();
+  const mealCount = [...meals.values()].filter(m => m.calories > 0).length;
+  return { meals: mealCount, days: mealDates.size, weighIns: weights.size, from: allDates[0] || null, to: allDates[allDates.length - 1] || null };
+}
+
 export async function handleFoodLogRequest(req, res, url) {
+  if (req.method === "POST" && url.pathname === "/api/food-log/import-mfp") {
+    const user = getSessionUser(req);
+    if (!user) return sendJson(res, 401, { error: "Not logged in" });
+    const { files, weightUnit } = await readJsonBody(req);
+    const result = importMyFitnessPal(user.id, files, weightUnit);
+    if (!result.meals && !result.weighIns) {
+      return sendJson(res, 400, { error: "No MyFitnessPal food or weight data found in that file. Pick the zip MyFitnessPal emailed you, or the Nutrition and Progress CSV files inside it." });
+    }
+    logActivity(user.id, "mfp_import", `Imported MyFitnessPal history: ${result.meals} meals over ${result.days} days, ${result.weighIns} weigh-ins`, result);
+    return sendJson(res, 200, { ok: true, ...result });
+  }
+
+
   if (req.method === "POST" && url.pathname === "/api/food-log/entries") {
     const user = getSessionUser(req);
     if (!user) return sendJson(res, 401, { error: "Not logged in" });

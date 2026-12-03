@@ -436,6 +436,7 @@
         <button class="pra-btn" id="foodSaveBtn" style="width:100%;margin-top:14px">LOG MEAL</button>
         <div class="spinner" id="foodSpinner">Estimating…</div>
       </div>
+      <button class="pra-btn-ghost" id="mfpImportBtn" style="width:100%;margin:-8px 0 22px">IMPORT FROM MYFITNESSPAL</button>
 
       <div class="pra-h2" style="margin:24px 0 10px">History</div>
       <div id="foodEntriesEmpty" class="pra-muted" style="font-size:.85rem;display:none">Nothing logged for this day yet.</div>
@@ -643,7 +644,7 @@ function mediaUrl(path) {
 function applyViewingMode() {
   const viewing = !!viewingUserId;
   const adminCanEdit = isAdminMe();
-  ['foodSaveBtn', 'analyzeBtn', 'reportsMontageRegenBtn', 'foodStepsInput'].forEach(id => {
+  ['foodSaveBtn', 'mfpImportBtn', 'analyzeBtn', 'reportsMontageRegenBtn', 'foodStepsInput'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.disabled = viewing;
   });
@@ -843,6 +844,7 @@ const HEALTH_DEVICES = {
     { name: 'Garmin', steps: healthSyncSteps('Garmin Connect', 'Apple Health') },
     { name: 'Whoop', steps: healthSyncSteps('Whoop', 'Apple Health') },
     { name: 'Withings', steps: healthSyncSteps('Withings', 'Apple Health') },
+    { name: 'Hume Health', steps: ['Open the Hume Health app.', 'Tap your profile, then Connected Apps, and turn on Apple Health.', 'Allow it to share everything it asks about.'] },
     { name: 'Polar', steps: healthSyncSteps('Polar Flow', 'Apple Health') },
     { name: 'Amazfit / Zepp', steps: healthSyncSteps('Zepp', 'Apple Health') },
     { name: 'Xiaomi / Mi Band', steps: healthSyncSteps('Mi Fitness', 'Apple Health') },
@@ -855,6 +857,7 @@ const HEALTH_DEVICES = {
     { name: 'Oura Ring', steps: healthSyncSteps('Oura', 'Health Connect') },
     { name: 'Whoop', steps: healthSyncSteps('Whoop', 'Health Connect') },
     { name: 'Withings', steps: healthSyncSteps('Withings', 'Health Connect') },
+    { name: 'Hume Health', steps: ['Open the Hume Health app.', 'Tap your profile, then Connected Apps, and turn on Health Connect (or Google Fit).', 'Allow it to share everything it asks about.'] },
     { name: 'Polar', steps: healthSyncSteps('Polar Flow', 'Health Connect') },
     { name: 'Amazfit / Zepp', steps: healthSyncSteps('Zepp', 'Health Connect') },
     { name: 'Xiaomi / Mi Band', steps: healthSyncSteps('Mi Fitness', 'Health Connect') },
@@ -967,6 +970,92 @@ function openHealthModal(device) {
   };
 }
 document.getElementById('healthAddBtn').onclick = () => openHealthModal(null);
+
+// ── MyFitnessPal import (Fuel tab). MFP's Premium export arrives as an
+// emailed zip of CSVs; it's unzipped right here (DecompressionStream, no
+// library) and the CSV text goes to /api/food-log/import-mfp, which fills
+// in the old days' meals and weigh-ins. Loose CSV files work too.
+async function readZipCsvs(file) {
+  const buf = new Uint8Array(await file.arrayBuffer());
+  const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  let eocd = -1;
+  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error('That file is not a zip.');
+  const count = dv.getUint16(eocd + 10, true);
+  let p = dv.getUint32(eocd + 16, true);
+  const out = [];
+  for (let n = 0; n < count && dv.getUint32(p, true) === 0x02014b50; n++) {
+    const method = dv.getUint16(p + 10, true), size = dv.getUint32(p + 20, true);
+    const nameLen = dv.getUint16(p + 28, true), extraLen = dv.getUint16(p + 30, true), commentLen = dv.getUint16(p + 32, true);
+    const local = dv.getUint32(p + 42, true);
+    const name = new TextDecoder().decode(buf.subarray(p + 46, p + 46 + nameLen));
+    p += 46 + nameLen + extraLen + commentLen;
+    if (!/\.csv$/i.test(name) || /__MACOSX/.test(name)) continue;
+    const start = local + 30 + dv.getUint16(local + 26, true) + dv.getUint16(local + 28, true);
+    const data = buf.subarray(start, start + size);
+    let bytes = null;
+    if (method === 0) bytes = data;
+    else if (method === 8) bytes = new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+    if (bytes) out.push({ name, text: new TextDecoder().decode(bytes) });
+  }
+  return out;
+}
+function closeMfpModal() { document.getElementById('mfpModalBack')?.remove(); }
+function openMfpModal() {
+  closeMfpModal();
+  const back = document.createElement('div');
+  back.id = 'mfpModalBack';
+  back.className = 'health-modal-back';
+  back.innerHTML = `<div class="health-modal">
+    <div class="pra-close-x-wrap"><button class="pra-close-x" id="mfpModalClose" aria-label="Close"><svg viewBox="0 0 14 14"><path d="M2 2l10 10M12 2 2 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div>
+    <div class="pra-h2" style="margin-bottom:4px">Import from MyFitnessPal</div>
+    <div class="pra-muted" style="font-size:.82rem">Brings over your old meals, calories, macros and weigh-ins.</div>
+    <ol class="health-steps-list">
+      <li>In the MyFitnessPal app, open Progress or Nutrition and tap Export. On myfitnesspal.com it's under Reports, then Export. This needs MyFitnessPal Premium.</li>
+      <li>Pick your whole date range. MyFitnessPal emails you a zip file.</li>
+      <li>Save that zip to your phone or computer, then tap Choose File below and pick it.</li>
+    </ol>
+    <label class="pra-label">Your MyFitnessPal weights are in</label>
+    <select class="pra-select" id="mfpWeightUnit" style="width:100%;margin-bottom:14px"><option value="lbs">Pounds (lbs)</option><option value="kg">Kilograms (kg)</option></select>
+    <button class="pra-btn" id="mfpChooseBtn" style="width:100%">CHOOSE FILE</button>
+    <input type="file" id="mfpFileInput" accept=".zip,.csv,application/zip,text/csv" multiple style="display:none"/>
+    <div class="pra-muted" id="mfpMsg" style="font-size:.82rem;margin-top:10px"></div>
+    <div class="pra-muted" style="font-size:.74rem;margin-top:10px">Importing again replaces only what came from MyFitnessPal before. Meals you logged here stay.</div>
+  </div>`;
+  document.body.appendChild(back);
+  back.addEventListener('click', (e) => { if (e.target === back) closeMfpModal(); });
+  document.getElementById('mfpModalClose').onclick = closeMfpModal;
+  const input = document.getElementById('mfpFileInput');
+  const btn = document.getElementById('mfpChooseBtn');
+  btn.onclick = () => input.click();
+  input.onchange = async () => {
+    const msg = document.getElementById('mfpMsg');
+    if (!input.files.length) return;
+    btn.disabled = true; msg.textContent = 'Importing...';
+    try {
+      const files = [];
+      for (const f of input.files) {
+        if (/\.zip$/i.test(f.name) || f.type.includes('zip')) files.push(...await readZipCsvs(f));
+        else files.push({ name: f.name, text: await f.text() });
+      }
+      if (!files.length) throw new Error('No CSV files found in that zip.');
+      const r = await fetch('/api/food-log/import-mfp', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ files, weightUnit: document.getElementById('mfpWeightUnit').value }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || 'Import failed. Try again.');
+      const fmt = (k) => new Date(k + 'T12:00:00').toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
+      msg.textContent = `Done. Imported ${d.meals.toLocaleString()} meals over ${d.days.toLocaleString()} days and ${d.weighIns.toLocaleString()} weigh-ins` + (d.from ? `, ${fmt(d.from)} to ${fmt(d.to)}.` : '.');
+      loadFoodEntries();
+    } catch (e) {
+      msg.textContent = e.message || 'Import failed. Try again.';
+    } finally {
+      btn.disabled = false; input.value = '';
+    }
+  };
+}
+document.getElementById('mfpImportBtn').onclick = openMfpModal;
 window.addEventListener('pra-health-synced', () => { if (activeHub === 'health') loadHealth(); });
 
 // ── Admin-only Activity tab: a paginated, newest-first timeline of the
