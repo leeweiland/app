@@ -148,6 +148,8 @@
   .pv-compact { font-size: .8rem; line-height: 1.45; color: #d6d6dc; }
   .pv-compact b { color: #fff; }
   .pv-compact-cta { border-left: 3px solid ${NEON}; padding-left: 8px; }
+  .pv-feature { margin: 0 0 14px; }
+  .pv-feature .pv-step { margin: 0; }
   .pv-section-badge { text-align: center; font-family: var(--font-secondary); font-size: 1.1rem; color: ${NEON}; padding: 6px 0; letter-spacing: .08em; text-transform: uppercase; }`;
   function injectCss() {
     if (document.getElementById('pv-css')) return;
@@ -312,12 +314,19 @@
         <summary class="pv-head">${numBox(d.dayNumber)}<div class="pv-head-text"><div class="pv-head-title" data-edit="title">${esc(d.title || L + ' ' + d.dayNumber)}</div><div class="pv-chips">${chips}</div></div><span class="pv-caret">▾</span></summary>
         <div class="pv-body" data-day="${esc(d.dayNumber)}">${body}</div></details>`;
     };
+    // The Start video sits above every accordion, always visible (Lee, 2026-12-02):
+    // the first section's first step when it is a video or YouTube step.
+    const sections = (pr.sections || []).filter(s => s.steps.length);
+    const lead = sections[0] && ['youtube', 'video'].includes(sections[0].steps[0].type) ? sections[0].steps[0] : null;
+    const featureHtml = lead ? `<div class="pv-feature">${programStepHtml(lead, { ...ctxBase, dayNumber: 0 })}</div>` : '';
     const sectionBlock = (sec, i) => {
       const open = staff ? false : (asc || newest <= 1);
-      const body = sec.steps.map(s => programStepHtml(s, { ...ctxBase, dayNumber: 0 })).join('');
+      const rest = i === 0 && lead ? sec.steps.slice(1) : sec.steps;
+      if (!rest.length && !staff) return '';
+      const body = rest.map(s => programStepHtml(s, { ...ctxBase, dayNumber: 0 })).join('');
       const secIdx = i;
       return `<details class="pv-block" ${open ? 'open' : ''}><summary class="pv-head">${numBox(i + 1, 'START')}<div class="pv-head-text"><div class="pv-head-title" data-edit="title">${esc(sec.title || 'Start here')}</div><div class="pv-chips"><span class="pv-chip" data-edit="chip">${esc(sec.chip || 'Watch before Day 1')}</span></div></div><span class="pv-caret">▾</span></summary>
-        <div class="pv-body" data-section="${secIdx}">${body}</div></details>`;
+        <div class="pv-body" data-section="${secIdx}"${i === 0 && lead ? ` data-lead="${esc(lead.id)}"` : ''}>${body}</div></details>`;
     };
 
     // Students: newest day on top, next locked day above it. Staff: in order.
@@ -366,7 +375,8 @@
       ${note ? `<div class="pv-note">${note}</div>` : ''}
       <div class="pv-layout">
         <div class="pv-main">
-          ${(pr.sections || []).filter(s => s.steps.length).map(sectionBlock).join('')}
+          ${featureHtml}
+          ${sections.map(sectionBlock).join('')}
           ${lockedFirst.map(dayBlock).join('')}
           ${openDays.map(dayBlock).join('')}
           ${!pr.days.length ? '<div class="pv-empty">No days yet.</div>' : ''}

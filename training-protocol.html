@@ -1787,7 +1787,8 @@ function wireInPlaceEditing(container, groupSel, cardSel, headOf, afterChange) {
         for (const g of new Set([ev.from, ev.to])) {
           const head = headOf(g);
           if (!head) continue;
-          rechain(head, [...g.querySelectorAll(cardSel + '[data-chain="1"]')].map(c => c.dataset.stepId));
+          // A section whose Start video is shown above the accordions keeps it first.
+          rechain(head, [g.dataset.lead, ...[...g.querySelectorAll(cardSel + '[data-chain="1"]')].map(c => c.dataset.stepId)].filter(Boolean));
         }
         await afterChange();
       },
