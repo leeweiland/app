@@ -180,6 +180,11 @@
   .vr-stage.drawing #videoReplyPenBtn { border-color: #ff3030; color: #ff3030; box-shadow: 0 0 10px rgba(255,48,48,.85); }
   #videoReplyPenCancel { right: 50px; display: none; font-size: 14px; }
   .vr-stage.drawing #videoReplyPenCancel { display: flex; }
+  /* Send now (Lee, 2026-12-03): while drawing, sends this drawing (plus any
+     notes/drawings already added) right away and closes the video. */
+  #videoReplyPenSend { display: none; width: auto; border-radius: 17px; padding: 0 12px 0 10px; gap: 5px; font-size: .74rem; font-weight: 700; background: #1f9d3a; border-color: #39ff14; box-shadow: 0 0 10px rgba(57,255,20,.6); }
+  #videoReplyPenSend svg { width: 15px; height: 15px; }
+  .vr-stage.drawing #videoReplyPenSend { display: flex; }
   /* Pen color: long-press the pen for a full-spectrum palette (hue left to
      right, tints toward the top, shades toward the bottom). */
   #videoReplyPenBtn { --pen: #ff3b3b; }
@@ -1621,12 +1626,13 @@
         <video id="videoReplyPlayer" playsinline preload="auto"></video>
         <div class="vc"><button type="button" class="vc-play" aria-label="Play"></button><div class="vc-track"><div class="vc-fill"></div><div class="vc-knob"></div></div></div>
         <canvas id="videoReplyDraw"></canvas>
-        <div class="vr-draw-hint">Draw, then tap the pen to send</div>
+        <div class="vr-draw-hint">Send = send now &middot; Pen = add it and keep going</div>
         <div class="vr-picker" id="vrPicker">
           <div class="vr-picker-pad" id="vrPickerPad"><canvas id="vrPickerCanvas" width="432" height="300"></canvas><div class="vr-picker-ring" id="vrPickerRing"></div></div>
           <div class="vr-picker-row"><span class="vr-picker-swatch" id="vrPickerSwatch"></span><span class="pra-muted" style="font-size:.72rem">Pen color</span><button type="button" class="pra-btn" id="vrPickerDone">Done</button></div>
         </div>
         <button type="button" class="vr-stage-btn" id="videoReplyPenCancel" title="Discard marks">✕</button>
+        <button type="button" class="vr-stage-btn" id="videoReplyPenSend" title="Send this drawing now and close"><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M4 12l16-8-6 16-2.5-6.5L4 12z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Send</button>
         <button type="button" class="vr-stage-btn" id="videoReplyPenBtn" title="Draw on this frame (hold for colors)"><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M4 20l1.2-4.6L15.6 5a2 2 0 0 1 2.8 0l.6.6a2 2 0 0 1 0 2.8L8.6 18.8 4 20z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M13.8 6.8l3.4 3.4" stroke="currentColor" stroke-width="1.7"/></svg></button>
       </div>
       <div id="videoReplyNotesList"></div>
@@ -7896,7 +7902,7 @@ async function sendVideoMarkup() {
   const v = document.getElementById('videoReplyPlayer');
   const status = document.getElementById('videoReplyStatus');
   const r = vrFrameRect();
-  if (!vrStrokes.length || !r) { stopVideoMarkup(); return; }
+  if (!vrStrokes.length || !r) { stopVideoMarkup(); return false; }
   // Full video resolution, capped so a 4K clip doesn't make a huge picture.
   const k = Math.min(1, 1920 / Math.max(v.videoWidth, v.videoHeight));
   const w = Math.round(v.videoWidth * k), h = Math.round(v.videoHeight * k);
@@ -7913,9 +7919,11 @@ async function sendVideoMarkup() {
     stopVideoMarkup();
     vrSyncSendBtn();
     status.textContent = `Drawing at ${formatVideoTime(v.currentTime)} added — Send sends it with your reply.`;
+    return true;
   } catch (e) {
     console.error('[sendVideoMarkup]', e);
     status.textContent = 'Could not capture that frame — tap the pen to try again.';
+    return false;
   }
 }
 document.getElementById('videoReplyShots').addEventListener('click', (e) => {
@@ -8011,6 +8019,16 @@ document.getElementById('videoReplyShots').addEventListener('click', (e) => {
   picker.addEventListener('click', (e) => e.stopPropagation());
   document.addEventListener('pointerdown', (e) => { if (picker.classList.contains('show') && !picker.contains(e.target) && !pen.contains(e.target)) closePicker(); }, true);
   document.getElementById('videoReplyPenCancel').onclick = stopVideoMarkup;
+  // Send now: this drawing becomes a picture and the whole reply goes out
+  // (any notes/drawings already added too), then the video closes.
+  document.getElementById('videoReplyPenSend').onclick = async () => {
+    if (stage.classList.contains('sending')) return;
+    if (vrStrokes.length && !(await sendVideoMarkup())) return;
+    stopVideoMarkup();
+    if (!vrShots.length && !videoReplyNotes.length && !document.getElementById('videoReplyNoteInput').value.trim()) return;
+    stage.classList.add('sending');
+    try { await sendVideoReply(); } finally { stage.classList.remove('sending'); }
+  };
   const pt = (e) => { const b = c.getBoundingClientRect(); return [Math.min(1, Math.max(0, (e.clientX - b.left) / b.width)), Math.min(1, Math.max(0, (e.clientY - b.top) / b.height))]; };
   c.addEventListener('pointerdown', (e) => { e.preventDefault(); c.setPointerCapture(e.pointerId); vrDrawing = [pt(e)]; vrDrawing.color = vrPenColor; vrStrokes.push(vrDrawing); vrLayoutCanvas(); });
   c.addEventListener('pointermove', (e) => { if (!vrDrawing) return; e.preventDefault(); vrDrawing.push(pt(e)); vrLayoutCanvas(); });
@@ -8026,11 +8044,14 @@ document.getElementById('videoReplyShots').addEventListener('click', (e) => {
     const top = r ? r.top + 8 : 8;
     pen.style.right = right + 'px'; pen.style.top = top + 'px';
     cancel.style.right = (right + 42) + 'px'; cancel.style.top = top + 'px';
+    const send = document.getElementById('videoReplyPenSend');
+    send.style.right = (right + 84) + 'px'; send.style.top = top + 'px';
   };
   document.getElementById('videoReplyPlayer').addEventListener('loadedmetadata', placeButtons);
   new ResizeObserver(() => { placeButtons(); if (stage.classList.contains('drawing')) vrLayoutCanvas(); }).observe(stage);
 })();
-document.getElementById('videoReplySendBtn').onclick = async () => {
+document.getElementById('videoReplySendBtn').onclick = () => sendVideoReply();
+async function sendVideoReply() {
   const input = document.getElementById('videoReplyNoteInput');
   const pending = input.value.trim();
   // Whatever's still sitting in the box when Send is hit goes out as a
@@ -8075,7 +8096,7 @@ document.getElementById('videoReplySendBtn').onclick = async () => {
   document.getElementById('videoReplyPlayer').pause();
   closeModal('videoReplyModal');
   refreshThread(true);
-};
+}
 
 // All drawings in one upload -> one picture message (a grid when several).
 async function sendVrShots(convoId, status) {
