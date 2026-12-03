@@ -733,6 +733,22 @@
   .pp-play { position: absolute; left: 6px; bottom: 6px; width: 20px; height: 20px; border-radius: 50%; background: rgba(0,0,0,.7); display: flex; align-items: center; justify-content: center; pointer-events: none; }
   .pp-play svg { width: 10px; height: 10px; }
   /* YouTube link in a message -> thumbnail card under the text. */
+  /* Link preview card (any URL in a text message) — thumbnail, site, title,
+     description, like WhatsApp/iMessage. Filled from /api/chat/link-preview. */
+  .link-card { display: block; margin-top: 8px; width: 300px; max-width: 100%; border-radius: 10px; overflow: hidden; background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.12); color: inherit !important; text-decoration: none !important; }
+  .link-card-img { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; }
+  .link-card-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .link-card-meta { display: block; padding: 8px 10px 9px; }
+  .link-card-site { display: block; font-size: .68rem; text-transform: uppercase; letter-spacing: .04em; color: #8fb8d8; margin-bottom: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .link-card-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-weight: 600; font-size: .86rem; line-height: 1.25; color: #fff; }
+  .link-card-desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: .76rem; line-height: 1.3; color: rgba(255,255,255,.65); margin-top: 3px; }
+  .link-card[data-lp-pending] .link-card-meta:empty { display: none; }
+  .composer-link-preview { padding: 0 12px 6px; }
+  .composer-link-preview:empty { display: none; }
+  .composer-link-preview .link-card { width: 260px; margin-top: 0; }
+  #bulkLinkPreview:empty { display: none; }
+  #bulkLinkPreview { margin-bottom: 8px; }
+  #bulkLinkPreview .link-card { margin-top: 0; }
   .yt-card { position: relative; display: block; margin-top: 8px; width: 260px; max-width: 100%; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; background: #000; }
   .yt-card img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .yt-card-play { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 52px; height: 36px; border-radius: 10px; background: rgba(255,0,0,.9); display: flex; align-items: center; justify-content: center; }
@@ -1422,6 +1438,7 @@
           <div class="composer-resizer" id="composerResizer" title="Drag to resize"></div>
           <div class="reply-preview" id="replyPreview" style="display:none"></div>
           <div class="paste-preview" id="pastePreview" style="display:none"></div>
+          <div class="composer-link-preview" id="composerLinkPreview"></div>
           <div class="mention-dropdown" id="mentionDropdown"></div>
           <div class="composer-pill">
             <button class="icon-btn composer-icon" id="mkBtn" title="Videos, GIFs, emoji and more"><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M21.44 11.05l-9.19 9.19a5.5 5.5 0 0 1-7.78-7.78l9.19-9.19a3.5 3.5 0 0 1 4.95 4.95l-9.19 9.19a1.5 1.5 0 0 1-2.12-2.12l8.49-8.48" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
@@ -1569,6 +1586,7 @@
       <!-- Same composer as the chat panel: emoji, GIF, attach photos/videos,
            Enter to send on a computer (Shift+Enter = new line). -->
       <div class="bulk-attach-preview" id="bulkAttachPreview"></div>
+      <div id="bulkLinkPreview"></div>
       <div class="bulk-composer-wrap">
         <div class="composer-pill">
           <button class="icon-btn composer-icon" id="bulkEmojiBtn" type="button">😊</button>
@@ -5093,8 +5111,8 @@ function renderBubble(m, convo) {
   if (m.type === 'text') {
     const edited = m.editedAt ? '<span class="msg-edited">· edited</span>' : '';
     const emojiOnlyCls = isEmojiOnlyText(m.text) ? ' emoji-only' : '';
-    const ytId = (String(m.text || '').match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|shorts\/|live\/))([\w-]{11})/) || [])[1];
-    const ytCard = ytId ? `<a class="yt-card" href="https://youtu.be/${ytId}" target="_blank" rel="noopener noreferrer"><img src="https://i.ytimg.com/vi/${ytId}/mqdefault.jpg" loading="lazy" alt=""/><span class="yt-card-play"><svg viewBox="0 0 10 10"><path d="M2.5 1.2v7.6L9 5z" fill="#fff"/></svg></span></a>` : '';
+    const lpUrl = emojiOnlyCls ? null : firstPreviewUrl(m.text);
+    const ytCard = lpUrl ? linkCardHtml(lpUrl) : '';
     const bodyHtml = (emojiOnlyCls ? escapeHtml(m.text) : linkifyUrls(linkifyMentions(escapeHtml(m.text), convo))) + ytCard;
     content = `<div class="bubble${emojiOnlyCls}" data-text="${escapeHtml(m.text)}">${senderLabel}${forwardedLabel}${replyQuote}${bodyHtml}${edited}</div>`;
     return `<div class="bubble-row ${mine ? 'mine' : ''}" data-mid="${m.id}">
@@ -5295,6 +5313,84 @@ function appLinkTitle(clean) {
   const hit = APP_LINKS.find(l => l.path && (l.path({ id: 'x' }) || '').split('?')[0] === u.pathname);
   return hit ? hit.title : null;
 }
+// ── Link previews (Lee 2026-12-03) ──
+// Any outside link in a text message gets a card under it: thumbnail, site,
+// title, description. Same card shows in the message box (and Message
+// Selected) while typing, so a draft looks exactly like what students get.
+const LP_YT_RE = /(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:[^#\s]*&)?v=|shorts\/|live\/|embed\/))([\w-]{11})/;
+const lpCache = new Map();   // url -> data (or null = no preview)
+const lpPending = new Map(); // url -> Promise
+function firstPreviewUrl(text) {
+  const t = String(text || '');
+  const urls = [];
+  t.replace(/\[[^\]\n]{1,160}\]\((https?:\/\/[^\s)<]+)\)/g, (m, u) => { urls.push({ i: t.indexOf(m), u }); return m; });
+  const stripped = t.replace(/\[[^\]\n]{1,160}\]\((https?:\/\/[^\s)<]+)\)/g, m => ' '.repeat(m.length));
+  stripped.replace(/https?:\/\/[^\s<]+/gi, (u, i) => { urls.push({ i, u: u.replace(/[).,!?;:'"]+$/, '') }); return u; });
+  urls.sort((a, b) => a.i - b.i);
+  for (const { u } of urls) {
+    try { if (new URL(u).origin === location.origin) continue; } catch { continue; }
+    return u;
+  }
+  return null;
+}
+function linkCardHtml(url) {
+  const ytId = (url.match(LP_YT_RE) || [])[1];
+  const d = lpCache.get(url);
+  if (d === null && !ytId) return '';
+  const img = d?.image || (ytId ? `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg` : '');
+  const play = ytId ? `<span class="yt-card-play"><svg viewBox="0 0 10 10"><path d="M2.5 1.2v7.6L9 5z" fill="#fff"/></svg></span>` : '';
+  let site = d?.siteName || (ytId ? 'YouTube' : '');
+  if (!site) { try { site = new URL(url).hostname.replace(/^www\./, ''); } catch {} }
+  const meta = d ? `<span class="link-card-site">${escapeHtml(site)}</span>${d.title ? `<span class="link-card-title">${escapeHtml(d.title)}</span>` : ''}${d.description ? `<span class="link-card-desc">${escapeHtml(d.description)}</span>` : ''}` : '';
+  const href = ytId ? `https://youtu.be/${ytId}` : url;
+  return `<a class="link-card" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer"${d === undefined ? ` data-lp-pending="1" data-lp-url="${escapeHtml(url)}"` : ''}>${img ? `<span class="link-card-img"><img src="${escapeHtml(img)}" loading="lazy" alt=""/>${play}</span>` : ''}<span class="link-card-meta">${meta}</span></a>`;
+}
+function fetchLinkPreview(url) {
+  if (lpCache.has(url)) return Promise.resolve(lpCache.get(url));
+  if (!lpPending.has(url)) {
+    lpPending.set(url, fetch('/api/chat/link-preview?url=' + encodeURIComponent(url)).then(r => r.json()).then(d => {
+      const ok = d && !d.error && (d.title || d.image);
+      lpCache.set(url, ok ? d : null);
+      return lpCache.get(url);
+    }).catch(() => { lpCache.set(url, null); return null; }).finally(() => lpPending.delete(url)));
+  }
+  return lpPending.get(url);
+}
+function hydrateLinkCards(root) {
+  (root || document).querySelectorAll('.link-card[data-lp-pending]').forEach(el => {
+    if (el.dataset.lpBusy) return;
+    el.dataset.lpBusy = '1';
+    const url = el.dataset.lpUrl;
+    fetchLinkPreview(url).then(() => {
+      if (!el.isConnected) return;
+      const html = linkCardHtml(url);
+      if (html) el.outerHTML = html; else el.remove();
+    });
+  });
+}
+let lpHydrateQueued = false;
+new MutationObserver(() => {
+  if (lpHydrateQueued) return;
+  lpHydrateQueued = true;
+  requestAnimationFrame(() => { lpHydrateQueued = false; hydrateLinkCards(document); });
+}).observe(document.documentElement, { childList: true, subtree: true });
+// Message box previews: watch both composers' text (covers typing, paste,
+// the Videos/Link pickers and the box being cleared after Send).
+(function watchComposerLinks() {
+  const pairs = [['textInput', 'composerLinkPreview'], ['bulkComposeText', 'bulkLinkPreview']];
+  const last = {};
+  setInterval(() => {
+    for (const [taId, boxId] of pairs) {
+      const ta = document.getElementById(taId), box = document.getElementById(boxId);
+      if (!ta || !box) continue;
+      const url = firstPreviewUrl(ta.value) || '';
+      if (last[taId] === url) continue;
+      last[taId] = url;
+      box.innerHTML = url ? linkCardHtml(url) : '';
+    }
+  }, 400);
+})();
+
 // Named links: "[Anandhi's Custom Training Protocol](https://...)" shows as just
 // the name, clickable (the message box's Links menu sends them this way).
 const MD_LINK_RE = /\[([^\]\n]{1,160})\]\((https?:\/\/[^\s)<]+)\)/g;

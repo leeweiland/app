@@ -28,6 +28,7 @@ import { sendApnsPush, apnsConfigured } from "./apns.js";
 import { logActivity } from "./activity_log_backend.js";
 import * as MessagesDB from "./chat_messages_sqlite.js";
 import { searchYouTube, matchesQuery, searchDriveVideos as searchDriveVideosShared } from "./content_library.js";
+import { getLinkPreview } from "./link_preview.js";
 import { transcribeRequestAudio, readRequestAudio, transcribeAudioBuffer } from "./transcribe.js";
 import { buildFromCustomPage } from "./protocol_import.js";
 import { analyzeTextWithOpenAI } from "./openai_vision_backend.js";
@@ -8603,6 +8604,12 @@ export async function handleChatRequest(req, res, url) {
       } catch (e) {
         return sendJson(res, 200, { gifs: [], error: e.message });
       }
+    }
+
+    // ─── Link preview card (thumbnail + title + site) for any URL in a message ─
+    if (p === "/api/chat/link-preview" && req.method === "GET") {
+      try { return sendJson(res, 200, await getLinkPreview(url.searchParams.get("url"))); }
+      catch (e) { return sendJson(res, 200, { url: url.searchParams.get("url"), error: e.message }); }
     }
 
     // ─── Content to send (composer's Videos tab, staff only) ──────────────
