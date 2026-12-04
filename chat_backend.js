@@ -3300,7 +3300,7 @@ async function checkAppointmentReminders() {
         if (appt.remindersSent.includes(key)) continue;
         // Each recipient's own stored timezone, not the shared admin
         // default — same reasoning as the initial booking confirmation.
-        const clientTz = client.timezone || apptCfg.timezone;
+        const clientTz = appt.clientTimezone || client.timezone || apptCfg.timezone;
         const clientDateStr = start.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: clientTz });
         const clientTimeStr = start.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: clientTz });
         const vars = { coachName, firstName: client.first, lastName: client.last, date: clientDateStr, time: clientTimeStr, duration: appt.durationMinutes };
@@ -6324,7 +6324,7 @@ export async function handleChatRequest(req, res, url) {
     if (!isStaff(me)) return sendJson(res, 403, { error: "Coaches and admins only" });
     const target = String(url.searchParams.get("path") || "");
     const tPath = target.split("?")[0];
-    const okGet = /^\/api\/scheduling\/admin\/(my-calendar|event-types|staff-calendars)$/.test(tPath) || tPath === "/api/inbox/conversations" || /^\/api\/contacts\/[\w-]+$/.test(tPath);
+    const okGet = /^\/api\/scheduling\/admin\/(my-calendar|event-types|staff-calendars|contact-timezone)$/.test(tPath) || tPath === "/api/inbox/conversations" || /^\/api\/contacts\/[\w-]+$/.test(tPath);
     const okPost = /^\/api\/scheduling\/admin\/(bookings|manual-event|manual-event\/delete)$/.test(tPath) || /^\/api\/scheduling\/admin\/bookings\/[\w-]+\/(reschedule|cancel)$/.test(tPath);
     if (!target.startsWith("/api/") || (req.method === "GET" ? !okGet : !okPost)) return sendJson(res, 403, { error: "Not allowed" });
     try {
@@ -9743,8 +9743,13 @@ export async function handleChatRequest(req, res, url) {
       // own (e.g. Alexis scheduling a student onto Megan's calendar).
       if (sub === "/schedule" && req.method === "POST") {
         if (!isStaff(user)) return sendJson(res, 403, { error: "Only coaches can schedule appointments" });
-        const { startISO, durationMinutes: reqDuration, coachId, coachIds: reqCoachIds } = await readJsonBody(req);
+        const { startISO, durationMinutes: reqDuration, coachId, coachIds: reqCoachIds, clientTimezone: reqClientTz } = await readJsonBody(req);
         if (!startISO) return sendJson(res, 400, { error: "startISO required" });
+        // Staff pick the time in their own (Alaska) clock and the student's
+        // timezone in the popup (Alexis, 2026-12-04: travel) -- their email,
+        // text and reminders use it. Defaults to the zone their device reported.
+        let pickedClientTz = "";
+        try { if (reqClientTz && String(reqClientTz).length < 64) { new Intl.DateTimeFormat("en-US", { timeZone: String(reqClientTz) }); pickedClientTz = String(reqClientTz); } } catch {}
         const users = readJson(USERS_FILE, []);
 
         let recipients;
@@ -9833,7 +9838,7 @@ export async function handleChatRequest(req, res, url) {
         const evDescription = "Scheduled from PRA Chat.";
         const emailResults = [], smsResults = [];
         for (const client of recipients) {
-          const clientTz = isGymBooking ? ANCHORAGE : (client.timezone || apptCfg.timezone);
+          const clientTz = isGymBooking ? ANCHORAGE : (pickedClientTz || client.timezone || apptCfg.timezone);
           const clientDateStr = start.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: clientTz });
           const clientTimeStr = start.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: clientTz });
           const vars = { coachName, firstName: client.first, lastName: client.last, date: clientDateStr, time: clientTimeStr, duration: durationMinutes };
@@ -9890,6 +9895,7 @@ export async function handleChatRequest(req, res, url) {
           id: msg.id, conversationId: convoId,
           coachId: coaches[0].id, coachIds: coaches.map(c => c.id),
           clientIds: recipients.map(r => r.id), startISO, durationMinutes, isGym: isGymBooking,
+          ...(pickedClientTz && !isGymBooking ? { clientTimezone: pickedClientTz } : {}),
           googleEventId: googleEventIds[0] || null, googleEventIds, status, createdAt: msg.createdAt,
         });
         writeJson("chat_appointments.json", appointments);

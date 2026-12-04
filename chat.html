@@ -1981,6 +1981,11 @@
           <option value="60">60 minutes</option>
         </select>
       </div>
+      <div class="field" id="scheduleTzField">
+        <label class="pra-label">Their timezone <span id="scheduleTzSrc" style="text-transform:none;letter-spacing:0;font-weight:500;color:var(--pra-dim)"></span></label>
+        <select class="pra-select" id="scheduleTz" style="width:100%"></select>
+        <div id="scheduleTheirTime" style="margin-top:8px;font-weight:700;color:#5ec8ff;font-size:.92rem"></div>
+      </div>
       <div id="scheduleStatusRows"></div>
       <div class="btn-row" style="display:flex;gap:10px;margin-top:16px">
         <button class="pra-btn" id="scheduleSaveBtn" style="flex:1">Confirm & Send</button>
@@ -3971,6 +3976,50 @@ function canScheduleGym(convo) {
 
 let scheduleModalRecipients = [];
 
+// The student's timezone (Alexis, 2026-12-04): staff pick the time in their
+// own clock; the student's email/text/reminders go out in this zone, and the
+// popup shows their date/time live. Default = the zone their device reported.
+const SCHEDULE_TZS = [
+  ['Pacific/Honolulu', 'Hawaii'], ['America/Anchorage', 'Alaska'], ['America/Los_Angeles', 'Pacific (LA, Seattle, Vancouver)'],
+  ['America/Phoenix', 'Arizona'], ['America/Denver', 'Mountain (Denver, Calgary)'], ['America/Chicago', 'Central (Chicago, Dallas)'],
+  ['America/New_York', 'Eastern (New York, Toronto)'], ['America/Halifax', 'Atlantic (Halifax)'], ['America/Puerto_Rico', 'Puerto Rico'],
+  ['America/Mexico_City', 'Mexico City'], ['America/Sao_Paulo', 'Brazil (Sao Paulo)'], ['Europe/London', 'UK / Ireland'],
+  ['Europe/Paris', 'Central Europe (Paris, Berlin)'], ['Europe/Athens', 'Eastern Europe (Athens)'], ['Asia/Dubai', 'Dubai'],
+  ['Asia/Kolkata', 'India'], ['Asia/Bangkok', 'Thailand'], ['Asia/Manila', 'Philippines'], ['Asia/Singapore', 'Singapore'],
+  ['Asia/Tokyo', 'Japan'], ['Asia/Seoul', 'Korea'], ['Australia/Perth', 'Perth'], ['Australia/Sydney', 'Sydney / Melbourne'],
+  ['Pacific/Auckland', 'New Zealand'],
+];
+function scheduleTzAbbr(tz, d) { try { return new Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'short' }).formatToParts(d || new Date()).find(p => p.type === 'timeZoneName')?.value || ''; } catch { return ''; } }
+function paintScheduleTheirTime() {
+  const tz = document.getElementById('scheduleTz').value;
+  const date = document.getElementById('scheduleDate').value, time = document.getElementById('scheduleTime').value;
+  const out = document.getElementById('scheduleTheirTime');
+  const start = new Date(date + 'T' + time + ':00');
+  if (!tz || !date || !time || isNaN(start)) { out.textContent = ''; return; }
+  const end = new Date(+start + Number(document.getElementById('scheduleDuration').value || 15) * 60000);
+  try {
+    const day = start.toLocaleDateString('en-US', { timeZone: tz, weekday: 'long', month: 'short', day: 'numeric' });
+    const t = (d) => d.toLocaleTimeString('en-US', { timeZone: tz, hour: 'numeric', minute: '2-digit' });
+    out.textContent = 'Their time: ' + day + ', ' + t(start) + ' – ' + t(end) + ' ' + scheduleTzAbbr(tz, start);
+  } catch { out.textContent = ''; }
+}
+function fillScheduleTz(recipients, fallbackTz) {
+  const known = recipients.map(r => r && r.timezone).find(Boolean);
+  const tz = known || fallbackTz || 'America/Anchorage';
+  const list = SCHEDULE_TZS.slice();
+  if (!list.some(z => z[0] === tz)) list.unshift([tz, tz.replace(/_/g, ' ')]);
+  const sel = document.getElementById('scheduleTz');
+  sel.innerHTML = list.map(([v, l]) => '<option value="' + escapeHtml(v) + '"' + (v === tz ? ' selected' : '') + '>' + escapeHtml(l) + ' · ' + escapeHtml(scheduleTzAbbr(v)) + '</option>').join('');
+  document.getElementById('scheduleTzSrc').textContent = known ? '(from their phone)' : '(not known yet -- ask them)';
+  paintScheduleTheirTime();
+}
+['scheduleDate', 'scheduleTime', 'scheduleDuration', 'scheduleTz'].forEach(id => {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.addEventListener('change', () => { if (id === 'scheduleTz') document.getElementById('scheduleTzSrc').textContent = '(set by you)'; paintScheduleTheirTime(); });
+  el.addEventListener('input', paintScheduleTheirTime);
+});
+
 async function openScheduleModal() {
   const convo = conversations.find(c => c.id === activeConvoId);
   if (!canScheduleIn(convo)) return;
@@ -3989,13 +4038,16 @@ async function openScheduleModal() {
 
   // Default duration comes from Admin > Appointments settings — falls back
   // to 15 if that admin endpoint isn't reachable for any reason.
+  let apptDefaultTz = '';
   try {
     const r = await fetch('/api/admin/chat-config');
     if (r.ok) {
       const d = await r.json();
       if (d.appointments?.defaultDurationMinutes) document.getElementById('scheduleDuration').value = String(d.appointments.defaultDurationMinutes);
+      apptDefaultTz = d.appointments?.timezone || '';
     }
   } catch {}
+  fillScheduleTz(scheduleModalRecipients, apptDefaultTz);
 
   // Whoever's scheduling doesn't have to book it on their own calendar —
   // e.g. Alexis can be the one chatting with a student but put the session
@@ -4035,7 +4087,7 @@ async function submitSchedule() {
 
   const r = await fetch('/api/chat/conversations/' + activeConvoId + '/schedule', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ startISO, durationMinutes, coachIds }),
+    body: JSON.stringify({ startISO, durationMinutes, coachIds, clientTimezone: document.getElementById('scheduleTz').value || undefined }),
   });
   const d = await r.json();
   if (!r.ok) {
