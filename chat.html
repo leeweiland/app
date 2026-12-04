@@ -1983,7 +1983,7 @@
       </div>
       <div class="field" id="scheduleTzField">
         <label class="pra-label">Their timezone <span id="scheduleTzSrc" style="text-transform:none;letter-spacing:0;font-weight:500;color:var(--pra-dim)"></span></label>
-        <select class="pra-select" id="scheduleTz" style="width:100%"></select>
+        <div id="scheduleTzName" style="font-size:.95rem;margin-top:2px"></div>
         <div id="scheduleTheirTime" style="margin-top:8px;font-weight:700;color:#5ec8ff;font-size:.92rem"></div>
       </div>
       <div id="scheduleStatusRows"></div>
@@ -3990,8 +3990,9 @@ const SCHEDULE_TZS = [
   ['Pacific/Auckland', 'New Zealand'],
 ];
 function scheduleTzAbbr(tz, d) { try { return new Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'short' }).formatToParts(d || new Date()).find(p => p.type === 'timeZoneName')?.value || ''; } catch { return ''; } }
+let scheduleTzValue = '';
 function paintScheduleTheirTime() {
-  const tz = document.getElementById('scheduleTz').value;
+  const tz = scheduleTzValue;
   const date = document.getElementById('scheduleDate').value, time = document.getElementById('scheduleTime').value;
   const out = document.getElementById('scheduleTheirTime');
   const start = new Date(date + 'T' + time + ':00');
@@ -4006,17 +4007,16 @@ function paintScheduleTheirTime() {
 function fillScheduleTz(recipients, fallbackTz) {
   const known = recipients.map(r => r && r.timezone).find(Boolean);
   const tz = known || fallbackTz || 'America/Anchorage';
-  const list = SCHEDULE_TZS.slice();
-  if (!list.some(z => z[0] === tz)) list.unshift([tz, tz.replace(/_/g, ' ')]);
-  const sel = document.getElementById('scheduleTz');
-  sel.innerHTML = list.map(([v, l]) => '<option value="' + escapeHtml(v) + '"' + (v === tz ? ' selected' : '') + '>' + escapeHtml(l) + ' · ' + escapeHtml(scheduleTzAbbr(v)) + '</option>').join('');
-  document.getElementById('scheduleTzSrc').textContent = known ? '(from their phone)' : '(not known yet -- ask them)';
+  scheduleTzValue = tz;
+  const label = (SCHEDULE_TZS.find(z => z[0] === tz) || [tz, tz.replace(/_/g, ' ')])[1];
+  document.getElementById('scheduleTzName').textContent = label + ' · ' + scheduleTzAbbr(tz);
+  document.getElementById('scheduleTzSrc').textContent = known ? '(from their phone)' : "(not known yet -- they haven't opened the app)";
   paintScheduleTheirTime();
 }
-['scheduleDate', 'scheduleTime', 'scheduleDuration', 'scheduleTz'].forEach(id => {
+['scheduleDate', 'scheduleTime', 'scheduleDuration'].forEach(id => {
   const el = document.getElementById(id);
   if (!el) return;
-  el.addEventListener('change', () => { if (id === 'scheduleTz') document.getElementById('scheduleTzSrc').textContent = '(set by you)'; paintScheduleTheirTime(); });
+  el.addEventListener('change', paintScheduleTheirTime);
   el.addEventListener('input', paintScheduleTheirTime);
 });
 
@@ -4087,7 +4087,7 @@ async function submitSchedule() {
 
   const r = await fetch('/api/chat/conversations/' + activeConvoId + '/schedule', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ startISO, durationMinutes, coachIds, clientTimezone: document.getElementById('scheduleTz').value || undefined }),
+    body: JSON.stringify({ startISO, durationMinutes, coachIds }),
   });
   const d = await r.json();
   if (!r.ok) {
