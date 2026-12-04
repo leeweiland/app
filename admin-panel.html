@@ -60,6 +60,13 @@
      flex-start right when scrolling is actually possible. */
   .admin-tab-bar-inner { display: flex; justify-content: center; gap: 6px; overflow-x: auto; -webkit-overflow-scrolling: touch; padding: 9px 20px; max-width: 1100px; width: 100%; box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--pra-border) transparent; }
   .admin-tab-bar-inner.is-scrollable { justify-content: flex-start; }
+  /* Round chevrons at both ends (same look as the chat panel's), shown only
+     when the tabs run past the bar; the one at an end dims (Lee, 2026-12-04). */
+  .admin-tab-bar { align-items: center; }
+  .admin-chev { display: none; flex: 0 0 auto; width: 28px; height: 28px; margin: 0 6px; border-radius: 50%; border: 1px solid #383842; background: #16161c; color: #cfd6dc; font-size: 19px; line-height: 1; padding: 0 0 3px; align-items: center; justify-content: center; cursor: pointer; }
+  .admin-chev:hover:not(:disabled) { border-color: var(--pra-blue); color: #fff; }
+  .admin-chev:disabled { opacity: .3; cursor: default; }
+  .admin-tab-bar.overflows .admin-chev { display: flex; }
   .admin-tab-bar-inner::-webkit-scrollbar { height: 4px; }
   .admin-tab-bar-inner::-webkit-scrollbar-track { background: transparent; }
   .admin-tab-bar-inner::-webkit-scrollbar-thumb { background: var(--pra-border); border-radius: 4px; }
@@ -302,6 +309,7 @@
          bar handles everything BELOW it. A heading here would sit at
          exactly the same Y position the bar docks at and get overlapped. -->
     <div class="admin-tab-bar" id="adminTabBar">
+      <button type="button" class="admin-chev admin-chev-l" aria-label="Scroll tabs left">&lsaquo;</button>
       <div class="admin-tab-bar-inner">
         <button class="admin-tab active" data-section="usersSection">Users &amp; Roles</button>
         <button class="admin-tab" data-section="userManagementSection">User Management</button>
@@ -312,6 +320,7 @@
         <button class="admin-tab" data-section="archetypesSection">Training Personality Archetypes</button>
         <button class="admin-tab" data-section="quickStartSection">Quick Start</button>
       </div>
+      <button type="button" class="admin-chev admin-chev-r" aria-label="Scroll tabs right">&rsaquo;</button>
     </div>
     <div id="adminTabBarSpacer"></div>
 
@@ -954,8 +963,40 @@ function setupAdminTabs() {
     // wider than its box just clips the start off-screen instead of
     // settling at the scrollable edge, which reads as broken, not centered.
     tabBarInner.classList.toggle('is-scrollable', tabBarInner.scrollWidth > tabBarInner.clientWidth);
+    syncChevs();
     spacer.style.height = tabBar.getBoundingClientRect().height + 'px';
   }
+  // Chevrons at both ends: shown only while the tabs overflow (room for the
+  // chevrons themselves counted, so they don't flicker on/off at the edge).
+  const chevL = tabBar.querySelector('.admin-chev-l'), chevR = tabBar.querySelector('.admin-chev-r');
+  function syncChevs() {
+    const shown = tabBar.classList.contains('overflows');
+    const room = tabBarInner.clientWidth + (shown ? chevL.offsetWidth + chevR.offsetWidth + 24 : 0);
+    tabBar.classList.toggle('overflows', tabBarInner.scrollWidth > room + 1);
+    const max = tabBarInner.scrollWidth - tabBarInner.clientWidth;
+    chevL.disabled = !(tabBarInner.scrollLeft > 1);
+    chevR.disabled = !(tabBarInner.scrollLeft < max - 1);
+  }
+  // Eased by hand: scrollBy's behavior:'smooth' didn't move this row at all.
+  let chevAnim = 0;
+  const chevStep = (dir) => {
+    if (tabBarInner.praHScrollMoved) tabBarInner.praHScrollMoved();
+    const max = tabBarInner.scrollWidth - tabBarInner.clientWidth;
+    const from = tabBarInner.scrollLeft;
+    const to = Math.max(0, Math.min(max, from + dir * Math.max(120, tabBarInner.clientWidth * 0.6)));
+    const t0 = performance.now(), id = ++chevAnim;
+    const tick = (now) => {
+      if (id !== chevAnim) return;
+      const k = Math.min(1, (now - t0) / 260);
+      tabBarInner.scrollLeft = from + (to - from) * (1 - Math.pow(1 - k, 3));
+      if (k < 1) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  };
+  chevL.onclick = () => chevStep(-1);
+  chevR.onclick = () => chevStep(1);
+  tabBarInner.addEventListener('scroll', syncChevs, { passive: true });
+  if (window.ResizeObserver) new ResizeObserver(syncChevs).observe(tabBarInner);
   syncTabBarLayout();
   window.addEventListener('resize', syncTabBarLayout);
 
