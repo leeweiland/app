@@ -9112,7 +9112,47 @@ async function startCall() {
   callRingTimeout = setTimeout(() => { if (currentCall?.status === 'ringing') endCall(); }, 45000);
 }
 
+// ── Call video load (2026-12-04, Konrad's iPhone call) ─────────────────
+// With no settings, Daily had his iPhone sending 720x1280 @30fps at up to
+// 2 Mbps; the phone overloaded encoding it ("cpu high, reason: encode")
+// and its mic fell from 50 to ~41 packets/s -- choppy audio on a perfect
+// network. Phones now capture 540p @24fps and send at most ~700 kbps
+// (adaptive layers off so the SFU can't push it back up to 2 Mbps), and
+// any device Daily flags as overloaded drops to its low video layer for
+// at least a minute so the audio keeps flowing.
+const isPhoneCallDevice = () => /iPhone|iPod|Android/i.test(navigator.userAgent) ||
+  (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) || /iPad/.test(navigator.userAgent);
+function callMediaOptions() {
+  if (!isPhoneCallDevice()) return {};
+  return {
+    inputSettings: { video: { settings: { width: { ideal: 960 }, height: { ideal: 540 }, frameRate: { ideal: 24, max: 24 } } } },
+    sendSettings: { video: {
+      maxQuality: 'medium', allowAdaptiveLayers: false,
+      encodings: {
+        low: { maxBitrate: 150000, scaleResolutionDownBy: 2, maxFramerate: 15 },
+        medium: { maxBitrate: 700000, scaleResolutionDownBy: 1, maxFramerate: 24 },
+      },
+    } },
+  };
+}
+let callCpuHighAt = 0, callCpuRestoreTimer = null;
+function onCallCpuLoad(e) {
+  if (!dailyCallObject) return;
+  const normal = isPhoneCallDevice() ? 'medium' : 'high';
+  if (e?.cpuLoadState === 'high') {
+    clearTimeout(callCpuRestoreTimer); callCpuRestoreTimer = null;
+    if (!callCpuHighAt) dailyCallObject.updateSendSettings({ video: { maxQuality: 'low' } }).catch(() => {});
+    callCpuHighAt = Date.now();
+  } else if (e?.cpuLoadState === 'low' && callCpuHighAt && !callCpuRestoreTimer) {
+    callCpuRestoreTimer = setTimeout(() => {
+      callCpuRestoreTimer = null; callCpuHighAt = 0;
+      dailyCallObject?.updateSendSettings({ video: { maxQuality: normal } }).catch(() => {});
+    }, Math.max(0, callCpuHighAt + 60000 - Date.now()));
+  }
+}
+
 async function joinCall(call, token, convoId, displayName) {
+  clearTimeout(callCpuRestoreTimer); callCpuRestoreTimer = null; callCpuHighAt = 0;
   currentCall = call;
   currentCallConvoId = convoId;
   document.getElementById('incomingCallBanner').classList.remove('show');
@@ -9125,7 +9165,8 @@ async function joinCall(call, token, convoId, displayName) {
   document.getElementById('callStatusName').textContent = displayName || '';
   document.getElementById('callStatusSub').textContent = call.status === 'active' ? '' : 'Calling…';
 
-  dailyCallObject = Daily.createCallObject();
+  dailyCallObject = Daily.createCallObject(callMediaOptions());
+  dailyCallObject.on('cpu-load-change', onCallCpuLoad);
   dailyCallObject.on('participant-joined', renderCallParticipants);
   dailyCallObject.on('participant-updated', renderCallParticipants);
   dailyCallObject.on('participant-left', renderCallParticipants);
