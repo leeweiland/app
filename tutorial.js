@@ -116,7 +116,7 @@
     [{ area: 'nav_map', title: 'Map', text: 'The Strength Ninjas map of everyone training with us.' }, { area: 'map_page', title: 'Strength Ninjas map', text: 'See who is training near you and around the world.' }],
     [{ area: 'nav_quiz', title: 'Personality', text: 'Find out how you train best.' }, { area: 'quiz_page', title: 'Training Personality', text: 'A quick quiz that shapes how we coach you.' }],
     [{ area: 'nav_levels', title: 'Levels', text: 'Your skill progress, every category.' }, { area: 'levels_page', title: 'Levels', text: 'Level up each skill from 1 to 10 and grow your Super Level.' }],
-    [{ area: 'nav_shop', title: 'Clothes', text: 'PRA gear. Students get 10% off.' }, { area: 'shop_page', title: 'Clothes', text: 'Students get 10% off clothing. Use code STUDENTS at checkout.' }],
+    [{ area: 'nav_shop', title: 'Shop', text: 'PRA gear. Students get 10% off.' }, { area: 'shop_page', title: 'Shop', text: 'Students get 10% off clothing. Use code STUDENTS at checkout.' }],
     [{ area: 'nav_retreats', title: 'Travel', text: 'Retreats: train with us in person.' }, { area: 'retreats_page', title: 'Travel', text: 'Coaching trips with the crew. Come train with us.' }],
     [{ area: 'nav_profile', title: 'Profile', text: 'Your account and photo.' }, { area: 'profile_pic', title: 'Profile pic', text: 'Add a photo so your coaches and the crew know you.' }],
     [

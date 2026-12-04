@@ -525,7 +525,7 @@ window.PRABack = (function () {
     { href: '/personality-quiz/index.html', name: 'Personality', title: 'Training Personality Quiz' },
     { href: '/chat-app/levels.html', name: 'Levels', title: 'Levels' },
     // Shop = the website's /shop page (clothing) inside the app, in app mode.
-    { href: '/chat-app/shop.html', name: 'Clothes', title: 'Shop' },
+    { href: '/chat-app/shop.html', name: 'Shop', title: 'Shop' },
     // Retreats shows the website's retreats page inside the app, in the
     // site's "app mode" (?app=1 hides the site's own logo, menu, promo bar
     // and footer).
