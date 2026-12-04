@@ -32,6 +32,7 @@ import { getLinkPreview } from "./link_preview.js";
 import { transcribeRequestAudio, readRequestAudio, transcribeAudioBuffer } from "./transcribe.js";
 import { buildFromCustomPage } from "./protocol_import.js";
 import { analyzeTextWithOpenAI } from "./openai_vision_backend.js";
+import { initVoiceCache, voiceGuidance, scrubAiTells } from "./voice_cache.js";
 import { renderCertificate, renderDiscountCard, levelLabel } from "./certificate.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -170,6 +171,7 @@ const LEVELS_CATEGORIES = ["FOUNDATION", "NINJA STRENGTH", "HANDSTAND", "POWERMO
 // to this service in the Railway dashboard; falls back to __dirname (the
 // old, non-persistent behavior) if none is attached yet.
 export const DATA_DIR = process.env.RAILWAY_VOLUME_MOUNT_PATH || __dirname;
+initVoiceCache(DATA_DIR);
 
 // One-time seed: the first boot after a Volume is attached, its mount dir is
 // empty — copy each file's last git-committed version over as a starting
@@ -614,6 +616,9 @@ export function getConfig() {
     welcomeMessageText: DEFAULT_WELCOME_MESSAGE,
     callSummaryEnabled: true,
     callSummaryPrompt: DEFAULT_CALL_SUMMARY_PROMPT,
+    callSummarySenderId: "",
+    callSummaryUseVoice: true,
+    callSummaryHumanize: true,
     dailyCheckinEnabled: true,
     dailyCheckinPrompt: DEFAULT_DAILY_CHECKIN_PROMPT,
     dailyCheckinTime: DEFAULT_DAILY_CHECKIN_TIME,
@@ -621,6 +626,8 @@ export function getConfig() {
     dailyCheckinFrequencyValue: 1,
     dailyCheckinFrequencyUnit: "days",
     dailyCheckinSenderId: "",
+    dailyCheckinUseVoice: true,
+    dailyCheckinHumanize: true,
     dailyCheckinQuietValue: 2,
     dailyCheckinQuietUnit: "days",
     dailyCheckinRule: DEFAULT_DAILY_CHECKIN_RULE,
@@ -659,6 +666,12 @@ export function getConfig() {
   if (cfg.callSummaryEnabled === undefined) cfg.callSummaryEnabled = true;
   if (cfg.callSummaryMinMinutes === undefined) cfg.callSummaryMinMinutes = 2;
   if (!cfg.callSummaryPrompt) cfg.callSummaryPrompt = DEFAULT_CALL_SUMMARY_PROMPT;
+  // Lee's voice (writing cache) + /humanizer rules -- on by default, Lee 2026-12-04.
+  if (cfg.callSummarySenderId === undefined) cfg.callSummarySenderId = "";
+  if (cfg.callSummaryUseVoice === undefined) cfg.callSummaryUseVoice = true;
+  if (cfg.callSummaryHumanize === undefined) cfg.callSummaryHumanize = true;
+  if (cfg.dailyCheckinUseVoice === undefined) cfg.dailyCheckinUseVoice = true;
+  if (cfg.dailyCheckinHumanize === undefined) cfg.dailyCheckinHumanize = true;
   if (cfg.dailyCheckinEnabled === undefined) cfg.dailyCheckinEnabled = true;
   if (!cfg.dailyCheckinPrompt) cfg.dailyCheckinPrompt = DEFAULT_DAILY_CHECKIN_PROMPT;
   if (!cfg.dailyCheckinTime) cfg.dailyCheckinTime = DEFAULT_DAILY_CHECKIN_TIME;
@@ -3634,7 +3647,7 @@ function currentMinutesInZone(timeZone) {
 // Returns the check-in text, or null when the rule (ruleText) says to skip.
 // Videos/photos show up in the transcript as [sent a video] etc. with dates,
 // so the rule can see that kind of activity too, not just text.
-async function generateDailyCheckin(conversationId, studentId, promptText, ruleText) {
+async function generateDailyCheckin(conversationId, studentId, promptText, ruleText, { useVoice = false, humanize = false } = {}) {
   const MEDIA = { video: "[sent a video]", image: "[sent a photo]", file: "[sent a file]", call: "[video call]" };
   const recent = MessagesDB.getConversationMessages(conversationId, { limit: 15 })
     .filter(m => (m.type === "text" && m.text && m.text.trim()) || MEDIA[m.type]);
@@ -3643,6 +3656,7 @@ async function generateDailyCheckin(conversationId, studentId, promptText, ruleT
     : "(No recent messages yet -- this student's chat is new or quiet.)";
   const rule = (ruleText || "").trim();
   const system = (promptText || DEFAULT_DAILY_CHECKIN_PROMPT)
+    + await voiceGuidance({ query: transcript, useVoice, humanize })
     + (rule ? `\n\nBefore writing anything, apply this rule to the conversation:\n${rule}\n\nAnswer as JSON: {"send": true or false, "reason": "one short sentence on why", "message": "the check-in text, or empty when not sending"}.` : "");
   const res = await fetch("https://api.openai.com/v1/chat/completions", {
     method: "POST",
@@ -3661,13 +3675,14 @@ async function generateDailyCheckin(conversationId, studentId, promptText, ruleT
   const data = await res.json();
   if (!res.ok) throw new Error(data.error?.message || "Check-in generation failed");
   const out = (data.choices?.[0]?.message?.content || "").trim();
-  if (!rule) return out || null;
+  const tidy = t => humanize ? scrubAiTells(t) : t;
+  if (!rule) return tidy(out) || null;
   // Asking for a reason alongside the yes/no keeps the model from skipping
   // by default (a bare "reply SKIP" made it skip resolved chats too).
   let verdict;
   try { verdict = JSON.parse(out); } catch { return null; }
   if (!verdict.send) { console.log(`[daily checkin] skipped ${studentId}: ${verdict.reason || ""}`); return null; }
-  return String(verdict.message || "").trim() || null;
+  return tidy(String(verdict.message || "").trim()) || null;
 }
 // Whole calendar days between two YYYY-MM-DD strings (both already read in
 // the same zone via todayInZone/dailyCheckinSentDate) -- parsed as UTC
@@ -3729,7 +3744,7 @@ async function checkDailyCoachCheckins() {
       if (lastActivity && Date.now() - new Date(lastActivity.createdAt).getTime() < quietMs) continue;
     }
     try {
-      const text = await generateDailyCheckin(convo.id, user.id, cfg.dailyCheckinPrompt, cfg.dailyCheckinRule);
+      const text = await generateDailyCheckin(convo.id, user.id, cfg.dailyCheckinPrompt, cfg.dailyCheckinRule, { useVoice: cfg.dailyCheckinUseVoice, humanize: cfg.dailyCheckinHumanize });
       if (!text) { user.dailyCheckinSkippedDate = today; changed = true; continue; }
       // Admin-configured "Sent As" (dailyCheckinSenderId), if set and that
       // person is actually a staff member currently in THIS student's
@@ -5603,7 +5618,7 @@ function createCallMessage(call) {
 // anything longer than a short call. Returns null (never throws) on any
 // failure — a transcription hiccup should never be the thing standing
 // between a client and seeing their own recording land in chat.
-async function summarizeCallRecording(videoPath, promptText) {
+async function summarizeCallRecording(videoPath, promptText, { useVoice = false, humanize = false } = {}) {
   const audioPath = videoPath + "-audio.mp3";
   try {
     execFileSync(FFMPEG_EXE, ["-y", "-i", videoPath, "-vn", "-ac", "1", "-ar", "16000", "-b:a", "32k", audioPath],
@@ -5631,7 +5646,7 @@ async function summarizeCallRecording(videoPath, promptText) {
       body: JSON.stringify({
         model: "gpt-4o",
         messages: [
-          { role: "system", content: promptText || DEFAULT_CALL_SUMMARY_PROMPT },
+          { role: "system", content: (promptText || DEFAULT_CALL_SUMMARY_PROMPT) + await voiceGuidance({ query: transcript, useVoice, humanize }) },
           { role: "user", content: `Here is the transcript of today's training call:\n\n${transcript}` },
         ],
         max_tokens: 500,
@@ -5640,7 +5655,8 @@ async function summarizeCallRecording(videoPath, promptText) {
     });
     const summaryData = await summaryRes.json();
     if (!summaryRes.ok) throw new Error(summaryData.error?.message || "Summary generation failed");
-    return (summaryData.choices?.[0]?.message?.content || "").trim() || null;
+    const recap = (summaryData.choices?.[0]?.message?.content || "").trim();
+    return (humanize ? scrubAiTells(recap) : recap) || null;
   } catch (e) {
     console.error("[call summary]", e.message);
     return null;
@@ -5746,10 +5762,14 @@ async function archiveCallRecording(call) {
       const callSecs = call.startedAt && call.endedAt ? (new Date(call.endedAt) - new Date(call.startedAt)) / 1000 : 0;
       const longEnough = callSecs >= (Number(cfg.callSummaryMinMinutes) || 0) * 60;
       if (cfg.callSummaryEnabled && longEnough) {
-        const summary = await summarizeCallRecording(tempPath, cfg.callSummaryPrompt);
+        const summary = await summarizeCallRecording(tempPath, cfg.callSummaryPrompt, { useVoice: cfg.callSummaryUseVoice, humanize: cfg.callSummaryHumanize });
         if (summary) {
+          // Admin "Sent As" for the recap, when that person is staff and in
+          // this group; otherwise the coach on the call, as before.
+          const recapSender = cfg.callSummarySenderId && users.some(u => u.id === cfg.callSummarySenderId && !u.archived && isStaff(u))
+            && recConvo?.participantIds?.includes(cfg.callSummarySenderId) ? cfg.callSummarySenderId : senderId;
           MessagesDB.insertMessage({
-            id: randomUUID(), conversationId: call.conversationId, senderId,
+            id: randomUUID(), conversationId: call.conversationId, senderId: recapSender,
             type: "text", text: summary, createdAt: new Date(now + 1).toISOString(),
           });
         }
@@ -7275,7 +7295,7 @@ export async function handleChatRequest(req, res, url) {
       }
       if (req.method === "POST") {
         if (!isAdmin(user)) return sendJson(res, 403, { error: "Admins only" });
-        const { profilePhotosFolderId, chatImagesFolderId, chatVideosFolderId, trainingProtocolFolderId, trainingProtocolVideoLibraryFolderId, powerbaticsVideosFolderId, favoritesFolderId, intakeFormsFolderId, clientNotesFolderId, callRecordingsFolderId, bodyScanPhotosFolderId, nutritionPhotosFolderId, gymTrainingChannelId, gymTrainingFolderId, gymLevelTestChannelId, gymLevelTestFolderId, onlineLevelTestChannelId, physiqueMontageFolderId, gifApiKey, welcomeMessageEnabled, welcomeMessageText, callSummaryEnabled, callSummaryPrompt, dailyCheckinEnabled, dailyCheckinPrompt, dailyCheckinTime, dailyCheckinTimezone, dailyCheckinFrequencyValue, dailyCheckinFrequencyUnit, dailyCheckinSenderId, dailyCheckinQuietValue, dailyCheckinQuietUnit, dailyCheckinRule, appointments, movesPublicDefault, callSummaryMinMinutes } = await readJsonBody(req);
+        const { profilePhotosFolderId, chatImagesFolderId, chatVideosFolderId, trainingProtocolFolderId, trainingProtocolVideoLibraryFolderId, powerbaticsVideosFolderId, favoritesFolderId, intakeFormsFolderId, clientNotesFolderId, callRecordingsFolderId, bodyScanPhotosFolderId, nutritionPhotosFolderId, gymTrainingChannelId, gymTrainingFolderId, gymLevelTestChannelId, gymLevelTestFolderId, onlineLevelTestChannelId, physiqueMontageFolderId, gifApiKey, welcomeMessageEnabled, welcomeMessageText, callSummaryEnabled, callSummaryPrompt, dailyCheckinEnabled, dailyCheckinPrompt, dailyCheckinTime, dailyCheckinTimezone, dailyCheckinFrequencyValue, dailyCheckinFrequencyUnit, dailyCheckinSenderId, dailyCheckinQuietValue, dailyCheckinQuietUnit, dailyCheckinRule, appointments, movesPublicDefault, callSummaryMinMinutes, callSummarySenderId, callSummaryUseVoice, callSummaryHumanize, dailyCheckinUseVoice, dailyCheckinHumanize } = await readJsonBody(req);
         const cfg = getConfig();
         if (profilePhotosFolderId !== undefined) cfg.profilePhotosFolderId = profilePhotosFolderId;
         if (chatImagesFolderId !== undefined) cfg.chatImagesFolderId = chatImagesFolderId;
@@ -7302,6 +7322,11 @@ export async function handleChatRequest(req, res, url) {
         if (movesPublicDefault !== undefined) cfg.movesPublicDefault = !!movesPublicDefault;
         if (callSummaryMinMinutes !== undefined && Number.isFinite(Number(callSummaryMinMinutes))) cfg.callSummaryMinMinutes = Math.max(0, Number(callSummaryMinMinutes));
         if (callSummaryPrompt !== undefined) cfg.callSummaryPrompt = callSummaryPrompt;
+        if (callSummarySenderId !== undefined) cfg.callSummarySenderId = String(callSummarySenderId || "");
+        if (callSummaryUseVoice !== undefined) cfg.callSummaryUseVoice = !!callSummaryUseVoice;
+        if (callSummaryHumanize !== undefined) cfg.callSummaryHumanize = !!callSummaryHumanize;
+        if (dailyCheckinUseVoice !== undefined) cfg.dailyCheckinUseVoice = !!dailyCheckinUseVoice;
+        if (dailyCheckinHumanize !== undefined) cfg.dailyCheckinHumanize = !!dailyCheckinHumanize;
         if (dailyCheckinEnabled !== undefined) cfg.dailyCheckinEnabled = !!dailyCheckinEnabled;
         if (dailyCheckinPrompt !== undefined) cfg.dailyCheckinPrompt = dailyCheckinPrompt;
         if (dailyCheckinTime !== undefined) cfg.dailyCheckinTime = dailyCheckinTime;

@@ -462,6 +462,23 @@
         <label class="pra-label">Call Summary Prompt (instructions given to the AI, along with the call's transcript)</label>
         <textarea class="pra-input" id="callSummaryPrompt" rows="5" style="width:100%;font-family:var(--font-primary);resize:vertical"></textarea>
       </div>
+      <div class="field">
+        <label class="pra-label" style="display:flex;align-items:center;gap:8px;cursor:pointer">
+          <input type="checkbox" class="pra-toggle" id="callSummaryUseVoice"/> Write in Lee's voice (writing cache)
+        </label>
+        <div class="pra-muted" style="font-size:.74rem;margin-top:4px">Pulls the passages of Lee's own writing closest to the call's transcript from the writing cache (the same daily-rebuilt cache the CRM's AI uses) and has the AI match his wording and rhythm.</div>
+      </div>
+      <div class="field">
+        <label class="pra-label" style="display:flex;align-items:center;gap:8px;cursor:pointer">
+          <input type="checkbox" class="pra-toggle" id="callSummaryHumanize"/> Humanizer
+        </label>
+        <div class="pra-muted" style="font-size:.74rem;margin-top:4px">Applies the /humanizer rules: no AI words, no hype lines like "Fantastic job" or "Keep it up!", no em dashes, no repeated praise.</div>
+      </div>
+      <div class="field">
+        <label class="pra-label">Sent As</label>
+        <select class="pra-input" id="callSummarySenderId" style="width:100%"></select>
+        <div class="pra-muted" style="font-size:.74rem;margin-top:4px">Which staff member the recap appears to come from. If that person isn't in the student's group, it comes from the coach on the call.</div>
+      </div>
 
       <div style="display:none"><!-- moved to User Management > New Student Setup -->
       <div class="pra-h2" style="margin:28px 0 6px">New Student Welcome Message</div>
@@ -492,6 +509,18 @@
       <div class="field">
         <label class="pra-label">Daily Check-in Prompt (instructions given to the AI, along with the student's recent messages)</label>
         <textarea class="pra-input" id="dailyCheckinPrompt" rows="6" style="width:100%;font-family:var(--font-primary);resize:vertical"></textarea>
+      </div>
+      <div class="field">
+        <label class="pra-label" style="display:flex;align-items:center;gap:8px;cursor:pointer">
+          <input type="checkbox" class="pra-toggle" id="dailyCheckinUseVoice"/> Write in Lee's voice (writing cache)
+        </label>
+        <div class="pra-muted" style="font-size:.74rem;margin-top:4px">Pulls the passages of Lee's own writing closest to the student's recent messages from the writing cache (the same daily-rebuilt cache the CRM's AI uses) and has the AI match his wording and rhythm.</div>
+      </div>
+      <div class="field">
+        <label class="pra-label" style="display:flex;align-items:center;gap:8px;cursor:pointer">
+          <input type="checkbox" class="pra-toggle" id="dailyCheckinHumanize"/> Humanizer
+        </label>
+        <div class="pra-muted" style="font-size:.74rem;margin-top:4px">Applies the /humanizer rules: no AI words, no hype lines like "Fantastic job" or "Keep it up!", no em dashes, no repeated praise.</div>
       </div>
       <div style="display:flex;gap:10px;flex-wrap:wrap">
         <div class="field" style="flex:1;min-width:140px">
@@ -1680,6 +1709,9 @@ async function loadDailyCheckinSenderOptions() {
     .sort((a, b) => `${a.first} ${a.last}`.localeCompare(`${b.first} ${b.last}`));
   document.getElementById('dailyCheckinSenderId').innerHTML = '<option value="">— Auto (first coach/admin in the group) —</option>' +
     staff.map(u => `<option value="${escapeHtml(u.id)}">${escapeHtml(u.first)} ${escapeHtml(u.last)}</option>`).join('');
+  document.getElementById('callSummarySenderId').innerHTML = '<option value="">Coach on the call</option>' +
+    staff.map(u => `<option value="${escapeHtml(u.id)}">${escapeHtml(u.first)} ${escapeHtml(u.last)}</option>`).join('');
+  if (window._callSummarySenderId !== undefined) document.getElementById('callSummarySenderId').value = window._callSummarySenderId;
 }
 
 async function loadConfig() {
@@ -1700,6 +1732,12 @@ async function loadConfig() {
   document.getElementById('callSummaryMinMinutes').value = d.callSummaryMinMinutes ?? 2;
   document.getElementById('movesPublicDefault').checked = d.movesPublicDefault !== false;
   document.getElementById('callSummaryPrompt').value = d.callSummaryPrompt || '';
+  document.getElementById('callSummaryUseVoice').checked = d.callSummaryUseVoice !== false;
+  document.getElementById('callSummaryHumanize').checked = d.callSummaryHumanize !== false;
+  window._callSummarySenderId = d.callSummarySenderId || '';
+  document.getElementById('callSummarySenderId').value = window._callSummarySenderId;
+  document.getElementById('dailyCheckinUseVoice').checked = d.dailyCheckinUseVoice !== false;
+  document.getElementById('dailyCheckinHumanize').checked = d.dailyCheckinHumanize !== false;
   document.getElementById('bodyScanPhotosFolderId').value = d.bodyScanPhotosFolderId || '';
   document.getElementById('nutritionPhotosFolderId').value = d.nutritionPhotosFolderId || '';
   await loadGymChannelOptions();
@@ -1853,6 +1891,11 @@ async function saveConfig() {
       callSummaryMinMinutes: Number(document.getElementById('callSummaryMinMinutes').value || 0),
       movesPublicDefault: document.getElementById('movesPublicDefault').checked,
       callSummaryPrompt: document.getElementById('callSummaryPrompt').value,
+      callSummaryUseVoice: document.getElementById('callSummaryUseVoice').checked,
+      callSummaryHumanize: document.getElementById('callSummaryHumanize').checked,
+      callSummarySenderId: document.getElementById('callSummarySenderId').value,
+      dailyCheckinUseVoice: document.getElementById('dailyCheckinUseVoice').checked,
+      dailyCheckinHumanize: document.getElementById('dailyCheckinHumanize').checked,
       bodyScanPhotosFolderId: document.getElementById('bodyScanPhotosFolderId').value.trim(),
       nutritionPhotosFolderId: document.getElementById('nutritionPhotosFolderId').value.trim(),
       gymTrainingChannelId: document.getElementById('gymTrainingChannelId').value,
