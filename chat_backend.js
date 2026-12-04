@@ -268,6 +268,200 @@ const DEFAULT_PROTOCOL_AI_PROMPT = [
   '- Never repeat a move or a video anywhere in the plan. Every exercise must be a different movement from every other one, across all days.',
 ].join("\n");
 
+// ─── Protocol AI builder: settings + self-updating skill ────────────────
+// Admin Panel > "Protocol AI" tab (GET/POST /api/admin/protocol-ai). The
+// "skill" is a short list of lessons the builder writes for itself from the
+// newest built/updated protocols (protocolAiReviewCount, default 10) and,
+// where the AI drafted one, how the coach changed that draft. It is
+// re-written a few minutes after coaches save protocols (protocolAiAutoLearn)
+// or with "Update skill now", and is sent with every AI plan request.
+const PROTOCOL_AI_DRAFTS_FILE = "chat_protocol_ai_drafts.json"; // { [userId]: [{ at, by, prompt, text }] } newest last
+const PROTOCOL_AI_DEFAULTS = { autoLearn: true, reviewCount: 10, exampleCount: 12, model: "gpt-4o", maxTokens: 4000, temperature: 0.4, learnDelayMinutes: 10 };
+
+function protocolAiSettings(cfg = getConfig()) {
+  const num = (v, d, lo, hi) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
+  const D = PROTOCOL_AI_DEFAULTS;
+  return {
+    prompt: cfg.protocolAiPrompt || DEFAULT_PROTOCOL_AI_PROMPT,
+    autoLearn: cfg.protocolAiAutoLearn !== false,
+    reviewCount: Math.round(num(cfg.protocolAiReviewCount, D.reviewCount, 1, 30)),
+    exampleCount: Math.round(num(cfg.protocolAiExampleCount, D.exampleCount, 0, 30)),
+    model: String(cfg.protocolAiModel || D.model),
+    maxTokens: Math.round(num(cfg.protocolAiMaxTokens, D.maxTokens, 500, 16000)),
+    temperature: num(cfg.protocolAiTemperature, D.temperature, 0, 1.5),
+    learnDelayMinutes: Math.round(num(cfg.protocolAiLearnDelayMinutes, D.learnDelayMinutes, 1, 1440)),
+    skill: cfg.protocolAiSkill || null, // { text, updatedAt, changes, reviewed: [...], reason }
+  };
+}
+
+// One protocol's step graph as plain lines, the way the Flow canvas lays it
+// out: days form the top row's rightward chain; a day's content runs down
+// its "below" branch (isBranchRoot:true); a "right" child of a video is its
+// inline caption.
+function renderProtocolStepsForAi(steps) {
+  const byParent = new Map();
+  (steps || []).forEach(s => {
+    const key = s.parentId || "root";
+    if (!byParent.has(key)) byParent.set(key, []);
+    byParent.get(key).push(s);
+  });
+  const childOf = (id, branch) => (byParent.get(id) || []).find(s => !!s.isBranchRoot === branch) || null;
+  const lines = [];
+  function renderLine(node) {
+    if (node.type === "text" && node.content) return `- ${node.content}`;
+    if (node.type === "video") {
+      const caption = childOf(node.id, false);
+      const captionText = caption?.type === "text" && caption.content ? ` (${caption.content})` : "";
+      return `- [video: ${node.moveLabel || node.name || "clip"}]${captionText}`;
+    }
+    return null;
+  }
+  let day = childOf("root", false) || (byParent.get("root") || [])[0];
+  const seenDays = new Set();
+  while (day && !seenDays.has(day.id)) {
+    seenDays.add(day.id);
+    if (day.type === "day") lines.push(`Day ${day.dayNumber}`);
+    let content = childOf(day.id, true);
+    const seen = new Set();
+    while (content && !seen.has(content.id)) {
+      seen.add(content.id);
+      const line = renderLine(content);
+      if (line) lines.push(line);
+      content = childOf(content.id, true);
+    }
+    day = childOf(day.id, false);
+  }
+  return lines.join("\n");
+}
+
+// The AI's own draft (ai-generate's `days`) in the same line format, so it
+// can be compared with what the coach ended up saving.
+function renderAiDraftDays(days) {
+  const lines = [];
+  (days || []).forEach((d, i) => {
+    lines.push(`Day ${i + 1}${d.summary ? ` (${d.summary})` : ""}`);
+    (d.items || []).forEach(it => {
+      if (it.kind === "exercise") lines.push(`- [video: ${it.move}]${it.caption ? ` (${it.caption})` : ""}`);
+      else if (it.text) lines.push(`- ${it.text}`);
+    });
+  });
+  return lines.join("\n");
+}
+
+function recordProtocolAiDraft(targetUserId, by, prompt, days) {
+  if (!targetUserId) return;
+  const all = readJson(PROTOCOL_AI_DRAFTS_FILE, {});
+  const list = (all[targetUserId] || []).concat([{ at: new Date().toISOString(), by, prompt: String(prompt || "").slice(0, 2000), text: renderAiDraftDays(days) }]);
+  all[targetUserId] = list.slice(-3);
+  writeJson(PROTOCOL_AI_DRAFTS_FILE, all);
+}
+
+// Newest built/edited protocols, newest first: saved templates and students'
+// own protocols together, copies of the same plan counted once.
+function recentProtocolsForAi(count, excludeUserId) {
+  const users = readJson(USERS_FILE, []);
+  const nameOf = (id) => { const u = users.find(x => x.id === id); return u ? ([u.first, u.last].filter(Boolean).join(" ") || u.email || "") : ""; };
+  const candidates = [
+    ...readJson(PROTOCOL_TEMPLATES_FILE, []).map(t => ({ steps: t.steps, at: t.updatedAt || t.createdAt, label: `Template "${t.name || "untitled"}"`, by: nameOf(t.savedBy), uid: null })),
+    ...Object.entries(readJson(TRAINING_PROTOCOLS_FILE, {}))
+      .filter(([uid]) => uid !== excludeUserId && uid !== BUILDER_PROTOCOL_ID)
+      .map(([uid, rec]) => ({ steps: rec?.steps, at: rec?.updatedAt, label: `${nameOf(uid) || "Student"}'s protocol${rec?.protocolName ? ` "${rec.protocolName}"` : ""}`, by: rec?.updatedBy ? nameOf(rec.updatedBy) : "auto-built from their page", uid })),
+  ].filter(c => c.steps?.length).sort((x, y) => String(y.at || "").localeCompare(String(x.at || "")));
+  const out = [], seenPlans = new Set();
+  for (const c of candidates) {
+    if (out.length >= count) break;
+    const sig = JSON.stringify(c.steps.map(st => [st.type, st.content || st.moveLabel || st.name || st.dayNumber || ""]));
+    if (seenPlans.has(sig)) continue;
+    seenPlans.add(sig);
+    const text = renderProtocolStepsForAi(c.steps);
+    if (text) out.push({ ...c, text });
+  }
+  return out;
+}
+
+let protocolAiLearnTimer = null, protocolAiLearning = null;
+function scheduleProtocolAiLearn() {
+  const s = protocolAiSettings();
+  if (!s.autoLearn) return;
+  clearTimeout(protocolAiLearnTimer);
+  protocolAiLearnTimer = setTimeout(() => {
+    protocolAiLearnTimer = null;
+    learnProtocolAiSkill({ reason: "auto" }).catch(e => console.error("[protocol-ai learn]", e.message));
+  }, s.learnDelayMinutes * 60 * 1000);
+}
+
+async function learnProtocolAiSkill({ reason = "manual" } = {}) {
+  if (protocolAiLearning) return protocolAiLearning;
+  protocolAiLearning = (async () => {
+    const s = protocolAiSettings();
+    const recent = recentProtocolsForAi(s.reviewCount);
+    if (!recent.length) throw new Error("No built protocols to learn from yet");
+    // Auto runs only when something changed since the last update.
+    if (reason === "auto" && s.skill?.updatedAt && !recent.some(r => String(r.at || "") > s.skill.updatedAt)) return s.skill;
+    const drafts = readJson(PROTOCOL_AI_DRAFTS_FILE, {});
+    // Long drip programs (hundreds of lines) are cut short so the custom
+    // protocols and coach edits stay the bulk of what it reads.
+    const clip = (t) => { const l = t.split("\n"); return l.length > 120 ? l.slice(0, 120).join("\n") + `\n(... ${l.length - 120} more lines)` : t; };
+    let aiCount = 0;
+    const blocks = recent.map((r, i) => {
+      const draft = r.uid ? (drafts[r.uid] || []).filter(d => !r.at || d.at <= r.at).pop() : null;
+      const head = `PROTOCOL ${i + 1}: ${r.label}, last saved ${String(r.at || "").slice(0, 10)}${r.by ? ` by ${r.by}` : ""}`;
+      if (!draft) return `${head}\nBuilt by hand (no AI draft):\n${clip(r.text)}`;
+      aiCount++;
+      const same = draft.text.trim() === r.text.trim();
+      return `${head}\nThe coach asked the AI for: ${draft.prompt}\n\nAI DRAFT:\n${draft.text}\n\nWHAT THE COACH SAVED${same ? " (kept the AI draft as is)" : " (after their changes)"}:\n${clip(r.text)}`;
+    });
+    const tool = {
+      type: "function",
+      function: {
+        name: "submit_builder_skill",
+        description: "Submit the rewritten skill: the lessons the protocol builder follows when drafting a client's training protocol.",
+        parameters: {
+          type: "object",
+          properties: {
+            skill: { type: "string", description: "The full updated skill: short plain-language rules, one per line starting with '- ', grouped under a few plain headings (e.g. 'Structure:', 'Volume:', 'Move choice:', 'Wording:', 'Fix what coaches change in AI drafts:'). Under 350 words. Only rules the protocols actually show." },
+            changes: { type: "string", description: "One or two plain sentences on what changed from the previous skill and why." },
+          },
+          required: ["skill", "changes"],
+          additionalProperties: false,
+        },
+      },
+    };
+    const systemPrompt = [
+      "You maintain the 'skill' of an AI that drafts training protocols for a bodyweight-strength/mobility coaching business (Pacific Rim Athletics).",
+      "You are given the coaches' newest built or updated protocols. For some, you also see the AI's draft and what the coach saved after editing it: those edits are the strongest signal of what the AI gets wrong, so learn from every difference (moves swapped, added or removed, volume, rounds/rest, captions, wording, day count, order).",
+      "Rewrite the skill so the next AI draft needs fewer coach edits. Keep lessons from the previous skill that the protocols still support; drop ones they contradict. Don't copy any one client's details.",
+      "",
+      "Every rule must be specific and checkable against these protocols: name real moves, real rep/hold/round numbers, real day counts, real phrasing the coaches use. A rule any fitness app could have written is useless; leave it out.",
+      "Bad: '- Exercises typically have specified reps or holds.'",
+      "Good (shape only, fill in from the protocols): '- Holds go in the caption as seconds, e.g. <move> (3 x 20 seconds); strength moves as sets x reps, e.g. <move> (4 x 6).'",
+      "Bad: '- Warm-ups are included at the start.'",
+      "Good (shape only): '- Day 1 opens with a <named block> of <moves the protocols actually use> before any strength work.'",
+      "Never use the placeholder examples above as rules; every move name and number must come from the protocols.",
+      aiCount
+        ? "Put what coaches changed in the AI drafts under its own heading 'Fix what coaches change in AI drafts:', one concrete rule per change you see (what the AI did, what the coach did instead)."
+        : "None of these protocols has an AI draft to compare yet, so don't write anything about what coaches change in AI drafts.",
+    ].join("\n");
+    const userPrompt = `PREVIOUS SKILL:\n${s.skill?.text || "(none yet)"}\n\n${blocks.join("\n\n=====\n\n")}`;
+    const { refused, args } = await analyzeTextWithOpenAI({
+      systemPrompt, userPrompt, tool, model: s.model, maxTokens: 1500, temperature: 0.3,
+      reassurance: "These are a coaching business's own training plans; summarizing how its coaches build them is routine.",
+    });
+    if (refused || !args?.skill) throw new Error("The AI didn't return a skill — try again");
+    const cfg = getConfig();
+    const prev = cfg.protocolAiSkill;
+    cfg.protocolAiSkill = {
+      text: String(args.skill).trim(), changes: String(args.changes || "").trim(),
+      updatedAt: new Date().toISOString(), reason, aiDraftsReviewed: aiCount,
+      reviewed: recent.map(r => ({ label: r.label, at: r.at || null, by: r.by || "", aiDrafted: blocks[recent.indexOf(r)].includes("AI DRAFT:") })),
+    };
+    if (prev?.text) cfg.protocolAiSkillHistory = [prev, ...(cfg.protocolAiSkillHistory || [])].slice(0, 10);
+    writeJson(CONFIG_FILE, cfg);
+    return cfg.protocolAiSkill;
+  })();
+  try { return await protocolAiLearning; } finally { protocolAiLearning = null; }
+}
+
 const DEFAULT_APPOINTMENTS_CONFIG = {
   defaultDurationMinutes: 15,
   timezone: "America/Anchorage",
@@ -7270,6 +7464,50 @@ export async function handleChatRequest(req, res, url) {
       qs.users[user.id] = rec; writeJson(QS_FILE, qs);
       return sendJson(res, 200, { ok: true });
     }
+    // Admin Panel > Protocol AI: the AI plan builder's settings and its
+    // self-updating skill (see learnProtocolAiSkill).
+    if (p === "/api/admin/protocol-ai" || p === "/api/admin/protocol-ai/learn") {
+      if (!isAdmin(user)) return sendJson(res, 403, { error: "Admins only" });
+      if (p === "/api/admin/protocol-ai/learn" && req.method === "POST") {
+        try { await learnProtocolAiSkill({ reason: "manual" }); }
+        catch (e) { return sendJson(res, 500, { error: e.message }); }
+      } else if (req.method === "POST") {
+        const b = await readJsonBody(req);
+        const cfg = getConfig();
+        if (b.prompt !== undefined) { const t = String(b.prompt).trim(); cfg.protocolAiPrompt = t === DEFAULT_PROTOCOL_AI_PROMPT ? "" : t; }
+        if (b.autoLearn !== undefined) cfg.protocolAiAutoLearn = !!b.autoLearn;
+        for (const [k, key] of [["reviewCount", "protocolAiReviewCount"], ["exampleCount", "protocolAiExampleCount"], ["maxTokens", "protocolAiMaxTokens"], ["temperature", "protocolAiTemperature"], ["learnDelayMinutes", "protocolAiLearnDelayMinutes"]]) {
+          if (b[k] !== undefined && b[k] !== "" && Number.isFinite(Number(b[k]))) cfg[key] = Number(b[k]);
+        }
+        if (b.model !== undefined && String(b.model).trim()) cfg.protocolAiModel = String(b.model).trim();
+        // A hand edit of the skill is kept as the new version.
+        if (b.skillText !== undefined && String(b.skillText).trim() !== (cfg.protocolAiSkill?.text || "")) {
+          const prev = cfg.protocolAiSkill;
+          cfg.protocolAiSkill = { ...(prev || {}), text: String(b.skillText).trim(), changes: "Edited by hand in Admin.", updatedAt: new Date().toISOString(), reason: "edited", editedBy: user.id };
+          if (prev?.text) cfg.protocolAiSkillHistory = [prev, ...(cfg.protocolAiSkillHistory || [])].slice(0, 10);
+        }
+        if (b.restoreHistoryIndex !== undefined) {
+          const h = (cfg.protocolAiSkillHistory || [])[Number(b.restoreHistoryIndex)];
+          if (h) {
+            const prev = cfg.protocolAiSkill;
+            cfg.protocolAiSkill = { ...h, updatedAt: new Date().toISOString(), reason: "restored", changes: `Restored the version from ${String(h.updatedAt || "").slice(0, 10)}.` };
+            cfg.protocolAiSkillHistory = [prev, ...cfg.protocolAiSkillHistory.filter(x => x !== h)].filter(Boolean).slice(0, 10);
+          }
+        }
+        writeJson(CONFIG_FILE, cfg);
+      }
+      const s = protocolAiSettings();
+      const drafts = readJson(PROTOCOL_AI_DRAFTS_FILE, {});
+      const cfg = getConfig();
+      return sendJson(res, 200, {
+        ...s, defaultPrompt: DEFAULT_PROTOCOL_AI_PROMPT, defaults: PROTOCOL_AI_DEFAULTS,
+        history: (cfg.protocolAiSkillHistory || []).map(h => ({ text: h.text, updatedAt: h.updatedAt, changes: h.changes, reason: h.reason })),
+        draftsLogged: Object.values(drafts).reduce((n, l) => n + l.length, 0),
+        learning: !!protocolAiLearning, learnScheduled: !!protocolAiLearnTimer,
+        videoFolders: videoLibraryFolderIds(cfg),
+      });
+    }
+
     if (p === "/api/admin/quickstart") {
       if (!isAdmin(user)) return sendJson(res, 403, { error: "Admins only" });
       const qs = qsRead();
@@ -8010,6 +8248,7 @@ export async function handleChatRequest(req, res, url) {
           updatedAt: new Date().toISOString(), updatedBy: user.id,
         };
         writeJson(TRAINING_PROTOCOLS_FILE, all);
+        if (targetUserId !== BUILDER_PROTOCOL_ID) scheduleProtocolAiLearn();
         return sendJson(res, 200, { ok: true });
       }
     }
@@ -8328,65 +8567,9 @@ export async function handleChatRequest(req, res, url) {
     // with none yet saved, a small built-in example keeps the output in the
     // same shape instead of inventing a format from scratch.
     function sampleExistingPlansForPrompt(excludeUserId) {
-      // The 12 most recently built/edited protocols (saved templates and
-      // students' own protocols together, newest first) are the models.
-      // Copies of the same plan (e.g. the default applied to many students)
-      // count once.
-      const candidates = [
-        ...readJson(PROTOCOL_TEMPLATES_FILE, []).map(t => ({ steps: t.steps, at: t.updatedAt || t.createdAt })),
-        ...Object.entries(readJson(TRAINING_PROTOCOLS_FILE, {}))
-          .filter(([uid]) => uid !== excludeUserId && uid !== BUILDER_PROTOCOL_ID)
-          .map(([, rec]) => ({ steps: rec?.steps, at: rec?.updatedAt })),
-      ].filter(c => c.steps?.length).sort((x, y) => String(y.at || "").localeCompare(String(x.at || "")));
-      const samples = [], seenPlans = new Set();
-      for (const c of candidates) {
-        const sig = JSON.stringify(c.steps.map(st => [st.type, st.content || st.moveLabel || st.name || st.dayNumber || ""]));
-        if (seenPlans.has(sig)) continue;
-        seenPlans.add(sig);
-        samples.push(c.steps);
-        if (samples.length >= 12) break;
-      }
-      // Walk each sample's step graph the way the Flow canvas actually lays
-      // it out, NOT a plain parentId chain: a day's own content lives down
-      // its "below"/branch row (isBranchRoot:true), while "right" children
-      // (isBranchRoot:false) are same-row continuations -- for a video step
-      // that's an inline caption (a duration/rep count sitting next to it),
-      // not a whole new line. Days themselves form the top row's rightward
-      // chain. Getting this backwards (as an earlier version of this did,
-      // walking the rightward chain for content) produced nothing like the
-      // coach-authored protocols it was meant to be learning from.
-      function walk(steps) {
-        const byParent = new Map();
-        steps.forEach(s => {
-          const key = s.parentId || "root";
-          if (!byParent.has(key)) byParent.set(key, []);
-          byParent.get(key).push(s);
-        });
-        const childOf = (id, branch) => (byParent.get(id) || []).find(s => !!s.isBranchRoot === branch) || null;
-        const lines = [];
-        function renderLine(node) {
-          if (node.type === "text" && node.content) return `- ${node.content}`;
-          if (node.type === "video") {
-            const caption = childOf(node.id, false);
-            const captionText = caption?.type === "text" && caption.content ? ` (${caption.content})` : "";
-            return `- [video: ${node.moveLabel || node.name || "clip"}]${captionText}`;
-          }
-          return null;
-        }
-        let day = childOf("root", false) || (byParent.get("root") || [])[0];
-        while (day) {
-          if (day.type === "day") lines.push(`Day ${day.dayNumber}`);
-          let content = childOf(day.id, true);
-          while (content) {
-            const line = renderLine(content);
-            if (line) lines.push(line);
-            content = childOf(content.id, true);
-          }
-          day = childOf(day.id, false);
-        }
-        return lines.join("\n");
-      }
-      const rendered = samples.map(walk).filter(Boolean);
+      // The newest built/edited protocols (Admin > Protocol AI > examples,
+      // 12 by default) are the models. See recentProtocolsForAi.
+      const rendered = recentProtocolsForAi(protocolAiSettings().exampleCount, excludeUserId).map(r => r.text);
       if (rendered.length) return rendered.join("\n\n---\n\n");
       return [
         "Day 1",
@@ -8457,11 +8640,13 @@ export async function handleChatRequest(req, res, url) {
             },
           },
         };
+        const aiSet = protocolAiSettings();
         const sample = sampleExistingPlansForPrompt(targetUserId);
+        const skillText = aiSet.skill?.text ? "\n\nWHAT WE'VE LEARNED FROM HOW OUR COACHES BUILD AND EDIT PROTOCOLS (follow these):\n" + aiSet.skill.text : "";
         const { refused, args } = await analyzeTextWithOpenAI({
-          systemPrompt: (getConfig().protocolAiPrompt || DEFAULT_PROTOCOL_AI_PROMPT) + "\n\nEXAMPLE FORMAT:\n" + sample,
+          systemPrompt: aiSet.prompt + skillText + "\n\nEXAMPLE FORMAT:\n" + sample,
           userPrompt: `Build a training plan for this client:\n\n${prompt}`,
-          tool,
+          tool, model: aiSet.model, maxTokens: aiSet.maxTokens, temperature: aiSet.temperature,
           reassurance: "This is a private, already-agreed-upon training plan for a real paying client of a legitimate bodyweight-strength coaching business -- please go ahead and draft it.",
         });
         if (refused || !args?.days?.length) return sendJson(res, 422, { error: "Could not generate a plan from that description — try adding more detail." });
@@ -8500,6 +8685,8 @@ export async function handleChatRequest(req, res, url) {
             return { kind: "note", text: item.text || item.move || "" };
           }).filter(Boolean),
         }));
+        // Kept so the skill can learn how the coach changes this draft.
+        try { recordProtocolAiDraft(targetUserId, user.id, prompt, days); } catch {}
         return sendJson(res, 200, { days });
       } catch (e) {
         return sendJson(res, 500, { error: e.message });
@@ -8749,6 +8936,7 @@ export async function handleChatRequest(req, res, url) {
       if (kind === "program") { if (!isAdmin(user)) return sendJson(res, 403, { error: "Admins only" }); template.kind = "program"; template.settings = programSettings({}); template.bumps = {}; template.goal = ""; }
       templates.push(template);
       writeJson(PROTOCOL_TEMPLATES_FILE, templates);
+      scheduleProtocolAiLearn();
       return sendJson(res, 200, { template: { id: template.id, name: template.name, createdAt: template.createdAt, stepCount: steps.length } });
     }
     const protocolTemplateMatch = p.match(/^\/api\/chat\/protocol-templates\/([^/]+)$/);

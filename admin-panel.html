@@ -319,6 +319,7 @@
         <button class="admin-tab" data-section="calendarBlockingSection">Calendar Blocking</button>
         <button class="admin-tab" data-section="archetypesSection">Training Personality Archetypes</button>
         <button class="admin-tab" data-section="quickStartSection">Quick Start</button>
+        <button class="admin-tab" data-section="protocolAiSection">Protocol AI</button>
       </div>
       <button type="button" class="admin-chev admin-chev-r" aria-label="Scroll tabs right">&rsaquo;</button>
     </div>
@@ -748,6 +749,52 @@
         <div id="qsPeople" class="pra-muted" style="font-size:.8rem">Loading…</div>
       </details>
     </div>
+    <div class="pra-panel section" id="protocolAiSection" style="display:none">
+      <div class="pra-h2" style="margin-bottom:6px">Protocol AI</div>
+      <div class="pra-muted" style="font-size:.78rem;margin-bottom:16px">The AI button that drafts a training protocol for a coach. Every change saves itself.</div>
+
+<details class="um-card qs-acc" open>
+        <summary><h3>Its skill (what it has learned)</h3><span class="um-count" id="paiSkillSum"></span><svg class="um-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></summary>
+        <div class="pra-muted" style="font-size:.74rem;margin-bottom:8px">It rewrites this itself from the newest built or updated protocols. Where it drafted a protocol, it compares its draft with what the coach saved, and learns from every change. Sent with every AI build. You can edit it.</div>
+        <div id="paiSkillMeta" style="font-size:.78rem;margin-bottom:8px"></div>
+        <textarea class="pra-input" id="paiSkill" rows="14" style="width:100%;resize:vertical;font-size:.8rem" placeholder="No skill yet. Tap Update skill now."></textarea>
+        <div style="display:flex;align-items:center;gap:10px;margin-top:8px;flex-wrap:wrap">
+          <button class="pra-btn" id="paiLearnBtn" type="button">Update skill now</button>
+          <span class="pra-muted" id="paiLearnMsg" style="font-size:.78rem"></span>
+        </div>
+        <div class="qs-sub" style="margin-top:12px">Protocols it reviewed last time</div>
+        <div id="paiReviewed" class="pra-muted" style="font-size:.78rem"></div>
+      </details>
+
+<details class="um-card qs-acc">
+        <summary><h3>Self-learning</h3><span class="um-count" id="paiLearnSum"></span><svg class="um-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></summary>
+        <label class="qs-chk"><input type="checkbox" class="pra-toggle" id="paiAutoLearn"/> Update the skill by itself after coaches save protocols</label>
+        <div class="qs-row qs-num" style="margin-top:8px">Review the newest <input class="pra-input" type="number" min="1" max="30" id="paiReviewCount"/> built or updated protocols</div>
+        <div class="qs-row qs-num">Wait <input class="pra-input" type="number" min="1" max="1440" id="paiLearnDelay"/> minutes after the last save (so a coach can finish editing)</div>
+        <div class="pra-muted" id="paiDrafts" style="font-size:.74rem"></div>
+      </details>
+
+<details class="um-card qs-acc">
+        <summary><h3>Instructions</h3><span class="um-count" id="paiPromptSum"></span><svg class="um-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></summary>
+        <div class="pra-muted" style="font-size:.74rem;margin-bottom:8px">What it's told on every build. After this the app adds its skill, the example protocols, then the coach's description of the client. <a href="#" id="paiPromptReset" style="color:#009bff">Reset to default</a></div>
+        <textarea class="pra-input" id="paiPrompt" rows="12" style="width:100%;resize:vertical;font-size:.8rem"></textarea>
+      </details>
+
+<details class="um-card qs-acc">
+        <summary><h3>Model &amp; examples</h3><span class="um-count" id="paiModelSum"></span><svg class="um-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></summary>
+        <div class="qs-row qs-num">Show it the newest <input class="pra-input" type="number" min="0" max="30" id="paiExampleCount"/> protocols as examples of the format</div>
+        <div class="qs-row qs-num">Model <input class="pra-input" id="paiModel" style="width:140px"/></div>
+        <div class="qs-row qs-num">Longest answer <input class="pra-input" type="number" min="500" max="16000" step="100" id="paiMaxTokens" style="width:90px"/> tokens (too low cuts long plans off)</div>
+        <div class="qs-row qs-num">Creativity <input class="pra-input" type="number" min="0" max="1.5" step="0.1" id="paiTemperature"/> (0 = same every time, 1 = varied)</div>
+        <div class="pra-muted" style="font-size:.74rem">Move videos are matched from the Move Video Folders in Training Protocol &gt; Settings.</div>
+      </details>
+
+<details class="um-card qs-acc">
+        <summary><h3>Earlier skill versions</h3><span class="um-count" id="paiHistSum"></span><svg class="um-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></summary>
+        <div id="paiHistory" class="pra-muted" style="font-size:.78rem"></div>
+      </details>
+      <div class="save-msg" id="paiSaveMsg"></div>
+    </div>
     <div class="pra-panel section" id="archetypesSection" style="display:none">
       <div class="pra-h2" style="margin-bottom:6px">Training Personality Archetypes</div>
       <div class="pra-muted" style="font-size:.78rem;margin-bottom:6px">The 16 MBTI-based archetypes shown throughout the app (profiles, map, chat) and on the quiz results pages. Every field saves itself — no Save button.</div>
@@ -1025,7 +1072,7 @@ function setupAdminTabs() {
   tabs.forEach(tab => {
     tab.onclick = () => {
       tabs.forEach(t => t.classList.toggle('active', t === tab));
-      ['usersSection', 'userManagementSection', 'chatConfigSection', 'automatedMessagesSection', 'apptConfigSection', 'calendarBlockingSection', 'archetypesSection', 'quickStartSection'].forEach(id => {
+      ['usersSection', 'userManagementSection', 'chatConfigSection', 'automatedMessagesSection', 'apptConfigSection', 'calendarBlockingSection', 'archetypesSection', 'quickStartSection', 'protocolAiSection'].forEach(id => {
         document.getElementById(id).style.display = id === tab.dataset.section ? '' : 'none';
       });
       // .pra-root is the actual scroll container on every page in this app
@@ -1042,8 +1089,10 @@ function setupAdminTabs() {
       try { localStorage.setItem('pra-admin-tab', tab.dataset.section); } catch {}
     };
   });
-  // A refresh comes back to the tab you were on (this device).
+  // A refresh comes back to the tab you were on (this device). A link like
+  // admin-panel.html#protocolAi opens that tab instead.
   let saved = null; try { saved = localStorage.getItem('pra-admin-tab'); } catch {}
+  if (location.hash.length > 1) saved = location.hash.slice(1) + 'Section';
   const back = saved && [...tabs].find(t => t.dataset.section === saved);
   // .click(), not .onclick(): sections like User Management load on their own click listener.
   if (back && !back.classList.contains('active')) setTimeout(() => back.click(), 0);
@@ -2568,6 +2617,79 @@ window.addEventListener('pageshow', () => {
   document.querySelector('.admin-tab[data-section="quickStartSection"]').addEventListener('click', () => { if (!data) load(); });
   if (document.querySelector('.admin-tab[data-section="quickStartSection"]').classList.contains('active')) load();
   setTimeout(() => { if (!data && $('quickStartSection').style.display !== 'none') load(); }, 600);
+})();
+</script>
+<script>
+// Admin Panel > Protocol AI (the AI plan builder: settings + self-updating skill, /api/admin/protocol-ai).
+(function () {
+  let data = null, timer = null, skillDirty = false;
+  const $ = (id) => document.getElementById(id);
+  const esc = (t) => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const when = (iso) => iso ? new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+  const why = { auto: 'by itself', manual: 'with Update skill now', edited: 'edited by hand', restored: 'restored' };
+  function fill() {
+    const d = data, sk = d.skill;
+    if (document.activeElement !== $('paiSkill')) $('paiSkill').value = sk?.text || '';
+    if (document.activeElement !== $('paiPrompt')) $('paiPrompt').value = d.prompt || '';
+    $('paiSkillMeta').innerHTML = sk ? `Updated ${esc(when(sk.updatedAt))} ${esc(why[sk.reason] || '')}${sk.changes ? ' · ' + esc(sk.changes) : ''}` : '<span class="pra-muted">Not learned yet.</span>';
+    $('paiReviewed').innerHTML = (sk?.reviewed || []).map(r => `<div>${esc(r.label)} <span style="opacity:.7">· ${esc(when(r.at))}${r.by ? ' · ' + esc(r.by) : ''}</span>${r.aiDrafted ? ' <b style="color:#009bff">AI draft vs coach edits</b>' : ''}</div>`).join('') || '—';
+    $('paiAutoLearn').checked = !!d.autoLearn;
+    $('paiReviewCount').value = d.reviewCount; $('paiLearnDelay').value = d.learnDelayMinutes;
+    $('paiExampleCount').value = d.exampleCount; $('paiModel').value = d.model; $('paiMaxTokens').value = d.maxTokens; $('paiTemperature').value = d.temperature;
+    $('paiDrafts').textContent = `${d.draftsLogged} AI draft${d.draftsLogged === 1 ? '' : 's'} on record to compare with what coaches saved (the last 3 per student, kept from now on).` + (d.learnScheduled ? ' An update is queued.' : '');
+    $('paiHistory').innerHTML = (d.history || []).map((h, i) => `<div style="padding:8px 0;border-top:1px solid var(--pra-border)"><div>${esc(when(h.updatedAt))} ${esc(why[h.reason] || '')} <a href="#" data-restore="${i}" style="color:#009bff;margin-left:6px">Use this one</a></div><div style="opacity:.75">${esc(h.changes || '')}</div><details><summary style="cursor:pointer">Show</summary><pre style="white-space:pre-wrap;font-size:.74rem">${esc(h.text)}</pre></details></div>`).join('') || 'None yet.';
+    $('paiSkillSum').textContent = sk ? 'updated ' + when(sk.updatedAt) : 'not learned yet';
+    $('paiLearnSum').textContent = d.autoLearn ? `on · newest ${d.reviewCount}` : 'off';
+    $('paiPromptSum').textContent = d.prompt === d.defaultPrompt ? 'default' : 'edited';
+    $('paiModelSum').textContent = `${d.model} · ${d.exampleCount} examples`;
+    $('paiHistSum').textContent = (d.history || []).length || '';
+    $('paiLearnBtn').disabled = !!d.learning;
+  }
+  async function post(url, body) {
+    $('paiSaveMsg').textContent = 'Saving…';
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { $('paiSaveMsg').textContent = d.error || 'Could not save.'; return null; }
+    data = d; fill();
+    $('paiSaveMsg').textContent = 'Saved.';
+    setTimeout(() => { if ($('paiSaveMsg').textContent === 'Saved.') $('paiSaveMsg').textContent = ''; }, 2500);
+    return d;
+  }
+  function collect() {
+    return {
+      prompt: $('paiPrompt').value, ...(skillDirty ? { skillText: $('paiSkill').value } : {}), autoLearn: $('paiAutoLearn').checked,
+      reviewCount: $('paiReviewCount').value, learnDelayMinutes: $('paiLearnDelay').value, exampleCount: $('paiExampleCount').value,
+      model: $('paiModel').value, maxTokens: $('paiMaxTokens').value, temperature: $('paiTemperature').value,
+    };
+  }
+  const saveSoon = (ms) => { clearTimeout(timer); timer = setTimeout(() => { timer = null; const b = collect(); skillDirty = false; post('/api/admin/protocol-ai', b); }, ms); };
+  $('paiPrompt').addEventListener('input', () => saveSoon(900));
+  $('paiSkill').addEventListener('input', () => { skillDirty = true; saveSoon(900); });
+  ['paiAutoLearn', 'paiReviewCount', 'paiLearnDelay', 'paiExampleCount', 'paiModel', 'paiMaxTokens', 'paiTemperature'].forEach(id => $(id).addEventListener('change', () => saveSoon(100)));
+  window.addEventListener('beforeunload', () => { if (timer) { clearTimeout(timer); fetch('/api/admin/protocol-ai', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(collect()) }); } });
+  $('paiPromptReset').onclick = (e) => { e.preventDefault(); if (!data) return; $('paiPrompt').value = data.defaultPrompt; saveSoon(0); };
+  $('paiHistory').addEventListener('click', (e) => {
+    const a = e.target.closest('[data-restore]'); if (!a) return;
+    e.preventDefault();
+    if (confirm('Use this earlier version of the skill? The current one is kept in this list.')) post('/api/admin/protocol-ai', { restoreHistoryIndex: Number(a.dataset.restore) });
+  });
+  $('paiLearnBtn').onclick = async () => {
+    if (timer) { clearTimeout(timer); timer = null; const b = collect(); skillDirty = false; await post('/api/admin/protocol-ai', b); }
+    $('paiLearnBtn').disabled = true;
+    $('paiLearnMsg').textContent = `Reviewing the newest ${data?.reviewCount || 10} protocols… (about 30 seconds)`;
+    const d = await post('/api/admin/protocol-ai/learn');
+    $('paiLearnMsg').textContent = d ? 'Done.' : '';
+    $('paiLearnBtn').disabled = false;
+  };
+  async function load() {
+    const r = await fetch('/api/admin/protocol-ai');
+    if (!r.ok) { $('paiSkillMeta').textContent = 'Admins only.'; return; }
+    data = await r.json(); fill();
+  }
+  const tab = document.querySelector('.admin-tab[data-section="protocolAiSection"]');
+  tab.addEventListener('click', () => { if (!data) load(); });
+  if (tab.classList.contains('active')) load();
+  setTimeout(() => { if (!data && $('protocolAiSection').style.display !== 'none') load(); }, 600);
 })();
 </script>
 </body>

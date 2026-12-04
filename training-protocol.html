@@ -656,10 +656,8 @@
         <input class="pra-input" id="videoFolderInput" placeholder="Paste a Drive folder link or ID" style="flex:1"/>
         <button class="pra-btn pra-btn-ghost" id="videoFolderAddBtn" type="button">Add</button>
       </div>
-      <div class="pra-h2" style="margin:20px 0 6px;font-size:1.05rem">AI Plan Prompt</div>
-      <div class="pra-muted" style="font-size:.78rem;margin-bottom:8px">The instructions the AI gets when a coach taps the AI button to build a plan. The app adds two things after this: real example plans from your protocols (so it copies your format), and the coach's description of the client.</div>
-      <textarea class="pra-textarea" id="protocolAiPromptInput" rows="9" style="width:100%;font-size:.82rem"></textarea>
-      <button class="pra-btn pra-btn-ghost" id="protocolAiPromptResetBtn" type="button" style="margin-top:6px;font-size:.72rem;padding:6px 10px">Reset to default</button>
+      <div class="pra-h2" style="margin:20px 0 6px;font-size:1.05rem">AI Builder</div>
+      <div class="pra-muted" style="font-size:.78rem;margin-bottom:8px">Its instructions, learned skill and model settings are in <a href="/chat-app/admin-panel.html#protocolAi" style="color:#009bff">Admin &gt; Protocol AI</a>.</div>
       <div class="pra-muted" id="videoFoldersMsg" style="font-size:.78rem;margin-top:8px;min-height:1em"></div>
       </div>
       <div style="display:flex;gap:10px;margin-top:10px">
@@ -930,7 +928,7 @@ function restoreInlineEditors() {
 }
 
 // Admin Settings: edit the list of Drive folders searched for move videos.
-let videoFolders = [], defaultAiPrompt = '';
+let videoFolders = [];
 function renderVideoFolders() {
   document.getElementById('videoFoldersList').innerHTML = videoFolders.length ? videoFolders.map((f, i) => `
     <div style="display:flex;align-items:center;gap:8px;border:1px solid var(--pra-border);border-radius:10px;padding:8px 10px">
@@ -961,13 +959,8 @@ function setupVideoFolders(isAdminUser) {
     const r = await fetch('/api/chat/training-protocol/video-folders');
     const d = r.ok ? await r.json() : {};
     videoFolders = d.folders || [];
-    defaultAiPrompt = d.defaultAiPrompt || '';
-    document.getElementById('protocolAiPromptInput').value = d.aiPrompt || '';
     msg().textContent = '';
     renderVideoFolders();
-  };
-  document.getElementById('protocolAiPromptResetBtn').onclick = () => {
-    document.getElementById('protocolAiPromptInput').value = defaultAiPrompt;
   };
   document.getElementById('videoFolderAddBtn').onclick = () => {
     const input = document.getElementById('videoFolderInput');
@@ -982,7 +975,7 @@ function setupVideoFolders(isAdminUser) {
     msg().textContent = 'Saving…';
     const r = await fetch('/api/chat/training-protocol/video-folders', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ folderIds: videoFolders.map(f => f.id), aiPrompt: document.getElementById('protocolAiPromptInput').value }),
+      body: JSON.stringify({ folderIds: videoFolders.map(f => f.id) }),
     });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) { msg().textContent = d.error || 'Could not save.'; return; }

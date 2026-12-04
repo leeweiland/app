@@ -14,7 +14,7 @@ function looksLikeRefusal(text) {
   return /^\s*(i'?m sorry|i can'?t|i cannot|i'?m not able|i won'?t)/i.test(text || "");
 }
 
-async function callOnce(userPrompt, systemPrompt, tool, image) {
+async function callOnce(userPrompt, systemPrompt, tool, image, opts = {}) {
   const content = image
     ? [
         { type: "text", text: userPrompt },
@@ -25,15 +25,15 @@ async function callOnce(userPrompt, systemPrompt, tool, image) {
     method: "POST",
     headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}`, "Content-Type": "application/json" },
     body: JSON.stringify({
-      model: MODEL,
+      model: opts.model || MODEL,
       messages: [
         { role: "system", content: systemPrompt },
         { role: "user", content },
       ],
       tools: [tool],
       tool_choice: { type: "function", function: { name: tool.function.name } },
-      max_tokens: 900,
-      temperature: 0.4,
+      max_tokens: opts.maxTokens || 900,
+      temperature: opts.temperature ?? 0.4,
     }),
   });
   const d = await r.json();
@@ -53,10 +53,10 @@ async function callOnce(userPrompt, systemPrompt, tool, image) {
 
 // Runs the call, retrying once with extra reassurance appended to the user
 // prompt if the model refuses the tool call, before giving up.
-async function runWithRetry(userPrompt, systemPrompt, tool, image, reassurance) {
-  let result = await callOnce(userPrompt, systemPrompt, tool, image);
+async function runWithRetry(userPrompt, systemPrompt, tool, image, reassurance, opts) {
+  let result = await callOnce(userPrompt, systemPrompt, tool, image, opts);
   if (result.refused && reassurance) {
-    result = await callOnce(`${userPrompt} ${reassurance}`, systemPrompt, tool, image);
+    result = await callOnce(`${userPrompt} ${reassurance}`, systemPrompt, tool, image, opts);
   }
   return result; // { refused, args }
 }
@@ -66,7 +66,8 @@ export async function analyzeImageWithOpenAI({ imageBuffer, mimeType, systemProm
 }
 
 // Text-only variant (no image) -- e.g. a food-log entry logged by typed
-// description instead of a photo.
-export async function analyzeTextWithOpenAI({ systemPrompt, userPrompt, tool, reassurance }) {
-  return runWithRetry(userPrompt, systemPrompt, tool, null, reassurance);
+// description instead of a photo. model/maxTokens/temperature are optional
+// overrides (the protocol AI builder's admin settings use them).
+export async function analyzeTextWithOpenAI({ systemPrompt, userPrompt, tool, reassurance, model, maxTokens, temperature }) {
+  return runWithRetry(userPrompt, systemPrompt, tool, null, reassurance, { model, maxTokens, temperature });
 }
