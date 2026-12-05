@@ -4038,6 +4038,7 @@ function startChunkUpload(user, convoId, body) {
     id: randomUUID(), key: randomBytes(24).toString("hex"), clientId, userId: user.id, convoId,
     name: String(body.name || "upload").slice(0, 200), mimeType, size, chunkSize: CHUNK_SIZE,
     chunks: Math.ceil(size / CHUNK_SIZE), received: "", kata: body.kata === true,
+    replyToId: typeof body.replyToId === "string" && /^[a-f0-9-]{36}$/i.test(body.replyToId) ? body.replyToId : undefined,
     trim: Number.isFinite(trimStart) && Number.isFinite(trimEnd) && trimEnd > trimStart ? { start: trimStart, end: trimEnd } : null,
     createdAt: Date.now(), updatedAt: Date.now(),
   };
@@ -4074,7 +4075,7 @@ async function finishChunkUpload(st) {
           posterFileId = r.id;
         }
       } catch (e) { console.error("[chunk upload thumbnail]", e.message); }
-      msg = { id: msgId, conversationId: st.convoId, senderId: user.id, type: "video", posterFileId: posterFileId || undefined, mimeType: st.mimeType, name: st.name, createdAt: new Date().toISOString() };
+      msg = { id: msgId, conversationId: st.convoId, senderId: user.id, type: "video", posterFileId: posterFileId || undefined, mimeType: st.mimeType, name: st.name, replyToId: st.replyToId || undefined, createdAt: new Date().toISOString() };
       MessagesDB.insertMessages([msg]);
       enqueueChatVideo({ msgId, tempPath, ext, mimeType: st.mimeType, trim: trim || null, user, folderId: cfg.chatVideosFolderId }).catch(() => {});
       if (st.kata) {
@@ -4088,7 +4089,7 @@ async function finishChunkUpload(st) {
       const label = await guessContentLabel(buffer, st.mimeType);
       const baseName = `${user.first} ${user.last} ${label}`.toUpperCase();
       const result = await uploadStreamToDrive(Readable.from(buffer), { name: baseName + ext, mimeType: st.mimeType, folderId: cfg.chatImagesFolderId, accessToken });
-      msg = { id: msgId, conversationId: st.convoId, senderId: user.id, type: "image", driveFileId: result.id, mimeType: st.mimeType, name: st.name, driveFileName: baseName, createdAt: new Date().toISOString() };
+      msg = { id: msgId, conversationId: st.convoId, senderId: user.id, type: "image", driveFileId: result.id, mimeType: st.mimeType, name: st.name, driveFileName: baseName, replyToId: st.replyToId || undefined, createdAt: new Date().toISOString() };
       MessagesDB.insertMessages([msg]);
       chunkUploadRemoveFiles(st);
     }

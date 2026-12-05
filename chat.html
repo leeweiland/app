@@ -5977,13 +5977,10 @@ function setupComposer() {
     const files = Array.from(fileInput.files || []);
     fileInput.value = '';
     if (!files.length) return;
-    // Multiple files at once skip trimming/staging entirely and upload
-    // right away as one WhatsApp-style grid message (see
-    // sendFilesImmediately) — the trim panel and the staged-preview strip
-    // both only ever handled a single item at a time, and stopping to
-    // review/trim each of several files one-by-one is exactly the friction
-    // this was asked to remove.
-    if (files.length > 1) { sendFilesImmediately(files); return; }
+    // Several files at once all stage in the preview strip (no trim step);
+    // nothing goes out until Send (Lee, 2026-12-05: picks were sending on
+    // their own).
+    if (files.length > 1) { pendingPasteFiles.push(...files); renderPastePreview(); return; }
     // Anyone picking a video gets a trim step before it sends — staff
     // included (this isn't student-only; that scoping was leftover from
     // the earlier camera-icon logic and was hiding the trim panel for
@@ -6025,7 +6022,6 @@ function setupComposer() {
     const files = Array.from(e.dataTransfer?.files || []).filter(f => f.type.startsWith('image/') || f.type.startsWith('video/'));
     if (!files.length) return;
     e.preventDefault();
-    if (files.length > 1) { sendFilesImmediately(files); return; }
     pendingPasteFiles.push(...files);
     renderPastePreview();
   });
@@ -6047,7 +6043,6 @@ function setupComposer() {
     }
     if (!files.length) return;
     e.preventDefault();
-    if (files.length > 1) { sendFilesImmediately(files); return; }
     pendingPasteFiles.push(...files);
     renderPastePreview();
   });
@@ -6682,11 +6677,6 @@ async function sendGymCapture(destination) {
 // immediately. The convoId is pinned up front so a mid-upload conversation
 // switch still lands the finished send in the right thread instead of
 // wherever the coach happened to navigate to next.
-function sendFilesImmediately(files) {
-  if (!activeConvoId) return;
-  // One upload per file, resumable, keeps going in the background (upload-queue.js).
-  PRAUploads.enqueue(activeConvoId, files);
-}
 
 // XHR instead of fetch specifically for this upload — WKWebView (iOS)
 // fetch() has known reliability issues streaming a large multipart body,
@@ -7147,6 +7137,11 @@ async function sendText() {
   if (!activeConvoId || (!text && !pendingPasteFiles.length && !pendingGifUrl && !pendingVideo)) return;
   input.value = '';
   input.style.height = 'auto';
+  // A reply rides on the first thing that goes out (an attached photo,
+  // GIF or video, else the text).
+  let replyToId = replyingToId;
+  cancelReply();
+  const takeReply = () => { const r = replyToId; replyToId = null; return r || undefined; };
   // Files first, then the caption as its own message — the multipart
   // upload path (sendFiles) has no field for accompanying text, so a typed
   // caption alongside a pasted image just becomes a follow-up text message
@@ -7155,14 +7150,14 @@ async function sendText() {
     const files = pendingPasteFiles.slice();
     pendingPasteFiles = [];
     renderPastePreview();
-    await sendFiles(files);
+    await sendFiles(files, { replyToId: takeReply() });
   }
   if (pendingGifUrl) {
     const gifUrl = pendingGifUrl;
     pendingGifUrl = null;
     renderPastePreview();
     await fetch('/api/chat/conversations/' + activeConvoId + '/messages', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gifUrl })
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gifUrl, replyToId: takeReply() })
     });
     refreshThread(true);
   }
@@ -7175,7 +7170,7 @@ async function sendText() {
     renderPastePreview();
     if (v.source === 'drive') {
       await fetch('/api/chat/conversations/' + activeConvoId + '/messages', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ driveFileId: v.fileId, mediaType: 'video', text: v.title })
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ driveFileId: v.fileId, mediaType: 'video', text: v.title, replyToId: takeReply() })
       });
       refreshThread(true);
     } else {
@@ -7185,10 +7180,8 @@ async function sendText() {
   const text2 = outText;
   if (text2) {
     const text = text2;
-    const replyToId = replyingToId;
-    cancelReply();
     await fetch('/api/chat/conversations/' + activeConvoId + '/messages', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, replyToId })
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, replyToId: takeReply() })
     });
     refreshThread(true);
   }
@@ -7270,9 +7263,9 @@ async function sendReaction(messageId, emoji) {
   refreshThread(false);
 }
 
-async function sendFiles(files) {
+async function sendFiles(files, opts) {
   if (!activeConvoId) return;
-  PRAUploads.enqueue(activeConvoId, files);
+  PRAUploads.enqueue(activeConvoId, files, opts);
 }
 
 async function deleteMessage(mid) {
