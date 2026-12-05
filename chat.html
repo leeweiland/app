@@ -4936,10 +4936,8 @@ function updateThreadApptHeader(messages, convo) {
   const calLink = upcoming.googleEventLink
     ? `<a class="thread-appt-link" href="${upcoming.googleEventLink}" target="_blank">View on Google Calendar</a>`
     : '';
-  // Gym sessions are in-person — no video-call link to show.
-  const zoomLink = (sender?.zoomLink && !upcoming.isGym)
-    ? `<a class="thread-appt-link" href="${sender.zoomLink}" target="_blank">Join Zoom</a>`
-    : '';
+  // Sessions run on the in-app video call now — no Zoom link (Lee 2026-12-05).
+  const zoomLink = '';
   const canCancel = isStaffMe() || (upcoming.isGym && me.role === 'gym' && upcoming.clientIds?.includes(me.id));
   const cancelLink = canCancel
     ? `<span class="thread-appt-cancel" data-mid="${upcoming.id}">Cancel</span>`
@@ -5259,10 +5257,8 @@ function renderApptBubble(m, senderLabel, sender) {
   const dateStr = start.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: tz });
   const timeStr = start.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: tz });
   const calLink = m.googleEventLink ? `<a class="appt-link" href="${m.googleEventLink}" target="_blank">View on Google Calendar</a>` : '';
-  // Gym sessions are in-person — no video-call link to show.
-  const zoomLink = (sender?.zoomLink && !m.isGym)
-    ? `<a class="appt-link appt-zoom-link" href="${sender.zoomLink}" target="_blank"><span class="status-icon">${svgVideoCam()}</span> Join Zoom</a>`
-    : '';
+  // Sessions run on the in-app video call now — no Zoom link (Lee 2026-12-05).
+  const zoomLink = '';
   // Any staff member can cancel any appointment (moderating a shared group/
   // channel isn't limited to your own posts) -- matches what the backend
   // already allows (isStaff(user) alone, no senderId check).
