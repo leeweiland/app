@@ -137,7 +137,7 @@ window.PRADetails = (function () {
       <div class="pdt-head">
         <div class="pdt-name">${esc(`${c.first || ""} ${c.last || ""}`.trim() || "Contact")}</div>
         <span class="pdt-saved" id="pdtSaved"></span>
-        <div class="pdt-status-row"><select class="pra-input" id="pdtStatus"><option value=""></option>${opts}</select>${/^(ENROLLED|ON HOLD)$/i.test(c.status || "") ? `<button type="button" class="pdt-enroll-btn" id="pdtEnrollBtn" title="Record a renewal, travel or new enrollment">Renewal / Travel</button>` : ""}</div>
+        <div class="pdt-status-row"><select class="pra-input" id="pdtStatus"><option value=""></option>${opts}</select>${/^(ENROLLED|ON HOLD)$/i.test(c.status || "") ? `<button type="button" class="pdt-enroll-btn" id="pdtEnrollBtn" title="Record a renewal, travel or new enrollment">Renew / Travel</button>` : ""}</div>
         <button class="pdt-x" title="Close" data-close>&times;</button>
       </div>${secs}`;
     wire();
