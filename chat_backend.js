@@ -6559,13 +6559,15 @@ export async function handleChatRequest(req, res, url) {
       if (req.method === "GET") {
         const target = readJson(USERS_FILE, []).find(u => u.id === url.searchParams.get("appUserId"));
         if (!target) return sendJson(res, 404, { error: "No such app user" });
-        let found = null;
+        let found = null, crmDown = false;
         for (const q of [target.email, last10(target.phone)].filter(Boolean)) {
           const r = await crmFetch(`/api/contacts?q=${encodeURIComponent(q)}&limit=5`);
-          if (!r.ok) continue;
+          // A CRM error (502 while it restarts) is not "no match" (Lee, 2026-12-05).
+          if (!r.ok) { if (r.status >= 500) crmDown = true; continue; }
           found = ((await r.json()).contacts || []).find(c => (target.email && (c.email || "").toLowerCase() === target.email.toLowerCase()) || (last10(target.phone) && last10(c.phone) === last10(target.phone)));
           if (found) break;
         }
+        if (!found && crmDown) return sendJson(res, 503, { error: "The CRM is restarting. Try again in a minute." });
         if (!found) return sendJson(res, 404, { error: `No CRM contact matches ${target.email || target.phone || "this user"}` });
         const [cr, fr, sr] = await Promise.all([crmFetch(`/api/contacts/${encodeURIComponent(found.id)}`), crmFetch("/api/custom-fields?entityType=contact"), crmFetch("/api/statuses").catch(() => null)]);
         const contact = cr.ok ? ((await cr.json()).contact || found) : found;
