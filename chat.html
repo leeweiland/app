@@ -409,6 +409,10 @@
   .bubble.appt a.appt-link { font-size: .72rem; color: var(--pra-blue); display: block; margin-top: 4px; }
   .bubble-row.mine .bubble.appt a.appt-link { color: #fff; text-decoration: underline; }
   .bubble.appt a.appt-zoom-link { display: flex; align-items: center; gap: 4px; font-weight: 700; }
+  .bubble.appt .appt-video { display: flex; align-items: center; gap: 4px; font-size: .72rem; font-weight: 700; margin-top: 4px; }
+  .bubble.appt .appt-video .status-icon { display: inline-flex; width: 16px; height: 16px; flex: none; }
+  .bubble.appt a.appt-zoom-inline { color: var(--pra-blue); text-decoration: underline; }
+  .bubble-row.mine .bubble.appt a.appt-zoom-inline { color: #fff; }
 
   /* ── Call outcome bubble (WhatsApp-style "Missed call" / duration row) ── */
   /* white-space:normal resets the pre-wrap .bubble now carries for plain
@@ -4936,8 +4940,11 @@ function updateThreadApptHeader(messages, convo) {
   const calLink = upcoming.googleEventLink
     ? `<a class="thread-appt-link" href="${upcoming.googleEventLink}" target="_blank">View on Google Calendar</a>`
     : '';
-  // Sessions run on the in-app video call now — no Zoom link (Lee 2026-12-05).
-  const zoomLink = '';
+  // Sessions run on the in-app video call; Zoom is the backup (Lee 2026-12-05).
+  // Gym sessions are in-person — no video-call line.
+  const zoomLink = !upcoming.isGym
+    ? `<span>We'll use App Video Call${sender?.zoomLink ? ` · Backup: <a class="thread-appt-link" href="${sender.zoomLink}" target="_blank">Zoom</a>` : ''}</span>`
+    : '';
   const canCancel = isStaffMe() || (upcoming.isGym && me.role === 'gym' && upcoming.clientIds?.includes(me.id));
   const cancelLink = canCancel
     ? `<span class="thread-appt-cancel" data-mid="${upcoming.id}">Cancel</span>`
@@ -5257,8 +5264,11 @@ function renderApptBubble(m, senderLabel, sender) {
   const dateStr = start.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: tz });
   const timeStr = start.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: tz });
   const calLink = m.googleEventLink ? `<a class="appt-link" href="${m.googleEventLink}" target="_blank">View on Google Calendar</a>` : '';
-  // Sessions run on the in-app video call now — no Zoom link (Lee 2026-12-05).
-  const zoomLink = '';
+  // Sessions run on the in-app video call; Zoom is the backup (Lee 2026-12-05).
+  // Gym sessions are in-person — no video-call line.
+  const zoomLink = !m.isGym
+    ? `<div class="appt-video"><span class="status-icon">${svgVideoCam()}</span><span>We'll use App Video Call${sender?.zoomLink ? `. Backup is <a class="appt-zoom-inline" href="${sender.zoomLink}" target="_blank">Zoom</a>` : ''}</span></div>`
+    : '';
   // Any staff member can cancel any appointment (moderating a shared group/
   // channel isn't limited to your own posts) -- matches what the backend
   // already allows (isStaff(user) alone, no senderId check).
