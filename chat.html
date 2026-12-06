@@ -990,6 +990,17 @@
   #composerMenu .cm-head { padding: 6px 10px 8px; font-size: .72rem; color: #8b929c; }
   #composerMenu .cm-search { width: calc(100% - 8px); margin: 0 4px 6px; padding: 8px 10px; border-radius: 8px; border: 1px solid #2b2d36; background: #0d0e12; color: #fff; font: inherit; font-size: .82rem; }
   #composerMenu .cm-link small { display: block; color: #8b929c; font-size: .68rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 200px; }
+  .video-choice { position: fixed; z-index: 3000; width: 260px; display: flex; flex-direction: column; gap: 6px; padding: 8px; background: #16161c; border: 1px solid #26262e; border-radius: 12px; box-shadow: 0 10px 32px rgba(0,0,0,.55); }
+  .video-choice button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: 10px 12px; border-radius: 10px; font-family: inherit; text-align: left; cursor: pointer; }
+  .video-choice b { font-size: .95rem; font-weight: 800; }
+  .video-choice span { font-size: .72rem; font-weight: 500; line-height: 1.3; }
+  .video-choice .vc-chat { background: #009bff; color: #fff; border: 1px solid #39b2ff; box-shadow: 0 0 14px rgba(0,155,255,.75); }
+  .video-choice .vc-chat span { color: rgba(255,255,255,.9); }
+  .video-choice .vc-chat:hover { background: #18a6ff; box-shadow: 0 0 20px 2px rgba(0,155,255,.85); }
+  .video-choice .vc-zoom { background: #0e0e12; color: #8a8a96; border: 1px solid #23232b; }
+  .video-choice .vc-zoom span { color: #5f5f6a; }
+  .video-choice .vc-zoom:hover:not(:disabled) { background: #15151b; color: #b4b4c0; }
+  .video-choice .vc-zoom:disabled { opacity: .55; cursor: default; }
   #startCallBtn.call-live { background: #22c55e; border-color: #22c55e; opacity: 1; box-shadow: 0 0 12px rgba(34,197,94,.7); }
   #startCallBtn.call-live svg * { stroke: #fff !important; }
   .call-screen { position: fixed; inset: 0; background: #0a0a0f; z-index: 10000; display: none; flex-direction: column; }
@@ -9141,6 +9152,46 @@ let pendingIncomingCallName = '';
 // needs to stop it too.
 let recordingStarted = false;
 
+// Video Call button -> Chat Zoom (this in-app call) or Zoom (post my Zoom
+// link in this chat). Lee 2026-12-06: Chat Zoom is the glowing pick, Zoom
+// the darkened fallback. Joining a call that's already live skips the ask.
+let videoChoiceEl = null;
+function closeVideoChoice() {
+  if (!videoChoiceEl) return;
+  videoChoiceEl.remove(); videoChoiceEl = null;
+  document.removeEventListener('mousedown', onVideoChoiceOutside, true);
+  document.removeEventListener('touchstart', onVideoChoiceOutside, true);
+}
+function onVideoChoiceOutside(e) { if (videoChoiceEl && !videoChoiceEl.contains(e.target) && e.target.id !== 'startCallBtn') closeVideoChoice(); }
+function onVideoCallBtn(e) {
+  const btn = document.getElementById('startCallBtn');
+  if (btn.classList.contains('call-live') || currentCall) { closeVideoChoice(); startCall(); return; }
+  if (videoChoiceEl) { closeVideoChoice(); return; }
+  const zoomLink = (me?.zoomLink || '').trim();
+  const el = document.createElement('div');
+  el.className = 'video-choice';
+  const r = btn.getBoundingClientRect();
+  el.style.top = Math.min(r.bottom + 6, window.innerHeight - 170) + 'px';
+  el.style.left = Math.max(8, Math.min(r.right - 260, window.innerWidth - 268)) + 'px';
+  el.innerHTML = `
+    <button type="button" class="vc-chat"><b>Chat Zoom</b><span>Video call right here in the app</span></button>
+    <button type="button" class="vc-zoom"${zoomLink ? '' : ' disabled'}><b>Zoom</b><span>${zoomLink ? 'Send your Zoom link in this chat' : 'No Zoom link on your account'}</span></button>`;
+  document.body.appendChild(el);
+  videoChoiceEl = el;
+  el.querySelector('.vc-chat').onclick = () => { closeVideoChoice(); startCall(); };
+  if (zoomLink) el.querySelector('.vc-zoom').onclick = async () => {
+    closeVideoChoice();
+    if (!activeConvoId) return;
+    const text = `Here's my Zoom link for our session: ${zoomLink}`;
+    const res = await fetch('/api/chat/conversations/' + activeConvoId + '/messages', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text })
+    }).catch(() => null);
+    if (!res || !res.ok) { await alertDialog('Could not send the Zoom link.'); return; }
+    refreshThread(true);
+  };
+  setTimeout(() => { document.addEventListener('mousedown', onVideoChoiceOutside, true); document.addEventListener('touchstart', onVideoChoiceOutside, true); }, 0);
+}
+
 async function startCall() {
   if (!activeConvoId || currentCall) return;
   // threadName's own textContent isn't just the name -- it also carries a
@@ -9882,7 +9933,7 @@ function setupStudentsPanel() {
 }
 
 function setupCallUI() {
-  document.getElementById('startCallBtn').onclick = startCall;
+  document.getElementById('startCallBtn').onclick = onVideoCallBtn;
   document.getElementById('callSwitchCamBtn').onclick = toggleCameraMenu;
   document.getElementById('callBgBtn').onclick = toggleBgMenu;
   document.getElementById('callBgFileInput').onchange = (e) => {
