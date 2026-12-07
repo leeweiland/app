@@ -465,7 +465,7 @@ async function learnProtocolAiSkill({ reason = "manual" } = {}) {
 }
 
 const DEFAULT_APPOINTMENTS_CONFIG = {
-  defaultDurationMinutes: 15,
+  defaultDurationMinutes: 30,
   timezone: "America/Anchorage",
   // The Google Calendar ID/email for the shared "GYM 90 MINUTE TRAINING
   // BLOCK" calendar -- Gym self-serve bookings are created directly on this
