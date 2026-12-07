@@ -27,7 +27,7 @@ import { gzipSync } from "zlib";
 import { sendApnsPush, apnsConfigured } from "./apns.js";
 import { logActivity } from "./activity_log_backend.js";
 import * as MessagesDB from "./chat_messages_sqlite.js";
-import { searchYouTube, matchesQuery, searchDriveVideos as searchDriveVideosShared } from "./content_library.js";
+import { searchYouTube, contentFilterFromUrl, matchesQuery, searchDriveVideos as searchDriveVideosShared } from "./content_library.js";
 import { getLinkPreview } from "./link_preview.js";
 import { transcribeRequestAudio, readRequestAudio, transcribeAudioBuffer } from "./transcribe.js";
 import { buildFromCustomPage } from "./protocol_import.js";
@@ -8872,9 +8872,10 @@ export async function handleChatRequest(req, res, url) {
     if (p === "/api/chat/content" && req.method === "GET") {
       if (!isStaff(user)) return sendJson(res, 403, { error: "Coaches and admins only" });
       const q = (url.searchParams.get("q") || "").trim();
+      const f = contentFilterFromUrl(url);
       const [youtube, drive] = await Promise.all([
-        searchYouTube(q, q ? 60 : 40).catch(e => { console.error("[content yt]", e.message); return []; }),
-        q ? searchDriveVideos(q).catch(e => { console.error("[content drive]", e.message); return []; }) : Promise.resolve([]),
+        f.src === "drive" ? Promise.resolve([]) : searchYouTube(q, q ? 60 : 40, f).catch(e => { console.error("[content yt]", e.message); return []; }),
+        q && f.src !== "youtube" ? searchDriveVideos(q).catch(e => { console.error("[content drive]", e.message); return []; }) : Promise.resolve([]),
       ]);
       return sendJson(res, 200, { youtube, drive });
     }

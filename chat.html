@@ -681,6 +681,14 @@
   #mkPanel .emoji-grid span { font-size: 1.6rem; padding: 5px 0; }
   #mkPanel .gif-grid { grid-template-columns: repeat(3, 1fr); align-content: start; }
   #mkPanel .gif-grid img { height: 112px; object-fit: cover; background: #15151a; }
+  /* Videos tab filter (Lee, 2026-12-07): All / Drive / YouTube; YouTube
+     adds channel toggles + Long / Shorts. Remembered per device. */
+  .mk-vfilter { flex-shrink: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: -2px 0 8px; }
+  .mk-vf-group { display: flex; gap: 4px; }
+  .mk-vf-sep { width: 1px; height: 18px; background: var(--pra-border); margin: 0 2px; }
+  .mk-vf { font: inherit; font-size: .72rem; font-weight: 700; letter-spacing: .03em; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--pra-border); background: transparent; color: var(--pra-dim); cursor: pointer; transition: all .15s; }
+  .mk-vf:hover { color: #fff; }
+  .mk-vf.on { color: #fff; border-color: var(--pra-blue); background: rgba(0,155,255,.18); }
   .mk-video-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; align-content: start; }
   .mk-video { cursor: pointer; border-radius: 9px; overflow: hidden; background: #15151a; border: 1px solid var(--pra-border); transition: border-color .15s; }
   .mk-video:hover { border-color: var(--pra-blue); }
@@ -1506,6 +1514,7 @@
             </div>
             <div class="mk-sec" data-sec="video">
               <input class="pra-input mk-search" id="mkVideoSearch" placeholder="Search YouTube (videos + Shorts) and Drive"/>
+              <div class="mk-vfilter" id="mkVideoFilter"></div>
               <div class="mk-scroll"><div class="mk-video-grid" id="mkVideoList"></div></div>
             </div>
             <div class="mk-sec" data-sec="saved">
@@ -6933,7 +6942,7 @@ function openMediaKb(tab) {
   mkSyncBtn();
   if (tab === 'emoji') renderMkEmoji();
   if (tab === 'gif') loadGifs(document.getElementById('gifSearchInput').value.trim());
-  if (tab === 'video') { const q = document.getElementById('mkVideoSearch').value.trim(); if (mkVideoQuery !== q) loadMkVideos(q); }
+  if (tab === 'video') { const q = document.getElementById('mkVideoSearch').value.trim(); if (mkVideoQuery !== mkVideoKey(q)) loadMkVideos(q); }
   if (tab === 'saved') loadTemplates(document.getElementById('templateSearchInput').value || '');
   if (tab === 'link') renderMkLinks();
 }
@@ -7045,15 +7054,47 @@ function setupMkEmoji(textInput) {
 // search across YouTube titles + our Drive videos. Picking one stages it
 // above the composer; Send sends it.
 let mkVideoItems = [], mkVideoSeq = 0;
+const MK_VF_BRANDS = ['LW', 'PRA', 'PB'], MK_VF_KINDS = [['long', 'Long'], ['short', 'Shorts']];
+let mkVideoFilter = (() => {
+  try { const f = JSON.parse(localStorage.getItem('pra-video-filter')); if (f && f.src) return f; } catch {}
+  return { src: 'all', brands: MK_VF_BRANDS.slice(), kinds: ['long', 'short'] };
+})();
+function mkVideoKey(q) { return q + '|' + JSON.stringify(mkVideoFilter); }
+function mkVideoParams() {
+  const f = mkVideoFilter;
+  return '&src=' + f.src + (f.src === 'youtube' ? '&brands=' + f.brands.join(',') + '&kinds=' + f.kinds.join(',') : '');
+}
+function renderMkVideoFilter() {
+  const el = document.getElementById('mkVideoFilter');
+  if (!el) return;
+  const f = mkVideoFilter;
+  const b = (attr, val, label, on) => `<button type="button" class="mk-vf${on ? ' on' : ''}" data-${attr}="${val}">${label}</button>`;
+  el.innerHTML = `<div class="mk-vf-group">${[['all', 'All'], ['drive', 'Drive'], ['youtube', 'YouTube']].map(([v, l]) => b('src', v, l, f.src === v)).join('')}</div>`
+    + (f.src === 'youtube' ? `<span class="mk-vf-sep"></span><div class="mk-vf-group">${MK_VF_BRANDS.map(x => b('brand', x, x, f.brands.includes(x))).join('')}</div><span class="mk-vf-sep"></span><div class="mk-vf-group">${MK_VF_KINDS.map(([v, l]) => b('kind', v, l, f.kinds.includes(v))).join('')}</div>` : '');
+}
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest('#mkVideoFilter .mk-vf');
+  if (!btn) return;
+  e.stopPropagation(); // the re-render detaches the button; keep the panel's outside-click close from firing
+  const f = mkVideoFilter;
+  const toggle = (arr, v) => arr.includes(v) ? (arr.length > 1 ? arr.filter(x => x !== v) : arr) : [...arr, v];
+  if (btn.dataset.src) f.src = btn.dataset.src;
+  if (btn.dataset.brand) f.brands = toggle(f.brands, btn.dataset.brand);
+  if (btn.dataset.kind) f.kinds = toggle(f.kinds, btn.dataset.kind);
+  try { localStorage.setItem('pra-video-filter', JSON.stringify(f)); } catch {}
+  renderMkVideoFilter();
+  loadMkVideos(document.getElementById('mkVideoSearch').value.trim());
+}, true);
 function mkDur(sec) { if (!sec) return ''; const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s2 = sec % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s2).padStart(2, '0'); }
 async function loadMkVideos(q) {
   const list = document.getElementById('mkVideoList');
   const scroll = list.parentElement;
   const seq = ++mkVideoSeq;
-  mkVideoQuery = q;
+  mkVideoQuery = mkVideoKey(q);
+  renderMkVideoFilter();
   if (list.querySelector('.mk-video')) scroll.style.opacity = '.55';
   else list.innerHTML = '<div class="mk-empty">Loading…</div>';
-  const d = await fetch('/api/chat/content?q=' + encodeURIComponent(q)).then(r => r.json()).catch(() => ({}));
+  const d = await fetch('/api/chat/content?q=' + encodeURIComponent(q) + mkVideoParams()).then(r => r.json()).catch(() => ({}));
   if (seq !== mkVideoSeq) return;
   scroll.style.opacity = '';
   const yt = d.youtube || [], drive = d.drive || [];
@@ -7063,12 +7104,13 @@ async function loadMkVideos(q) {
       <div class="mk-video-title">${escapeHtml(v.title)}</div>
     </div>`;
   let html = '';
-  if (!q) html = `<div class="mk-label">Newest on YouTube</div>` + yt.map(card).join('');
+  if (!q && mkVideoFilter.src === 'drive') html = '';
+  else if (!q) html = yt.length ? `<div class="mk-label">Newest on YouTube</div>` + yt.map(card).join('') : '';
   else {
     if (yt.length) html += `<div class="mk-label">YouTube</div>` + yt.map(card).join('');
     if (drive.length) html += `<div class="mk-label">Google Drive</div>` + drive.map((v, i) => card(v, yt.length + i)).join('');
   }
-  list.innerHTML = html || `<div class="mk-empty">${q ? 'No videos match' : 'No videos yet'}</div>`;
+  list.innerHTML = html || `<div class="mk-empty">${q ? 'No videos match' : mkVideoFilter.src === 'drive' ? 'Type to search Drive' : 'No videos yet'}</div>`;
   scroll.scrollTop = 0;
   list.querySelectorAll('.mk-video').forEach(el => el.onclick = () => {
     const v = mkVideoItems[Number(el.dataset.i)];
