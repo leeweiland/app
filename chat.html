@@ -218,6 +218,19 @@
   .vr-shot-meta { display: flex; flex-direction: column; gap: 6px; font-size: .78rem; padding-top: 4px; }
   .vr-shot-time { color: #fff; font-weight: 700; cursor: pointer; text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 2px; }
   .vr-actions .pra-btn { flex: 1; }
+  /* Desktop (Lee 2026-12-07): a centered, reasonably sized player instead of
+     edge-to-edge; note box with + Timestamp beside it; normal-size Cancel /
+     Send on the right instead of two half-screen bars. */
+  @media (min-width: 900px) {
+    .modal-box.video-reply-box { max-width: 1040px; padding: 18px; gap: 12px; border-radius: 16px; }
+    .video-reply-box .vr-note { display: grid !important; grid-template-columns: 1fr auto; column-gap: 10px; align-items: end; }
+    .video-reply-box .vr-note .pra-label { grid-column: 1 / -1; }
+    .video-reply-box .vr-note textarea { min-height: 46px; }
+    .video-reply-box .vr-ts-btn { margin-top: 0; align-self: stretch; padding: 0 18px; font-size: .8rem; }
+    .vr-actions { justify-content: flex-end; gap: 10px; }
+    .vr-actions .pra-btn { flex: 0 0 auto; min-width: 120px; padding: 10px 22px; font-size: .85rem; }
+    #videoReplyStarBtn { margin-right: auto; }
+  }
   #videoReplyNotesList .video-note-row { padding: 6px 10px; background: rgba(255,255,255,0.03); border-radius: 6px; }
   /* Sized from the video itself (same limits as a normal video message),
      not "100% of a bubble that's only as wide as the notes" -- that shrank
@@ -1699,7 +1712,7 @@
         <button type="button" class="vr-stage-btn" id="videoReplyPenBtn" title="Draw on this frame (hold for colors)"><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M4 20l1.2-4.6L15.6 5a2 2 0 0 1 2.8 0l.6.6a2 2 0 0 1 0 2.8L8.6 18.8 4 20z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M13.8 6.8l3.4 3.4" stroke="currentColor" stroke-width="1.7"/></svg></button>
       </div>
       <div id="videoReplyNotesList"></div>
-      <div style="display:flex;flex-direction:column;flex-shrink:0">
+      <div class="vr-note" style="display:flex;flex-direction:column;flex-shrink:0">
         <label class="pra-label">Note at <span id="videoReplyCurrentTime" style="color:var(--pra-blue);font-weight:700">0:00</span></label>
         <textarea class="pra-input" id="videoReplyNoteInput" rows="2" placeholder="Type a note, then + Timestamp (or press Enter)" style="width:100%;resize:vertical"></textarea>
         <button class="pra-btn vr-ts-btn" id="videoReplyAddBtn" style="white-space:nowrap">+ Timestamp</button>
@@ -8091,6 +8104,14 @@ document.getElementById('videoReplyCancelBtn').onclick = () => {
   document.getElementById('videoReplyPlayer').pause();
   closeModal('videoReplyModal');
 };
+// Click outside the box closes it, same as Cancel (a press AND release on the
+// dark backdrop, so a drag that ends outside never closes it).
+(() => {
+  const bd = document.getElementById('videoReplyModal');
+  let downOnBd = false;
+  bd.addEventListener('mousedown', e => { downOnBd = e.target === bd; });
+  bd.addEventListener('click', e => { if (downOnBd && e.target === bd) document.getElementById('videoReplyCancelBtn').click(); downOnBd = false; });
+})();
 
 // ── Coaching marks on a video frame (Lee, 2026-11-26) ──
 // Pen -> the video pauses and a canvas sits exactly over the visible frame;
