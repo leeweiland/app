@@ -990,8 +990,11 @@
   #composerMenu .cm-head { padding: 6px 10px 8px; font-size: .72rem; color: #8b929c; }
   #composerMenu .cm-search { width: calc(100% - 8px); margin: 0 4px 6px; padding: 8px 10px; border-radius: 8px; border: 1px solid #2b2d36; background: #0d0e12; color: #fff; font: inherit; font-size: .82rem; }
   #composerMenu .cm-link small { display: block; color: #8b929c; font-size: .68rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 200px; }
-  .video-choice { position: fixed; z-index: 3000; width: 260px; display: flex; flex-direction: column; gap: 6px; padding: 8px; background: #16161c; border: 1px solid #26262e; border-radius: 12px; box-shadow: 0 10px 32px rgba(0,0,0,.55); }
-  .video-choice button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: 10px 12px; border-radius: 10px; font-family: inherit; text-align: left; cursor: pointer; }
+  .video-choice { font-family: var(--font-primary, "Century Gothic", Poppins, "Trebuchet MS", sans-serif); position: fixed; z-index: 3000; width: 260px; display: flex; flex-direction: column; gap: 6px; padding: 8px; background: #16161c; border: 1px solid #26262e; border-radius: 12px; box-shadow: 0 10px 32px rgba(0,0,0,.55); }
+  .video-choice button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: 10px 12px; border-radius: 10px; font: inherit; outline: none; -webkit-tap-highlight-color: transparent; text-align: left; cursor: pointer; }
+  .video-choice b { font-family: inherit; }
+  #startCallBtn:focus { outline: none; }
+  #startCallBtn.vc-open { border-color: var(--pra-blue); color: #fff; }
   .video-choice b { font-size: .95rem; font-weight: 800; }
   .video-choice span { font-size: .72rem; font-weight: 500; line-height: 1.3; }
   .video-choice .vc-chat { background: #009bff; color: #fff; border: 1px solid #39b2ff; box-shadow: 0 0 14px rgba(0,155,255,.75); }
@@ -9219,6 +9222,7 @@ let recordingStarted = false;
 // the darkened fallback. Joining a call that's already live skips the ask.
 let videoChoiceEl = null;
 function closeVideoChoice() {
+  document.getElementById("startCallBtn")?.classList.remove("vc-open");
   if (!videoChoiceEl) return;
   videoChoiceEl.remove(); videoChoiceEl = null;
   document.removeEventListener('mousedown', onVideoChoiceOutside, true);
@@ -9279,7 +9283,7 @@ function onVideoCallBtn(e) {
     }
   };
   document.body.appendChild(el);
-  videoChoiceEl = el;
+  videoChoiceEl = el; btn.classList.add("vc-open");
   showMain();
   setTimeout(() => { document.addEventListener('mousedown', onVideoChoiceOutside, true); document.addEventListener('touchstart', onVideoChoiceOutside, true); }, 0);
 }
