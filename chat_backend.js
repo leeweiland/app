@@ -6506,6 +6506,35 @@ export async function handleChatRequest(req, res, url) {
       return res.end(await r.text());
     } catch (e) { return sendJson(res, 502, { error: `CRM script unavailable (${e.message})` }); }
   }
+  // Video Call > Zoom > SMS / Email (Lee, 2026-12-06): text or email the
+  // student this coach's Zoom link through the CRM, so it lands on their CRM
+  // thread and goes out from the coach's own CRM sender.
+  const zoomSendMatch = p.match(/^\/api\/chat\/conversations\/([^/]+)\/zoom-link-send$/);
+  if (zoomSendMatch && req.method === "POST") {
+    const me = getSessionUser(req);
+    if (!me) return sendJson(res, 401, { error: "Not logged in" });
+    if (!isStaff(me)) return sendJson(res, 403, { error: "Coaches and admins only" });
+    const { channel } = await readJsonBody(req);
+    if (channel !== "sms" && channel !== "email") return sendJson(res, 400, { error: "channel must be sms or email" });
+    const zoomLink = String(me.zoomLink || "").trim();
+    if (!zoomLink) return sendJson(res, 400, { error: "No Zoom link on your account" });
+    const convo = readJson(CONVOS_FILE, []).find(c => c.id === zoomSendMatch[1]);
+    if (!convo || !convo.participantIds.includes(me.id)) return sendJson(res, 404, { error: "No such conversation" });
+    const users = readJson(USERS_FILE, []);
+    const student = renewalStudentFor(convo, users, me.id);
+    if (!student) return sendJson(res, 400, { error: "This chat isn't with one student" });
+    try {
+      const contactId = await crmFindContactId(student.email, student.phone);
+      if (!contactId) return sendJson(res, 404, { error: `No CRM contact matches ${student.email || student.phone || "this student"}` });
+      const body = `Hey ${student.first || ""}, here's my Zoom link for our session: ${zoomLink}`.replace(/Hey ,/, "Hey,");
+      const r = await crmFetch("/api/inbox/send", { method: "POST", body: JSON.stringify({ contactId, channel, subject: "Zoom link for our session", body }),
+        headers: { "x-pra-app-actor": `${me.first || ""} ${me.last || ""}`.trim(), "x-pra-app-actor-email": me.email || "" } });
+      const d = await r.json().catch(() => ({}));
+      if (r.status === 401 || r.status === 403) return sendJson(res, 502, { error: `${me.email || "Your email"} isn't a CRM user, so the CRM can't send as you` });
+      if (!r.ok) return sendJson(res, r.status >= 500 ? 502 : 400, { error: d.error || `CRM send failed (${r.status})` });
+      return sendJson(res, 200, { ok: true });
+    } catch (e) { return sendJson(res, 502, { error: `CRM unreachable: ${e.message}` }); }
+  }
   if (p.startsWith("/api/chat/crm-proxy/")) {
     const me = getSessionUser(req);
     if (!me) return sendJson(res, 401, { error: "Not logged in" });

@@ -1001,6 +1001,12 @@
   .video-choice .vc-zoom span { color: #5f5f6a; }
   .video-choice .vc-zoom:hover:not(:disabled) { background: #15151b; color: #b4b4c0; }
   .video-choice .vc-zoom:disabled { opacity: .55; cursor: default; }
+  .video-choice .vc-head { display: flex; align-items: center; gap: 6px; padding: 2px 4px 4px; font-size: .8rem; font-weight: 800; color: #cfd3da; }
+  .video-choice .vc-back { width: auto; padding: 2px 8px; border-radius: 8px; background: transparent; border: 1px solid #2b2d36; color: #8b929c; font-size: .8rem; flex-direction: row; }
+  .video-choice .vc-opt { background: #1d1e25; color: #fff; border: 1px solid #2f313b; }
+  .video-choice .vc-opt span { color: #8b929c; }
+  .video-choice .vc-opt:hover:not(:disabled) { background: #24252e; border-color: #009bff; }
+  .video-choice .vc-opt:disabled { opacity: .5; cursor: default; }
   #startCallBtn.call-live { background: #22c55e; border-color: #22c55e; opacity: 1; box-shadow: 0 0 12px rgba(34,197,94,.7); }
   #startCallBtn.call-live svg * { stroke: #fff !important; }
   .call-screen { position: fixed; inset: 0; background: #0a0a0f; z-index: 10000; display: none; flex-direction: column; }
@@ -9152,8 +9158,8 @@ let pendingIncomingCallName = '';
 // needs to stop it too.
 let recordingStarted = false;
 
-// Video Call button -> Chat Zoom (this in-app call) or Zoom (post my Zoom
-// link in this chat). Lee 2026-12-06: Chat Zoom is the glowing pick, Zoom
+// Video Call button -> Flipside (this in-app call) or Zoom (send my Zoom
+// link by message / SMS / email). Lee 2026-12-06: Flipside is the glowing pick, Zoom
 // the darkened fallback. Joining a call that's already live skips the ask.
 let videoChoiceEl = null;
 function closeVideoChoice() {
@@ -9173,22 +9179,52 @@ function onVideoCallBtn(e) {
   const r = btn.getBoundingClientRect();
   el.style.top = Math.min(r.bottom + 6, window.innerHeight - 170) + 'px';
   el.style.left = Math.max(8, Math.min(r.right - 260, window.innerWidth - 268)) + 'px';
-  el.innerHTML = `
-    <button type="button" class="vc-chat"><b>Chat Zoom</b><span>Video call right here in the app</span></button>
-    <button type="button" class="vc-zoom"${zoomLink ? '' : ' disabled'}><b>Zoom</b><span>${zoomLink ? 'Send your Zoom link in this chat' : 'No Zoom link on your account'}</span></button>`;
+  const fit = () => { el.style.top = Math.max(8, Math.min(r.bottom + 6, window.innerHeight - el.offsetHeight - 8)) + 'px'; };
+  const showMain = () => {
+    el.innerHTML = `
+      <button type="button" class="vc-chat"><b>Flipside</b><span>Video call right here in the app</span></button>
+      <button type="button" class="vc-zoom"${zoomLink ? '' : ' disabled'}><b>Zoom</b><span>${zoomLink ? 'Send them your Zoom link' : 'No Zoom link on your account'}</span></button>`;
+    el.querySelector('.vc-chat').onclick = () => { closeVideoChoice(); startCall(); };
+    if (zoomLink) el.querySelector('.vc-zoom').onclick = showZoomWays;
+    fit();
+  };
+  // Zoom -> how to send the link: this chat, a text, or an email (Lee, 2026-12-06).
+  const showZoomWays = () => {
+    el.innerHTML = `
+      <div class="vc-head"><button type="button" class="vc-back">&larr;</button>Send your Zoom link by</div>
+      <button type="button" class="vc-opt" data-way="message"><b>Message</b><span>In this chat</span></button>
+      <button type="button" class="vc-opt" data-way="sms"><b>SMS</b><span>Text from the CRM</span></button>
+      <button type="button" class="vc-opt" data-way="email"><b>Email</b><span>Email from the CRM</span></button>`;
+    el.querySelector('.vc-back').onclick = showMain;
+    el.querySelectorAll('.vc-opt').forEach(b => { b.onclick = () => sendZoomLink(b.dataset.way, b); });
+    fit();
+  };
+  const sendZoomLink = async (way, b) => {
+    if (!activeConvoId) return;
+    el.querySelectorAll('.vc-opt, .vc-back').forEach(x => { x.disabled = true; });
+    b.querySelector('span').textContent = 'Sending...';
+    const convoId = activeConvoId;
+    const res = way === 'message'
+      ? await fetch('/api/chat/conversations/' + convoId + '/messages', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: `Here's my Zoom link for our session: ${zoomLink}` }) }).catch(() => null)
+      : await fetch('/api/chat/conversations/' + convoId + '/zoom-link-send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ channel: way }) }).catch(() => null);
+    closeVideoChoice();
+    if (!res || !res.ok) {
+      const d = res ? await res.json().catch(() => ({})) : {};
+      await alertDialog(d.error || 'Could not send the Zoom link.');
+      return;
+    }
+    if (way === 'message') refreshThread(true);
+    else {
+      const t = document.createElement('div');
+      t.textContent = way === 'sms' ? 'Zoom link texted' : 'Zoom link emailed';
+      t.style.cssText = 'position:fixed;left:50%;bottom:110px;transform:translateX(-50%);z-index:9999;background:rgba(20,20,26,0.95);border:1px solid var(--pra-border);color:#fff;padding:8px 16px;border-radius:999px;font-size:.82rem;pointer-events:none';
+      document.body.appendChild(t);
+      setTimeout(() => t.remove(), 1800);
+    }
+  };
   document.body.appendChild(el);
   videoChoiceEl = el;
-  el.querySelector('.vc-chat').onclick = () => { closeVideoChoice(); startCall(); };
-  if (zoomLink) el.querySelector('.vc-zoom').onclick = async () => {
-    closeVideoChoice();
-    if (!activeConvoId) return;
-    const text = `Here's my Zoom link for our session: ${zoomLink}`;
-    const res = await fetch('/api/chat/conversations/' + activeConvoId + '/messages', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text })
-    }).catch(() => null);
-    if (!res || !res.ok) { await alertDialog('Could not send the Zoom link.'); return; }
-    refreshThread(true);
-  };
+  showMain();
   setTimeout(() => { document.addEventListener('mousedown', onVideoChoiceOutside, true); document.addEventListener('touchstart', onVideoChoiceOutside, true); }, 0);
 }
 
