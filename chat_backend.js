@@ -9,7 +9,7 @@ import { fileURLToPath } from "url";
 import { tmpdir } from "os";
 import { randomUUID, randomBytes, scryptSync, timingSafeEqual, createHash } from "crypto";
 import { request as httpsRequest } from "https";
-import { execFileSync, execFile } from "child_process";
+import { execFileSync, execFile, spawn } from "child_process";
 import { Readable } from "stream";
 import { pipeline } from "stream/promises";
 import * as fsPromises from "fs/promises";
@@ -5809,55 +5809,8 @@ async function uploadRecordingPoster(videoPath, label, accessToken) {
     return r.id || null;
   } catch (e) { console.error("[recording poster]", e.message); return null; }
 }
-// Older recordings: one at a time, download -> remux -> replace the Drive
-// file's content (same file id, Drive keeps the old revision) -> poster on
-// every message that shows it. Progress in chat_recording_fix.json so a
-// restart picks up where it left off.
-let recordingFixRunning = false;
-async function fixOldCallRecordings() {
-  if (recordingFixRunning) return;
-  recordingFixRunning = true;
-  const STATE = "chat_recording_fix.json";
-  try {
-    const state = readJson(STATE, { done: {}, failed: {} });
-    const recFolder = getConfig().callRecordingsFolderId;
-    const seen = new Set();
-    for (const row of MessagesDB.findPosterlessRecordingVideos()) {
-      const fileId = row.driveFileId;
-      if (seen.has(fileId) || state.done[fileId] || (state.failed[fileId] || 0) >= 2) continue;
-      seen.add(fileId);
-      const src = join(tmpdir(), `recfix-${fileId}.mp4`);
-      let out = null;
-      try {
-        const accessToken = await getDriveAccessToken();
-        const meta = await (await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?supportsAllDrives=true&fields=name,parents,trashed`, { headers: { Authorization: `Bearer ${accessToken}` } })).json();
-        if (meta.trashed || !(meta.parents || []).includes(recFolder)) { state.done[fileId] = "skip"; writeJson(STATE, state); continue; }
-        const dl = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media&supportsAllDrives=true`, { headers: { Authorization: `Bearer ${accessToken}` } });
-        if (!dl.ok || !dl.body) throw new Error("download " + dl.status);
-        await pipeline(Readable.fromWeb(dl.body), createWriteStream(src));
-        out = await remuxFastStart(src);
-        if (!out) throw new Error("remux failed");
-        const poster = await uploadRecordingPoster(out, String(meta.name || "CALL").replace(/\.mp4$/i, ""), accessToken);
-        const tok2 = await getDriveAccessToken();
-        const up = await fetch(`https://www.googleapis.com/upload/drive/v3/files/${fileId}?uploadType=media&supportsAllDrives=true`, {
-          method: "PATCH", headers: { Authorization: `Bearer ${tok2}`, "Content-Type": "video/mp4", "Content-Length": String(statSync(out).size) },
-          body: Readable.toWeb(createReadStream(out)), duplex: "half",
-        });
-        if (!up.ok) throw new Error("replace " + up.status + " " + (await up.text()).slice(0, 200));
-        try { unlinkSync(mediaCachePath(fileId)); } catch {} try { unlinkSync(mediaCachePath(fileId) + ".json"); } catch {}
-        if (poster) for (const m of MessagesDB.findMessagesByDriveFileId(fileId)) MessagesDB.updateMessageFields(m.id, { posterFileId: poster });
-        state.done[fileId] = new Date().toISOString();
-        console.log("[recording fix] done", fileId, meta.name);
-      } catch (e) {
-        state.failed[fileId] = (state.failed[fileId] || 0) + 1;
-        console.error("[recording fix] failed", fileId, e.message);
-      } finally {
-        try { unlinkSync(src); } catch {} if (out) { try { unlinkSync(out); } catch {} }
-        writeJson(STATE, state);
-      }
-    }
-  } finally { recordingFixRunning = false; }
-}
+// Older recordings are fixed by tools/fix_recordings.cjs (spawned at boot below).
+
 // A deploy/restart kills an in-progress archive (it runs in the background
 // after the call ends) with nothing to retry it. On boot, pick up any call
 // from the last 3 days that recorded but was never archived or given up on.
@@ -5875,7 +5828,16 @@ async function resumeCallRecordings() {
 // Daily key and must never pull -- and then delete -- a real recording.
 if (process.env.RAILWAY_VOLUME_MOUNT_PATH) {
   setTimeout(() => { resumeCallRecordings().catch(e => console.error("[call recording] resume failed", e.message)); }, 20000);
-  setTimeout(() => { fixOldCallRecordings().catch(e => console.error("[recording fix]", e.message)); }, 90000);
+  // Old recordings: fixed in a separate worker process (the busy main
+  // thread downloaded at ~0.6 MB/s). See tools/fix_recordings.cjs.
+  setTimeout(() => {
+    try {
+      const cfg = getConfig();
+      if (!cfg.callRecordingsFolderId || !cfg.chatImagesFolderId) return;
+      const w = spawn(process.execPath, [join(__dirname, "tools", "fix_recordings.cjs"), DATA_DIR, FFMPEG_EXE, cfg.callRecordingsFolderId, cfg.chatImagesFolderId], { stdio: ["ignore", "inherit", "inherit"], env: process.env });
+      w.on("exit", (code) => console.log("[recording fix] worker exited", code));
+    } catch (e) { console.error("[recording fix] spawn", e.message); }
+  }, 60000);
 }
 
 // ── Route handler ────────────────────────────────────────────────────────
