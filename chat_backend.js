@@ -8875,7 +8875,7 @@ export async function handleChatRequest(req, res, url) {
       const f = contentFilterFromUrl(url);
       const [youtube, drive] = await Promise.all([
         f.src === "drive" ? Promise.resolve([]) : searchYouTube(q, q ? 60 : 40, f).catch(e => { console.error("[content yt]", e.message); return []; }),
-        q && f.src !== "youtube" ? searchDriveVideos(q).catch(e => { console.error("[content drive]", e.message); return []; }) : Promise.resolve([]),
+        (q || f.src === "drive") && f.src !== "youtube" ? searchDriveVideos(q).catch(e => { console.error("[content drive]", e.message); return []; }) : Promise.resolve([]),
       ]);
       return sendJson(res, 200, { youtube, drive });
     }

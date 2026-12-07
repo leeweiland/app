@@ -7105,13 +7105,13 @@ async function loadMkVideos(q) {
       <div class="mk-video-title">${escapeHtml(v.title)}</div>
     </div>`;
   let html = '';
-  if (!q && mkVideoFilter.src === 'drive') html = '';
+  if (!q && mkVideoFilter.src === 'drive') html = drive.length ? `<div class="mk-label">Recent uploads</div>` + drive.map(card).join('') : '';
   else if (!q) html = yt.length ? `<div class="mk-label">Newest on YouTube</div>` + yt.map(card).join('') : '';
   else {
     if (yt.length) html += `<div class="mk-label">YouTube</div>` + yt.map(card).join('');
     if (drive.length) html += `<div class="mk-label">Google Drive</div>` + drive.map((v, i) => card(v, yt.length + i)).join('');
   }
-  list.innerHTML = html || `<div class="mk-empty">${q ? 'No videos match' : mkVideoFilter.src === 'drive' ? 'Type to search Drive' : 'No videos yet'}</div>`;
+  list.innerHTML = html || `<div class="mk-empty">${q ? 'No videos match' : mkVideoFilter.src === 'drive' ? 'No Drive videos found' : 'No videos yet'}</div>`;
   scroll.scrollTop = 0;
   list.querySelectorAll('.mk-video').forEach(el => el.onclick = () => {
     const v = mkVideoItems[Number(el.dataset.i)];
