@@ -49,7 +49,9 @@ window.PRALinkify = (function () {
       const title = !isEmail && opts && opts.appTitle ? opts.appTitle(href) : null;
       if (title) return `${pre}<a href="${href}" class="bubble-link">${title}</a>${trailing}`;
       return `${pre}<a href="${href}" target="_blank" rel="noopener noreferrer" class="bubble-link">${clean}</a>${trailing}`;
-    }).replace(/\u0000(\d+)\u0000/g, (m, i) => named[+i]);
+    // A marker this call didn't make (chat.html's own named links) is left for
+    // its caller to restore -- swapping it here printed "undefined".
+    }).replace(/\u0000(\d+)\u0000/g, (m, i) => named[+i] ?? m);
   };
 })();
 
