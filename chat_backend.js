@@ -10044,9 +10044,8 @@ export async function handleChatRequest(req, res, url) {
         // meant any mixed group silently fell through to the per-coach/
         // Online path instead.
         const isGymBooking = recipients.some(r => r.role === "gym");
-        if (isGymBooking && !apptCfg.gymCalendarId) {
-          return sendJson(res, 400, { error: "Ask an admin to set the Gym 90 Minute Training Block calendar ID in Admin Settings first." });
-        }
+        // Lee 2026-12-07: every session goes on the picked coaches' own
+        // calendars, gym clients included (not the shared gym block calendar).
         const ANCHORAGE = "America/Anchorage";
         const eventTimezone = isGymBooking ? ANCHORAGE : apptCfg.timezone;
         const durationMinutes = reqDuration || apptCfg.defaultDurationMinutes || 15;
@@ -10060,7 +10059,7 @@ export async function handleChatRequest(req, res, url) {
 
         const status = { calendar: null, email: null, sms: null };
         const googleEventIds = [], googleEventLinks = [];
-        const calendarResults = [];
+        const calendarResults = [], calendarIds = [];
         for (const coach of coaches) {
           try {
             const ev = await createCalendarEvent({
@@ -10068,12 +10067,11 @@ export async function handleChatRequest(req, res, url) {
               description: `Scheduled from PRA Chat.`,
               startISO, durationMinutes,
               attendees: recipients.map(r => ({ email: r.email, name: `${r.first} ${r.last}` })),
-              timezone: eventTimezone, calendarId: isGymBooking ? apptCfg.gymCalendarId : (coach.calendarEmail || coach.email),
+              timezone: eventTimezone, calendarId: coach.calendarEmail || coach.email,
             });
-            googleEventIds.push(ev.id); googleEventLinks.push(ev.htmlLink);
+            googleEventIds.push(ev.id); googleEventLinks.push(ev.htmlLink); calendarIds.push(coach.calendarEmail || coach.email);
             calendarResults.push({ ok: true });
           } catch (e) { calendarResults.push({ ok: false, error: e.message }); }
-          if (isGymBooking) break; // one shared calendar — one event, not one per coach
         }
         status.calendar = calendarResults.length === 1 ? calendarResults[0]
           : calendarResults.every(r => r.ok) ? { ok: true }
@@ -10147,7 +10145,7 @@ export async function handleChatRequest(req, res, url) {
           coachId: coaches[0].id, coachIds: coaches.map(c => c.id),
           clientIds: recipients.map(r => r.id), startISO, durationMinutes, isGym: isGymBooking,
           ...(pickedClientTz && !isGymBooking ? { clientTimezone: pickedClientTz } : {}),
-          googleEventId: googleEventIds[0] || null, googleEventIds, status, createdAt: msg.createdAt,
+          googleEventId: googleEventIds[0] || null, googleEventIds, calendarIds, status, createdAt: msg.createdAt,
         });
         writeJson("chat_appointments.json", appointments);
 
@@ -10334,7 +10332,14 @@ export async function handleChatRequest(req, res, url) {
             // up by index; falls back to the single legacy googleEventId for
             // appointments booked before multi-coach scheduling existed.
             const eventIds = deleted.googleEventIds?.length ? deleted.googleEventIds : (deleted.googleEventId ? [deleted.googleEventId] : []);
-            if (deleted.isGym) {
+            if (appt?.calendarIds?.length) {
+              // Newer bookings record exactly which calendar each event is on.
+              eventIds.forEach((eventId, i) => {
+                const calendarId = appt.calendarIds[i];
+                if (calendarId) deleteCalendarEvent({ eventId, calendarId })
+                  .catch(e => console.error("[appt cancel] calendar delete failed", e.message));
+              });
+            } else if (deleted.isGym) {
               // Gym events are always created on the shared gym calendar
               // (apptCfg.gymCalendarId), never on an individual coach's
               // calendar — deleting must target the same calendar it was
