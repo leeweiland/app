@@ -6526,8 +6526,13 @@ export async function handleChatRequest(req, res, url) {
     try {
       const contactId = await crmFindContactId(student.email, student.phone);
       if (!contactId) return sendJson(res, 404, { error: `No CRM contact matches ${student.email || student.phone || "this student"}` });
-      const body = `Hey ${student.first || ""}, here's my Zoom link for our session: ${zoomLink}`.replace(/Hey ,/, "Hey,");
-      const r = await crmFetch("/api/inbox/send", { method: "POST", body: JSON.stringify({ contactId, channel, subject: "Zoom link for our session", body }),
+      // Wording + footer from the CRM's Settings > FlipSide (zoom* templates).
+      let fs = {};
+      try { const sr = await crmFetch("/api/flipside/settings"); if (sr.ok) fs = (await sr.json()).settings || {}; } catch {}
+      const fill = (t) => String(t || "").replace(/\{me\}/g, String(me.first || "").trim() || "your coach").replace(/\{first\}/g, String(student.first || "").trim()).replace(/\{link\}/g, zoomLink).replace(/Hey ,/g, "Hey,");
+      const body = fill(channel === "sms" ? fs.zoomSms : fs.zoomEmailBody) || `Here's my Zoom link for our session: ${zoomLink}`;
+      const subject = fill(fs.zoomEmailSubject) || "Zoom link for our session";
+      const r = await crmFetch("/api/inbox/send", { method: "POST", body: JSON.stringify({ contactId, channel, subject, body, ...(channel === "email" && fs.footerTemplateId ? { footerTemplateId: fs.footerTemplateId } : {}) }),
         headers: { "x-pra-app-actor": `${me.first || ""} ${me.last || ""}`.trim(), "x-pra-app-actor-email": me.email || "" } });
       const d = await r.json().catch(() => ({}));
       if (r.status === 401 || r.status === 403) return sendJson(res, 502, { error: `${me.email || "Your email"} isn't a CRM user, so the CRM can't send as you` });

@@ -9158,8 +9158,8 @@ let pendingIncomingCallName = '';
 // needs to stop it too.
 let recordingStarted = false;
 
-// Video Call button -> Flipside (this in-app call) or Zoom (send my Zoom
-// link by message / SMS / email). Lee 2026-12-06: Flipside is the glowing pick, Zoom
+// Video Call button -> FlipSide (this in-app call) or Zoom (send my Zoom
+// link by message / SMS / email). Lee 2026-12-06: FlipSide is the glowing pick, Zoom
 // the darkened fallback. Joining a call that's already live skips the ask.
 let videoChoiceEl = null;
 function closeVideoChoice() {
@@ -9182,7 +9182,7 @@ function onVideoCallBtn(e) {
   const fit = () => { el.style.top = Math.max(8, Math.min(r.bottom + 6, window.innerHeight - el.offsetHeight - 8)) + 'px'; };
   const showMain = () => {
     el.innerHTML = `
-      <button type="button" class="vc-chat"><b>Flipside</b><span>Video call right here in the app</span></button>
+      <button type="button" class="vc-chat"><b>FlipSide</b><span>Video call right here in the app</span></button>
       <button type="button" class="vc-zoom"${zoomLink ? '' : ' disabled'}><b>Zoom</b><span>${zoomLink ? 'Send them your Zoom link' : 'No Zoom link on your account'}</span></button>`;
     el.querySelector('.vc-chat').onclick = () => { closeVideoChoice(); startCall(); };
     if (zoomLink) el.querySelector('.vc-zoom').onclick = showZoomWays;
