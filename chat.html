@@ -898,7 +898,7 @@
   /* Handwriting-font step callouts — a plain label, no arrow (removed per
      feedback: felt cluttered, and the label alone next to the thing it
      describes reads clearly enough on its own). */
-  .camera-handwritten { font-family: 'Caveat', cursive; font-size: 1.7rem; font-weight: 700; color: #fff; text-shadow: 0 2px 6px rgba(0,0,0,0.7); line-height: 1.1; }
+  .camera-handwritten { font-family: "Century Gothic", Poppins, "Trebuchet MS", sans-serif; font-size: 1.05rem; font-weight: 700; color: #fff; text-shadow: 0 2px 6px rgba(0,0,0,0.7); line-height: 1.2; }
   .camera-callout { position: absolute; z-index: 2; pointer-events: none; }
   /* Was bottom:128px — only 10px above the Photo/Video toggle (bottom:118px,
      ~38px tall), so the callout text sat directly on top of it, obscuring
@@ -911,6 +911,10 @@
      partly behind it instead of fully on-screen. */
   .camera-untrimmed-confirm { position: relative; padding: 16px 20px max(26px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; background: linear-gradient(0deg, rgba(0,0,0,0.55), transparent); }
   .camera-untrimmed-actions { display: flex; gap: 12px; width: 100%; }
+  /* Lee 2026-12-07: one short line + Yes, Send beside it; the trim bar stays up top, ready. */
+  #cameraUntrimmedConfirm { flex-direction: row; text-align: left; gap: 14px; padding-top: 10px; }
+  #cameraUntrimmedConfirm .camera-handwritten { flex: 1; }
+  #cameraSendAnywayBtn { flex: 0 0 auto; padding: 10px 20px; }
   .camera-untrimmed-actions .pra-btn { flex: 1; }
   /* Permanent outer glow (not just on :hover like .pra-btn) so it reads at
      a glance next to Go Trim's now-solid fill. */
@@ -1829,7 +1833,7 @@
       <button class="camera-close-btn" id="cameraReviewCloseBtn" title="Cancel">✕</button>
       <div class="camera-trim-wrap" id="cameraTrimWrap" style="display:none">
         <div class="camera-callout camera-callout-step2">
-          <div class="camera-handwritten" id="cameraTrimStepLabel">Step 2: Trim Your Training Clip 👇</div>
+          <div class="camera-handwritten" id="cameraTrimStepLabel">Step 2: Trim Your Clip 👇</div>
         </div>
         <div class="camera-trim-track-clip" id="cameraTrimTrackClip">
           <div class="camera-trim-track" id="cameraTrimTrack">
@@ -1848,7 +1852,7 @@
       <div class="camera-review-actions" id="cameraReviewActions">
         <button class="pra-btn pra-btn-ghost" id="cameraRetakeBtn" type="button">Retake</button>
         <div class="camera-callout camera-callout-step3">
-          <div class="camera-handwritten" id="cameraSendStepLabel">Step 3: Send your training clip to your Coach.</div>
+          <div class="camera-handwritten" id="cameraSendStepLabel">Step 3: Send it</div>
         </div>
         <button class="pra-btn" id="cameraSendBtn" type="button">Send</button>
       </div>
@@ -1858,11 +1862,8 @@
            right before the clip actually goes out, rather than silently
            sending the full untrimmed clip. -->
       <div class="camera-untrimmed-confirm" id="cameraUntrimmedConfirm" style="display:none">
-        <div class="camera-handwritten">If you didn't trim your video and need to, please do that real quick, it helps your Coaches tremendously. Thanks! 🙂</div>
-        <div class="camera-untrimmed-actions">
-          <button class="pra-btn" id="cameraGoTrimBtn" type="button">Go Trim</button>
-          <button class="pra-btn pra-btn-outline camera-glow-btn" id="cameraSendAnywayBtn" type="button">Send</button>
-        </div>
+        <div class="camera-handwritten">Sure you don't want to trim?</div>
+        <button class="pra-btn camera-glow-btn" id="cameraSendAnywayBtn" type="button">Yes, Send</button>
       </div>
       <!-- Gym capture only (coach/admin, opened from the header camera icon --
            not tied to an open conversation) -- Send leads here instead of
@@ -4831,6 +4832,9 @@ function patchVolatileBubbleParts(row, m) {
 // creates with the same feedGroupId server-side — this collapses consecutive
 // runs of them back into one array each, so renderMessages can render one
 // WhatsApp-style grid bubble per batch instead of N separate bubbles.
+// A video's link changes once it gets a poster: call recordings are re-saved
+// in place (same Drive id) when fixed, and the old bytes are cached forever.
+function vMediaSrc(m) { return `/api/chat/media/${m.driveFileId}` + (m.posterFileId ? `?p=${encodeURIComponent(m.posterFileId)}` : ''); }
 function groupMessagesForRender(messages) {
   const groups = [];
   let i = 0;
@@ -5239,7 +5243,7 @@ function renderBubble(m, convo) {
   else if (m.type === 'gif') content = `<div class="bubble gif">${senderLabel}${forwardedLabel}${replyQuote}<img src="${m.text}"/></div>`;
   else if (m.type === 'image') content = `<div class="bubble media">${senderLabel}${forwardedLabel}${replyQuote}<img data-src="/api/chat/media/${m.driveFileId}"/></div>`;
   else if (m.type === 'video' && !m.driveFileId) content = `<div class="bubble media video-wrap">${senderLabel}${forwardedLabel}${replyQuote}${videoProcessingHtml(m)}</div>`;
-  else if (m.type === 'video') content = `<div class="bubble media video-wrap">${senderLabel}${forwardedLabel}${replyQuote}<div class="vbox"><video data-src="/api/chat/media/${m.driveFileId}#t=0.5"${m.posterFileId ? ` poster="/api/chat/media/${m.posterFileId}"` : ''} preload="metadata" playsinline></video><button class="expand-video-btn" title="Expand">⤢</button><div class="vc"><button type="button" class="vc-play" aria-label="Play"></button><div class="vc-track"><div class="vc-fill"></div><div class="vc-knob"></div></div></div></div></div>`;
+  else if (m.type === 'video') content = `<div class="bubble media video-wrap">${senderLabel}${forwardedLabel}${replyQuote}<div class="vbox"><video data-src="${vMediaSrc(m)}#t=0.5"${m.posterFileId ? ` poster="/api/chat/media/${m.posterFileId}"` : ''} preload="metadata" playsinline></video><button class="expand-video-btn" title="Expand">⤢</button><div class="vc"><button type="button" class="vc-play" aria-label="Play"></button><div class="vc-track"><div class="vc-fill"></div><div class="vc-knob"></div></div></div></div></div>`;
   else if (m.type === 'appointment') content = renderApptBubble(m, senderLabel, sender);
   else if (m.type === 'call') content = renderCallBubble(m, senderLabel);
   else content = '';
@@ -6240,7 +6244,6 @@ function setupCameraCapture() {
   document.getElementById('cameraShutterBtn').onclick = onCameraShutterClick;
   document.getElementById('cameraRetakeBtn').onclick = retakeCameraCapture;
   document.getElementById('cameraSendBtn').onclick = onCameraSendClick;
-  document.getElementById('cameraGoTrimBtn').onclick = () => showUntrimmedConfirm(false);
   document.getElementById('cameraSendAnywayBtn').onclick = () => { showUntrimmedConfirm(false); onCameraTrimConfirmed(); };
   document.getElementById('cameraGymLabelBackBtn').onclick = () => showGymLabelStep(false);
   document.getElementById('cameraGymLabelNextBtn').onclick = () => {
@@ -6352,9 +6355,9 @@ async function openCameraCapture(startMode) {
   } else {
     cameraShootMode = startMode === 'video' ? 'video' : 'photo';
     setCameraShootMode(cameraShootMode);
-    document.getElementById('cameraSendStepLabel').textContent = 'Step 3: Send your training clip to your Coach.';
+    document.getElementById('cameraSendStepLabel').textContent = 'Step 3: Send it';
   }
-  document.getElementById('cameraTrimStepLabel').textContent = 'Step 2: Trim Your Training Clip 👇';
+  document.getElementById('cameraTrimStepLabel').textContent = 'Step 2: Trim Your Clip 👇';
   document.getElementById('cameraRetakeBtn').style.display = '';
   await startCameraStream();
 }
@@ -6379,8 +6382,8 @@ function openUploadTrimFlow(file) {
   showGymDestinationStep(false);
   document.getElementById('cameraReviewVideo').controls = false;
   document.getElementById('cameraGymThumbnailNote').style.display = 'none';
-  document.getElementById('cameraTrimStepLabel').textContent = 'Step 1: Trim Your Training Clip 👇';
-  document.getElementById('cameraSendStepLabel').textContent = 'Step 2: Send Your Training Clip To Your Coach.';
+  document.getElementById('cameraTrimStepLabel').textContent = 'Step 1: Trim Your Clip 👇';
+  document.getElementById('cameraSendStepLabel').textContent = 'Step 2: Send it';
   document.getElementById('cameraRetakeBtn').style.display = 'none';
   cameraCapturedBlob = file;
   cameraCapturedIsVideo = true;
@@ -8017,7 +8020,7 @@ function startVideoReply(mid) {
   // something shows right away; then it plays as soon as it opens.
   player.poster = m.posterFileId ? `/api/chat/media/${m.posterFileId}` : '';
   player.preload = 'auto';
-  player.src = `/api/chat/media/${m.driveFileId}`;
+  player.src = vMediaSrc(m);
   player.load();
   player._seekTo = null;
   player.muted = false; // a muted fallback from a previous open doesn't stick
@@ -8800,7 +8803,7 @@ async function openMediaGallery() {
   const d = await r.json();
   document.getElementById('mediaModalTitle').textContent = 'Shared Media';
   const items = (d.media || []).filter(m => m.driveFileId && (m.type === 'video' || m.type === 'image'))
-    .map(m => ({ type: m.type, src: `/api/chat/media/${m.driveFileId}`, fileId: m.driveFileId, mid: m.id, poster: m.posterFileId ? `/api/chat/media/${m.posterFileId}` : '', at: m.createdAt }))
+    .map(m => ({ type: m.type, src: m.type === 'video' ? vMediaSrc(m) : `/api/chat/media/${m.driveFileId}`, fileId: m.driveFileId, mid: m.id, poster: m.posterFileId ? `/api/chat/media/${m.posterFileId}` : '', at: m.createdAt }))
     .sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
   showMediaFeed('mediaGrid', items, '<div class="empty-hint">No media shared yet.</div>');
   openModal('mediaModal');
