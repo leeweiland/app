@@ -1003,6 +1003,11 @@
   .video-choice .vc-chat:hover { background: #18a6ff; box-shadow: 0 0 20px 2px rgba(0,155,255,.85); }
   .video-choice .vc-zoom { background: #0e0e12; color: #8a8a96; border: 1px solid #23232b; }
   .video-choice .vc-zoom span { color: #5f5f6a; }
+  .video-choice .vc-zbtn { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 10px; text-align: left; cursor: pointer; text-decoration: none; background: #0b0b0f; color: #9a9aa6; border: 1px solid #202028; }
+  .video-choice .vc-zbtn span { color: #5c5c68; }
+  .video-choice .vc-zbtn:hover:not(:disabled) { background: #121218; color: #c4c4ce; border-color: #2c2c36; }
+  .video-choice .vc-zbtn:disabled { opacity: .5; cursor: default; }
+  .video-choice > .vc-note { padding: 0 4px 2px; }
   .video-choice .vc-note { font-style: normal; font-size: .68rem; font-weight: 700; color: #ff9f43; margin-top: 3px; }
   .video-choice .vc-zoom:hover:not(:disabled) { background: #15151b; color: #b4b4c0; }
   .video-choice .vc-zoom:disabled { opacity: .55; cursor: default; }
@@ -9245,16 +9250,30 @@ function onVideoCallBtn(e) {
   const showMain = () => {
     el.innerHTML = `
       <button type="button" class="vc-chat"><b>FlipSide</b><span>Video call right here in the app</span></button>
-      <button type="button" class="vc-zoom"${zoomLink ? '' : ' disabled'}><b>Zoom</b><span>${zoomLink ? 'Sends your Zoom link by message, text and email' : 'No Zoom link on your account'}</span><em class="vc-note">Backup only. Use FlipSide.</em></button>`;
+      <button type="button" class="vc-zoom"${zoomLink ? '' : ' disabled'}><b>Zoom</b><span>${zoomLink ? 'Start or send your Zoom' : 'No Zoom link on your account'}</span><em class="vc-note">Backup only. Use FlipSide.</em></button>`;
     el.querySelector('.vc-chat').onclick = () => { closeVideoChoice(); startCall(); };
     if (zoomLink) el.querySelector('.vc-zoom').onclick = showZoomWays;
     fit();
   };
-  // Zoom -> sends the link in this chat, by text and by email, all at once
-  // (Lee, 2026-12-07; was a Message / SMS / Email sub-menu).
-  const showZoomWays = async () => {
+  // Zoom -> a second panel (Lee, 2026-12-07): FlipSide (bright, the real
+  // pick), then darker Start Zoom (opens your Zoom room) and Send Zoom
+  // (link by message + text + email at once). Nothing sends on the first tap.
+  const showZoomWays = () => {
+    el.innerHTML = `
+      <div class="vc-head"><button type="button" class="vc-back">&larr;</button>Zoom</div>
+      <button type="button" class="vc-chat vc-fs"><b>FlipSide</b><span>Do the call through FlipSide instead</span></button>
+      <a class="vc-zbtn" href="${escapeHtml(zoomLink)}" target="_blank" rel="noopener noreferrer"><b>Start Zoom</b><span>Opens your Zoom room</span></a>
+      <button type="button" class="vc-zbtn vc-zsend"><b>Send Zoom</b><span>Your Zoom link by message, text and email</span></button>
+      <em class="vc-note">Backup only. Use FlipSide.</em>`;
+    el.querySelector('.vc-back').onclick = showMain;
+    el.querySelector('.vc-fs').onclick = () => { closeVideoChoice(); startCall(); };
+    el.querySelector('a.vc-zbtn').onclick = () => setTimeout(closeVideoChoice, 0);
+    el.querySelector('.vc-zsend').onclick = sendZoomAll;
+    fit();
+  };
+  const sendZoomAll = async () => {
     if (!activeConvoId) return;
-    const zb = el.querySelector('.vc-zoom');
+    const zb = el.querySelector('.vc-zsend');
     el.querySelectorAll('button').forEach(x => { x.disabled = true; });
     zb.querySelector('span').textContent = 'Sending by message, text and email...';
     const convoId = activeConvoId;
