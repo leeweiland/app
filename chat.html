@@ -4823,7 +4823,8 @@ function groupMessagesForRender(messages) {
   let i = 0;
   while (i < messages.length) {
     const m = messages[i];
-    if (m.feedGroupId) {
+    // Lee 2026-12-07: no more grids -- every file in a multi-upload is its own bubble.
+    if (false && m.feedGroupId) {
       let j = i + 1;
       while (j < messages.length && messages[j].feedGroupId === m.feedGroupId) j++;
       groups.push(messages.slice(i, j));

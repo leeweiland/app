@@ -9830,7 +9830,7 @@ export async function handleChatRequest(req, res, url) {
             req.pipe(bb);
           }).then(async (uploads) => {
             const results = await Promise.all(uploads);
-            const feedGroupId = results.length > 1 ? randomUUID() : null;
+            const feedGroupId = null; // each file of a multi-upload is its own message (Lee 2026-12-07)
             const now = Date.now();
             const toInsert = [];
             results.forEach((r, i) => {
