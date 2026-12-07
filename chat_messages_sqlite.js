@@ -358,6 +358,10 @@ export function getConversationMedia(conversationId) {
 // filter at all (any attachment type counts).
 // Every message using this Drive file -- a bulk send or forward makes many
 // copies (one per chat) all pointing at the same file.
+// Call recordings saved before they got a poster (newest first).
+export function findPosterlessRecordingVideos() {
+  return db.prepare("SELECT id, driveFileId, createdAt FROM messages WHERE type = 'video' AND posterFileId IS NULL AND driveFileId IS NOT NULL AND driveFileName IS NOT NULL AND name LIKE '% ____-__-__.mp4' ORDER BY createdAt DESC").all();
+}
 export function findMessagesByDriveFileId(driveFileId) {
   return db.prepare("SELECT * FROM messages WHERE driveFileId = ?").all(driveFileId).map(rowToMessage);
 }
