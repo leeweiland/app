@@ -58,7 +58,7 @@
       tx.onabort = () => reject(tx.error);
     }));
   }
-  const persistable = (j) => ({ id: j.id, convoId: j.convoId, file: j.file, name: j.name, type: j.type, size: j.size, trimStart: j.trimStart, trimEnd: j.trimEnd, kata: j.kata, replyToId: j.replyToId, createdAt: j.createdAt, uploadId: j.uploadId, key: j.key });
+  const persistable = (j) => ({ id: j.id, convoId: j.convoId, file: j.file, name: j.name, type: j.type, size: j.size, trimStart: j.trimStart, trimEnd: j.trimEnd, kata: j.kata, replyToId: j.replyToId, caption: j.caption, createdAt: j.createdAt, uploadId: j.uploadId, key: j.key });
   const save = (j) => idb('readwrite', s => s.put(persistable(j))).catch(e => console.warn('[uploads] not saved for later', e && e.message));
   const forget = (id) => idb('readwrite', s => s.delete(id)).catch(() => {});
 
@@ -192,7 +192,7 @@
       catch (e) { if (e.status !== 404) throw e; j.uploadId = null; j.key = null; } // server lost it (redeploy): start this file over
     }
     const st = await api('POST', `/api/chat/conversations/${j.convoId}/uploads`, {
-      clientId: j.id, name: j.name, mimeType: j.type, size: j.size, kata: !!j.kata, replyToId: j.replyToId || undefined,
+      clientId: j.id, name: j.name, mimeType: j.type, size: j.size, kata: !!j.kata, replyToId: j.replyToId || undefined, caption: j.caption || undefined,
       trimStart: j.trimStart, trimEnd: j.trimEnd,
     });
     j.uploadId = st.uploadId; j.key = st.key;
@@ -318,7 +318,9 @@
       const j = {
         id: (crypto.randomUUID ? crypto.randomUUID() : String(now) + Math.random().toString(16).slice(2)),
         convoId, file: f, name: opts.name || f.name || 'upload', type: typeOf(f), size: f.size,
-        trimStart: opts.trimStart, trimEnd: opts.trimEnd, kata: !!opts.kata, replyToId: i === 0 ? (opts.replyToId || undefined) : undefined, createdAt: now + i,
+        trimStart: opts.trimStart, trimEnd: opts.trimEnd, kata: !!opts.kata, replyToId: i === 0 ? (opts.replyToId || undefined) : undefined,
+        // Typed message rides under the last file, in the same bubble (Lee 2026-12-07).
+        caption: i === files.length - 1 ? (opts.caption || undefined) : undefined, createdAt: now + i,
       };
       jobs.set(j.id, j);
       save(j);

@@ -218,6 +218,7 @@
   .vr-shot-meta { display: flex; flex-direction: column; gap: 6px; font-size: .78rem; padding-top: 4px; }
   .vr-shot-time { color: #fff; font-weight: 700; cursor: pointer; text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 2px; }
   .vr-actions .pra-btn { flex: 1; }
+  .bubble.media .media-caption { padding: 8px 10px 4px; white-space: pre-wrap; word-break: break-word; line-height: 1.35; }
   /* Desktop (Lee 2026-12-07): a centered, reasonably sized player instead of
      edge-to-edge; note box with + Timestamp beside it; normal-size Cancel /
      Send on the right instead of two half-screen bars. */
@@ -4834,6 +4835,11 @@ function patchVolatileBubbleParts(row, m) {
 // WhatsApp-style grid bubble per batch instead of N separate bubbles.
 // A video's link changes once it gets a poster: call recordings are re-saved
 // in place (same Drive id) when fixed, and the old bytes are cached forever.
+// The message typed with a photo/video, shown under it in the same bubble.
+function mediaCaptionHtml(m, convo) {
+  if (!m.text) return '';
+  return `<div class="media-caption" data-text="${escapeHtml(m.text)}">${linkifyUrls(linkifyMentions(escapeHtml(m.text), convo))}</div>`;
+}
 function vMediaSrc(m) { return `/api/chat/media/${m.driveFileId}` + (m.posterFileId ? `?p=${encodeURIComponent(m.posterFileId)}` : ''); }
 function groupMessagesForRender(messages) {
   const groups = [];
@@ -5241,9 +5247,9 @@ function renderBubble(m, convo) {
   }
   if (m.type === 'voice') content = `<div class="bubble voice" data-text="${escapeHtml(m.text || '')}">${senderLabel}${forwardedLabel}${replyQuote}${window.PRAVoicePlayer ? PRAVoicePlayer.html({ src: `/api/chat/media/${m.driveFileId}`, peaks: m.waveform, duration: m.durationSeconds, transcript: m.text && m.text !== 'Voice note' ? m.text : '', label: 'Transcript' }) : `<audio controls src="/api/chat/media/${m.driveFileId}"></audio>`}</div>`;
   else if (m.type === 'gif') content = `<div class="bubble gif">${senderLabel}${forwardedLabel}${replyQuote}<img src="${m.text}"/></div>`;
-  else if (m.type === 'image') content = `<div class="bubble media">${senderLabel}${forwardedLabel}${replyQuote}<img data-src="/api/chat/media/${m.driveFileId}"/></div>`;
-  else if (m.type === 'video' && !m.driveFileId) content = `<div class="bubble media video-wrap">${senderLabel}${forwardedLabel}${replyQuote}${videoProcessingHtml(m)}</div>`;
-  else if (m.type === 'video') content = `<div class="bubble media video-wrap">${senderLabel}${forwardedLabel}${replyQuote}<div class="vbox"><video data-src="${vMediaSrc(m)}#t=0.5"${m.posterFileId ? ` poster="/api/chat/media/${m.posterFileId}"` : ''} preload="metadata" playsinline></video><button class="expand-video-btn" title="Expand">⤢</button><div class="vc"><button type="button" class="vc-play" aria-label="Play"></button><div class="vc-track"><div class="vc-fill"></div><div class="vc-knob"></div></div></div></div></div>`;
+  else if (m.type === 'image') content = `<div class="bubble media${m.text ? ' has-caption' : ''}">${senderLabel}${forwardedLabel}${replyQuote}<img data-src="/api/chat/media/${m.driveFileId}"/>${mediaCaptionHtml(m, convo)}</div>`;
+  else if (m.type === 'video' && !m.driveFileId) content = `<div class="bubble media video-wrap">${senderLabel}${forwardedLabel}${replyQuote}${videoProcessingHtml(m)}${mediaCaptionHtml(m, convo)}</div>`;
+  else if (m.type === 'video') content = `<div class="bubble media video-wrap">${senderLabel}${forwardedLabel}${replyQuote}<div class="vbox"><video data-src="${vMediaSrc(m)}#t=0.5"${m.posterFileId ? ` poster="/api/chat/media/${m.posterFileId}"` : ''} preload="metadata" playsinline></video><button class="expand-video-btn" title="Expand">⤢</button><div class="vc"><button type="button" class="vc-play" aria-label="Play"></button><div class="vc-track"><div class="vc-fill"></div><div class="vc-knob"></div></div></div></div>${mediaCaptionHtml(m, convo)}</div>`;
   else if (m.type === 'appointment') content = renderApptBubble(m, senderLabel, sender);
   else if (m.type === 'call') content = renderCallBubble(m, senderLabel);
   else content = '';
@@ -7294,11 +7300,15 @@ async function sendText() {
   // upload path (sendFiles) has no field for accompanying text, so a typed
   // caption alongside a pasted image just becomes a follow-up text message
   // instead, same as pasting an image then typing and hitting Enter twice.
+  // Lee 2026-12-07: a typed message goes UNDER the photo/video, in the same
+  // bubble (caption on the last file), not as a separate message.
+  let captioned = false;
   if (pendingPasteFiles.length) {
     const files = pendingPasteFiles.slice();
     pendingPasteFiles = [];
     renderPastePreview();
-    await sendFiles(files, { replyToId: takeReply() });
+    captioned = !!text && !pendingGifUrl && !pendingVideo;
+    await sendFiles(files, { replyToId: takeReply(), caption: captioned ? text : undefined });
   }
   if (pendingGifUrl) {
     const gifUrl = pendingGifUrl;
@@ -7325,7 +7335,7 @@ async function sendText() {
       outText = (text ? text + '\n\n' : '') + v.title + '\n' + v.url;
     }
   }
-  const text2 = outText;
+  const text2 = captioned ? '' : outText;
   if (text2) {
     const text = text2;
     await fetch('/api/chat/conversations/' + activeConvoId + '/messages', {
