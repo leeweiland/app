@@ -6748,6 +6748,16 @@ export async function handleChatRequest(req, res, url) {
     });
     if (!mediaUser) { res.writeHead(401); res.end(); return true; }
     const fileId = mediaMatch[1];
+    // A call recording not yet re-saved as a playable fast-start MP4: queue
+    // it for the fix worker (tools/fix_recordings.cjs) the first time anyone
+    // opens or scrolls to it.
+    try {
+      const rm = MessagesDB.findMessageByDriveFileId(fileId);
+      if (rm && rm.type === "video" && !rm.posterFileId && rm.driveFileName && / \d{4}-\d{2}-\d{2}\.mp4$/.test(rm.name || "")) {
+        const q = readJson("chat_recording_fix_queue.json", []);
+        if (!q.includes(fileId)) { q.push(fileId); writeJson("chat_recording_fix_queue.json", q.slice(-500)); }
+      }
+    } catch {}
     // Only allow access if this file is attached to a message in a conversation
     // the requester participates in, or is someone's profile picture.
     const msg = MessagesDB.findMessageByDriveFileId(fileId) || MessagesDB.findMessageByPosterFileId(fileId);

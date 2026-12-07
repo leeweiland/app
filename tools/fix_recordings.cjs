@@ -98,15 +98,25 @@ async function fixOne(db, fileId) {
   }
 }
 
+// Lazy (Lee 2026-12-07): only recordings someone actually scrolls to. The
+// server drops their file ids in chat_recording_fix_queue.json when the
+// video is first requested; this worker stays up and works that queue.
+const QUEUE_FILE = path.join(DATA_DIR, "chat_recording_fix_queue.json");
+function readQueue() { try { const q = JSON.parse(fs.readFileSync(QUEUE_FILE, "utf8")); return Array.isArray(q) ? q : []; } catch { return []; } }
 (async () => {
   const db = new DatabaseSync(path.join(DATA_DIR, "chat_messages.db"));
   try { db.exec("PRAGMA busy_timeout = 10000"); } catch {}
-  // Leftovers from a run the restart killed.
   for (const f of fs.readdirSync(os.tmpdir())) if (f.startsWith("recfix-")) { try { fs.unlinkSync(path.join(os.tmpdir(), f)); } catch {} }
-  const rows = db.prepare("SELECT DISTINCT driveFileId FROM messages WHERE type = 'video' AND posterFileId IS NULL AND driveFileId IS NOT NULL AND driveFileName IS NOT NULL AND name LIKE '% ____-__-__.mp4' ORDER BY createdAt DESC").all();
-  const st = readState();
-  const queue = rows.map(r => r.driveFileId).filter(id => !st.done[id] && (st.failed[id] || 0) < 3);
-  console.log("[recording fix] worker start,", queue.length, "to do");
-  await Promise.all(Array.from({ length: PARALLEL }, async () => { while (queue.length) await fixOne(db, queue.shift()); }));
-  console.log("[recording fix] worker finished");
+  const running = new Set();
+  console.log("[recording fix] worker up (on demand)");
+  for (;;) {
+    const st = readState();
+    for (const id of readQueue()) {
+      if (running.size >= PARALLEL) break;
+      if (running.has(id) || st.done[id] || (st.failed[id] || 0) >= 3) continue;
+      running.add(id);
+      fixOne(db, id).finally(() => running.delete(id));
+    }
+    await new Promise(r => setTimeout(r, 3000));
+  }
 })().catch(e => { console.error("[recording fix] worker", e.message); process.exit(1); });
