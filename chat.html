@@ -808,7 +808,11 @@
      Personalize dropdown that inserts %FIRSTNAME% / %LASTNAME%. */
   .modal-box.bulk-compose-box { max-width: 760px; }
   .bulk-compose-box #bulkComposeText { min-height: 140px; }
-  .bulk-compose-box .compose-recipients { max-height: 110px; }
+  .bulk-compose-box .compose-recipients { max-height: 130px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .bulk-to { font-weight: 700; margin-right: 2px; }
+  .bulk-tag { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 10px; border-radius: 999px; background: rgba(0,155,255,.14); border: 1px solid rgba(0,155,255,.45); color: #fff; font-size: .76rem; font-weight: 600; white-space: nowrap; }
+  .bulk-tag-x { width: 18px; height: 18px; border-radius: 50%; border: none; background: rgba(255,255,255,.12); color: #fff; font-size: .62rem; line-height: 1; cursor: pointer; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+  .bulk-tag-x:hover { background: #ff3b3b; }
   .bulk-personalize { position: relative; display: inline-block; margin-top: 8px; margin-right: 6px; }
   .bulk-personalize > button { font-size: .72rem; padding: 6px 12px; }
   .bulk-personalize-menu { position: absolute; top: 100%; left: 0; margin-top: 4px; background: var(--pra-panel); border: 1px solid var(--pra-border); border-radius: 8px; padding: 4px; z-index: 5; display: none; min-width: 150px; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
@@ -3256,10 +3260,24 @@ function renderBulkAttachments() {
     renderBulkAttachments();
   });
 }
+// Recipients as tags with an X (Lee 2026-12-07): tap X to leave someone out.
+function renderBulkRecipientTags() {
+  const box = document.getElementById('bulkComposeRecipients');
+  box.innerHTML = '<span class="bulk-to">To:</span>' + Array.from(bulkSelected.entries()).map(([key, t]) =>
+    `<span class="bulk-tag">${escapeHtml(t.name)}<button type="button" class="bulk-tag-x" data-key="${escapeHtml(key)}" title="Remove" aria-label="Remove ${escapeHtml(t.name)}">✕</button></span>`).join('');
+  document.getElementById('bulkComposeSendBtn').disabled = bulkSelected.size === 0;
+}
+document.getElementById('bulkComposeRecipients').addEventListener('click', (e) => {
+  const x = e.target.closest('.bulk-tag-x');
+  if (!x) return;
+  bulkSelected.delete(x.dataset.key);
+  renderBulkRecipientTags();
+  updateBulkSelectBar();
+  renderConvoList();
+});
 function openBulkComposeModal() {
   if (!bulkSelected.size) return;
-  document.getElementById('bulkComposeRecipients').textContent =
-    'To: ' + Array.from(bulkSelected.values()).map(t => t.name).join(', ');
+  renderBulkRecipientTags();
   document.getElementById('bulkComposeText').value = '';
   document.getElementById('bulkComposeStatus').textContent = '';
   bulkFiles = []; bulkGifUrl = null; renderBulkAttachments();
@@ -9285,7 +9303,12 @@ async function subscribePush() {
 // real-time participant events, not the poll.
 let dailyCallObject = null;
 // chat-header.js holds its reload-on-deploy while this is true.
-window.praReloadBlocked = () => !!dailyCallObject || !!cameraStream || (!!cameraRecorder && cameraRecorder.state !== 'inactive');
+// Also never while something is being typed (a deploy wiped Lee's bulk message 12/07).
+window.praReloadBlocked = () => !!dailyCallObject || !!cameraStream || (!!cameraRecorder && cameraRecorder.state !== 'inactive')
+  || document.getElementById('bulkComposeModal')?.classList.contains('show')
+  || !!document.getElementById('textInput')?.value.trim()
+  || !!document.getElementById('videoReplyModal')?.classList.contains('show')
+  || [...document.querySelectorAll('.modal-backdrop.show textarea, .modal-backdrop.show input[type=text]')].some(el => el.value.trim());
 let currentCall = null;          // the call record from the backend, once joined/joining
 let currentCallConvoId = null;
 let callTiles = new Map();       // Daily session_id -> { el, video, avatar, nameEl }
