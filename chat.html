@@ -669,7 +669,7 @@
   .mk-panel { display: none; position: absolute; bottom: calc(100% + 8px); left: 16px; z-index: 20; width: min(580px, calc(100% - 32px)); height: 470px; max-height: 66vh; padding: 10px 10px 0; flex-direction: column; overflow: hidden; }
   .mk-panel.show { display: flex; }
   .mk-sec { display: none; flex: 1 1 auto; min-height: 0; flex-direction: column; }
-  .mk-panel[data-tab="emoji"] .mk-sec[data-sec="emoji"], .mk-panel[data-tab="gif"] .mk-sec[data-sec="gif"], .mk-panel[data-tab="video"] .mk-sec[data-sec="video"], .mk-panel[data-tab="saved"] .mk-sec[data-sec="saved"], .mk-panel[data-tab="attach"] .mk-sec[data-sec="attach"] { display: flex; }
+  .mk-panel[data-tab="emoji"] .mk-sec[data-sec="emoji"], .mk-panel[data-tab="gif"] .mk-sec[data-sec="gif"], .mk-panel[data-tab="video"] .mk-sec[data-sec="video"], .mk-panel[data-tab="saved"] .mk-sec[data-sec="saved"], .mk-panel[data-tab="attach"] .mk-sec[data-sec="attach"], .mk-panel[data-tab="link"] .mk-sec[data-sec="link"] { display: flex; }
   .mk-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; transition: opacity .15s; }
   .mk-search { flex-shrink: 0; width: 100%; margin-bottom: 8px; }
   .mk-label { grid-column: 1 / -1; font-size: .66rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--pra-dim); margin: 4px 2px 0; }
@@ -1514,6 +1514,10 @@
               <button class="pra-btn" id="templateAddBtn" style="width:100%">Save Template</button>
             </div>
             </div>
+            <div class="mk-sec" data-sec="link">
+              <input class="pra-input mk-search" id="mkLinkSearch" placeholder="Search student pages"/>
+              <div class="mk-scroll" id="mkLinkList"></div>
+            </div>
             <div class="mk-sec" data-sec="attach">
               <div class="mk-attach">
                 <button type="button" class="mk-attach-btn" id="mkAttachFiles"><svg viewBox="0 0 24 24" fill="none"><rect x="3" y="4" width="18" height="16" rx="2.5" stroke="#fff" stroke-width="1.6"/><circle cx="9" cy="9.5" r="1.8" stroke="#009bff" stroke-width="1.5"/><path d="M4 17l5-5 4 4 3-3 4 4" stroke="#009bff" stroke-width="1.6" stroke-linejoin="round"/></svg><span>Photos &amp; videos</span></button>
@@ -1526,6 +1530,7 @@
               <button type="button" class="mk-tab" data-mk="gif" title="GIFs">GIF</button>
               <button type="button" class="mk-tab mk-staff" data-mk="saved" title="Saved messages"><svg viewBox="0 0 24 24" fill="none"><rect x="5" y="3.5" width="14" height="17" rx="2" stroke="currentColor" stroke-width="1.7"/><path d="M8.5 9h7M8.5 12.5h7M8.5 16h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
               <button type="button" class="mk-tab" data-mk="attach" title="Attach a photo or video"><svg viewBox="0 0 24 24" fill="none"><path d="M21.44 11.05l-9.19 9.19a5.5 5.5 0 0 1-7.78-7.78l9.19-9.19a3.5 3.5 0 0 1 4.95 4.95l-9.19 9.19a1.5 1.5 0 0 1-2.12-2.12l8.49-8.48" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+              <button type="button" class="mk-tab mk-staff" data-mk="link" title="Student pages (quizzes, homework, intake)"><svg viewBox="0 0 24 24" fill="none"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3.2-3.2a4.5 4.5 0 0 0-6.4-6.4L11.6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3.2 3.2a4.5 4.5 0 0 0 6.4 6.4l1.6-1.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
             </div>
           </div>
         </div>
@@ -5930,6 +5935,7 @@ function setupComposer() {
     if (b.dataset.mk !== mkWhich) openMediaKb(b.dataset.mk);
   }));
   setupMkEmoji(textInput);
+  setupMkLinks(textInput);
   document.getElementById('mkAttachFiles').onclick = () => { closeMediaKb(false); fileInput.click(); };
   document.getElementById('mkAttachCamera').onclick = () => { closeMediaKb(false); cameraGymMode = false; openCameraCapture(); };
   document.getElementById('templateNewBtn').onclick = () => {
@@ -6895,7 +6901,7 @@ function openMediaKb(tab) {
   const composer = document.querySelector('.composer');
   const panel = document.getElementById('mkPanel');
   const textInput = document.getElementById('textInput');
-  if (!panel.classList.contains('staff') && (tab === 'video' || tab === 'saved')) tab = 'emoji';
+  if (!panel.classList.contains('staff') && (tab === 'video' || tab === 'saved' || tab === 'link')) tab = 'emoji';
   const th = document.getElementById('threadBody');
   const fromBottom = th ? th.scrollHeight - th.scrollTop - th.clientHeight : 0;
   reactingMessageId = null;
@@ -6919,6 +6925,56 @@ function openMediaKb(tab) {
   if (tab === 'gif') loadGifs(document.getElementById('gifSearchInput').value.trim());
   if (tab === 'video') { const q = document.getElementById('mkVideoSearch').value.trim(); if (mkVideoQuery !== q) loadMkVideos(q); }
   if (tab === 'saved') loadTemplates(document.getElementById('templateSearchInput').value || '');
+  if (tab === 'link') renderMkLinks();
+}
+
+// Link tab (staff): the CRM's student pages (quizzes, homework, intake).
+// The list lives in the CRM's student-pages.js -- add a page there and it
+// shows up here too. The copy below is only used if the CRM can't be reached.
+const MK_LINKS_FALLBACK = [
+  { label: '10 Move Quiz', url: 'https://go.pacificrimathletics.com/quiz' },
+  { label: '10 Move Quiz 2', url: 'https://go.pacificrimathletics.com/quiz2' },
+  { label: 'Week 1 Homework', url: 'https://go.pacificrimathletics.com/homework' },
+  { label: 'Week 1 Homework – Level 2', url: 'https://go.pacificrimathletics.com/homework2' },
+  { label: 'Week 1 Homework – Level 3', url: 'https://go.pacificrimathletics.com/homework3' },
+  { label: 'Big Picture Intake', url: 'https://go.pacificrimathletics.com/intake' },
+];
+let mkLinksLoad = null, mkLinkItems = [];
+function mkLoadLinks() {
+  if (window.PRA_STUDENT_PAGES) return Promise.resolve();
+  if (!mkLinksLoad) mkLinksLoad = new Promise((resolve) => {
+    const sc = document.createElement('script');
+    sc.src = 'https://crm-app-production-eb8f.up.railway.app/student-pages.js';
+    sc.onload = sc.onerror = () => { if (!Array.isArray(window.PRA_STUDENT_PAGES)) window.PRA_STUDENT_PAGES = MK_LINKS_FALLBACK; resolve(); };
+    setTimeout(() => sc.onload(), 5000);
+    document.head.appendChild(sc);
+  });
+  return mkLinksLoad;
+}
+function renderMkLinks() {
+  const list = document.getElementById('mkLinkList');
+  if (!window.PRA_STUDENT_PAGES) { list.innerHTML = '<div class="mk-empty">Loading…</div>'; mkLoadLinks().then(renderMkLinks); return; }
+  const q = document.getElementById('mkLinkSearch').value.trim().toLowerCase();
+  mkLinkItems = window.PRA_STUDENT_PAGES.filter(p => !q || p.label.toLowerCase().includes(q) || p.url.toLowerCase().includes(q));
+  list.innerHTML = mkLinkItems.length ? mkLinkItems.map((p, i) => `<div class="template-item mk-link-item" data-li="${i}"><div class="template-item-body"><div class="template-item-title">${escapeHtml(p.label)}</div><div class="template-item-text">${escapeHtml(p.url)}</div></div></div>`).join('') : '<div class="mk-empty">No match.</div>';
+}
+function setupMkLinks(textInput) {
+  document.getElementById('mkLinkSearch').addEventListener('input', renderMkLinks);
+  document.getElementById('mkLinkList').addEventListener('click', (e) => {
+    const row = e.target.closest('.mk-link-item');
+    const p = row && mkLinkItems[Number(row.dataset.li)];
+    if (!p) return;
+    e.stopPropagation();
+    // At the cursor, with a space on either side so it never runs into a word.
+    const v = textInput.value;
+    const s0 = textInput.selectionStart ?? v.length, e0 = textInput.selectionEnd ?? v.length;
+    const pre = s0 > 0 && !/\s/.test(v[s0 - 1]) ? ' ' : '';
+    const post = e0 < v.length && !/\s/.test(v[e0]) ? ' ' : '';
+    textInput.setRangeText(pre + p.url + post, s0, e0, 'end');
+    textInput.dispatchEvent(new Event('input', { bubbles: true }));
+    const docked = !!document.querySelector('.composer.mk-dock');
+    closeMediaKb(!docked);
+  });
 }
 function closeMediaKb(focusText) {
   const composer = document.querySelector('.composer');
