@@ -108,14 +108,24 @@ function readQueue() { try { const q = JSON.parse(fs.readFileSync(QUEUE_FILE, "u
   try { db.exec("PRAGMA busy_timeout = 10000"); } catch {}
   for (const f of fs.readdirSync(os.tmpdir())) if (f.startsWith("recfix-")) { try { fs.unlinkSync(path.join(os.tmpdir(), f)); } catch {} }
   const running = new Set();
-  console.log("[recording fix] worker up (on demand)");
+  const backlog = () => db.prepare("SELECT driveFileId, name FROM messages WHERE type = 'video' AND posterFileId IS NULL AND driveFileId IS NOT NULL AND driveFileName IS NOT NULL ORDER BY createdAt DESC").all()
+    .filter(r => / \d{4}-\d{2}-\d{2}\.mp4$/.test(r.name || "")).map(r => r.driveFileId);
+  console.log("[recording fix] worker up (scrolled-to first, then backlog)");
   for (;;) {
     const st = readState();
+    const ok = id => !running.has(id) && !st.done[id] && (st.failed[id] || 0) < 3;
     for (const id of readQueue()) {
       if (running.size >= PARALLEL) break;
-      if (running.has(id) || st.done[id] || (st.failed[id] || 0) >= 3) continue;
+      if (!ok(id)) continue;
       running.add(id);
       fixOne(db, id).finally(() => running.delete(id));
+    }
+    // Background backlog (Lee 2026-12-07 "keep the background working"):
+    // when nothing scrolled-to is waiting, fix the rest one at a time,
+    // newest first. Scrolled-to recordings still jump ahead.
+    if (running.size === 0) {
+      const next = backlog().find(ok);
+      if (next) { running.add(next); fixOne(db, next).finally(() => running.delete(next)); }
     }
     await new Promise(r => setTimeout(r, 3000));
   }
