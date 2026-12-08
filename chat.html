@@ -602,6 +602,7 @@
   .reply-preview-body { flex: 1; min-width: 0; }
   .reply-preview-sender { font-weight: 700; font-size: .76rem; color: var(--pra-blue); }
   .reply-preview-text { font-size: .78rem; color: var(--pra-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .reply-preview-thumb { flex-shrink: 0; width: 44px; height: 44px; object-fit: cover; border-radius: 6px; background: #000; }
   .reply-preview-cancel { flex-shrink: 0; background: none; border: none; color: var(--pra-dim); cursor: pointer; font-size: 1rem; padding: 2px 6px; }
   .reply-preview-cancel:hover { color: var(--pra-text); }
   .forward-convo-row { display: flex; align-items: center; gap: 10px; padding: 9px 4px; cursor: pointer; border-radius: 8px; }
@@ -5255,6 +5256,16 @@ function replySnippet(m) {
   return 'Message';
 }
 
+// Still image of the message being replied to (video = its poster / first
+// frame, photo = itself, GIF = itself), shown beside the reply text.
+function replyThumbSrc(m) {
+  if (!m) return '';
+  if (m.type === 'video' && m.driveFileId) return m.posterFileId ? `/api/chat/media/${m.posterFileId}` : `/api/chat/media/${m.driveFileId}?thumb=1`;
+  if (m.type === 'image' && m.driveFileId) return `/api/chat/media/${m.driveFileId}`;
+  if (m.type === 'gif' && m.text) return m.text;
+  return '';
+}
+
 function replyQuoteHtml(m, convo) {
   if (!m.replyToId) return '';
   const original = currentThreadMessages.find(x => x.id === m.replyToId);
@@ -8030,6 +8041,7 @@ function startReply(mid) {
       <div class="reply-preview-sender">${escapeHtml(senderName)}</div>
       <div class="reply-preview-text">${replySnippet(m)}</div>
     </div>
+    ${replyThumbSrc(m) ? `<img class="reply-preview-thumb" src="${escapeHtml(replyThumbSrc(m))}" alt="">` : ''}
     <button class="reply-preview-cancel" id="replyPreviewCancelBtn" title="Cancel reply">✕</button>`;
   preview.style.display = 'flex';
   document.getElementById('replyPreviewCancelBtn').onclick = cancelReply;
