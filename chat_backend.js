@@ -1103,20 +1103,24 @@ async function makeStoryboard(id, dur) {
   const d = dur > 0 && dur < 6 * 3600 ? dur : 60;
   const fps = Math.max(0.1, Math.min(10, 360 / d));
   const pre = d > 180 ? ["-skip_frame", "nokey"] : []; // long recordings: keyframes only (fast)
-  let input;
-  if (readMediaCacheMeta(id)) input = mediaCachePath(id);
-  else {
-    const tok = await getDriveAccessToken();
-    pre.push("-headers", `Authorization: Bearer ${tok}\r\n`);
-    input = `https://www.googleapis.com/drive/v3/files/${id}?alt=media`;
+  // Always from the local copy (the same one scrubbing streams from): start
+  // that download if needed and wait for it, up to 10 minutes.
+  if (!readMediaCacheMeta(id)) {
+    warmMediaCache(id, await getDriveAccessToken());
+    const until = Date.now() + 10 * 60 * 1000;
+    while (!readMediaCacheMeta(id)) {
+      if (Date.now() > until || !mediaCacheInflight.has(id)) { if (readMediaCacheMeta(id)) break; throw new Error("source not cached"); }
+      await new Promise(r => setTimeout(r, 1000));
+    }
   }
+  const input = mediaCachePath(id);
   const tmp = sbBase(id) + "_tmp";
   try { rmSync(tmp, { recursive: true, force: true }); } catch {}
   mkdirSync(tmp, { recursive: true });
   try {
     await new Promise((resolve, reject) => execFile(FFMPEG_EXE, ["-y", ...pre, "-i", input, "-an", "-sn",
       "-vf", `fps=${fps.toFixed(4)},scale=240:240:force_original_aspect_ratio=decrease:force_divisible_by=2,tile=${SB_COLS}x${SB_ROWS}`,
-      "-q:v", "6", join(tmp, "%d.jpg")], { timeout: 10 * 60 * 1000, maxBuffer: 4 * 1024 * 1024 }, (e) => e ? reject(e) : resolve()));
+      "-q:v", "6", join(tmp, "%d.jpg")], { timeout: 10 * 60 * 1000, maxBuffer: 4 * 1024 * 1024 }, (e, _o, err) => e ? reject(new Error("ffmpeg: " + String(err || e.code || "").trim().split("\n").pop().slice(0, 200))) : resolve()));
     const sheets = readdirSync(tmp).filter(f => /^\d+\.jpg$/.test(f)).length;
     if (!sheets) throw new Error("no frames");
     for (let i = 1; i <= sheets; i++) renameSync(join(tmp, i + ".jpg"), sbBase(id) + "_" + i + ".jpg");
@@ -1126,7 +1130,7 @@ async function makeStoryboard(id, dur) {
 function serveStoryboard(req, res, fileId, q, dur) {
   if (q === "meta") {
     const m = sbMeta(fileId);
-    if (m && m.failed && Date.now() - m.at > 6 * 3600 * 1000) { try { unlinkSync(sbBase(fileId) + ".json"); } catch {} }
+    if (m && m.failed && Date.now() - m.at > 10 * 60 * 1000) { try { unlinkSync(sbBase(fileId) + ".json"); } catch {} }
     else if (m) { res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" }); res.end(JSON.stringify(m.ready ? m : { ready: false, failed: true })); return; }
     queueStoryboard(fileId, dur);
     res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
