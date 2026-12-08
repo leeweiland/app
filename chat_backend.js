@@ -6942,6 +6942,23 @@ export async function handleChatRequest(req, res, url) {
   // Images placed in the Appointments emails' visual editor (admin panel,
   // email-block-editor.js). Stored under DATA_DIR so they survive deploys and
   // served publicly at /email-images/<name> -- the emails link to them.
+  // The CRM's email footers (Settings > footers there), for the Appointments
+  // emails' Footer picker -- read through the app bridge, never stored here.
+  if (p === "/api/admin/email-footers" && req.method === "GET") {
+    const user = getSessionUser(req);
+    if (!user || !isAdmin(user)) return sendJson(res, 403, { error: "Admins only" });
+    try {
+      const r = await crmFetch("/api/footer-templates", { signal: AbortSignal.timeout(10000) });
+      if (!r.ok) return sendJson(res, 502, { error: `CRM answered ${r.status}` });
+      const d = await r.json();
+      // Footer images are stored as CRM-relative paths (/uploads/x.png) --
+      // made absolute so they load here and in the sent email.
+      const abs = JSON.parse(JSON.stringify(d.templates || []).replace(/(src=\?")\/(?!\/)/g, `$1${CRM_BASE_URL}/`).replace(/("src":")\/(?!\/)/g, `$1${CRM_BASE_URL}/`));
+      return sendJson(res, 200, { templates: abs });
+    } catch (e) {
+      return sendJson(res, 502, { error: e.message });
+    }
+  }
   if (p === "/api/admin/email-image-upload" && req.method === "POST") {
     const user = getSessionUser(req);
     if (!user || !isAdmin(user)) return sendJson(res, 403, { error: "Admins only" });

@@ -219,6 +219,20 @@
   .ap-when .reminder-row:first-child { margin-top: 8px; }
   .ap-switch { display: flex; align-items: center; gap: 10px; font-size: .84rem; cursor: pointer; }
   .ap-editor { margin-top: 4px; }
+  .ap-sub { border: 1px solid var(--pra-border); border-radius: 10px; padding: 14px; margin-bottom: 12px; background: rgba(255,255,255,0.015); }
+  .ap-sub-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .ap-sub-title { font-weight: 700; font-size: .92rem; }
+  .ap-sub-desc { font-size: .74rem; color: var(--pra-dim); margin-top: 2px; }
+  .ap-sub-body { margin-top: 14px; }
+  .ap-sub.ap-sub-off .ap-sub-body { display: none; }
+  .ap-sub.ap-sub-off .ap-sub-title { color: var(--pra-dim); }
+  .reminder-del { background: none; border: 1px solid transparent; color: var(--pra-dim); border-radius: 6px; width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex: none; }
+  .reminder-del:hover { color: #ff5c5c; border-color: rgba(255,92,92,0.4); }
+  .ap-add-rem { margin-top: 6px; }
+  .ap-footer-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+  .ap-footer-row .pra-label { margin: 0; }
+  .ap-footer-row select { width: 240px; }
+  .ap-footer-note { font-size: .72rem; }
 
   /* User Management tab */
   .um-card { border: 1px solid var(--pra-border); border-radius: 12px; padding: 16px 18px; margin-bottom: 14px; background: rgba(255,255,255,0.02); }
@@ -646,78 +660,77 @@
         </div>
       </details>
 
-      <div class="ap-group">When a session is booked</div>
+      <div class="ap-group">Notifications</div>
 
       <details class="um-card ap-acc" data-k="email">
-        <summary><span class="ap-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="22 6 12 13 2 6"/></svg></span><h3>Confirmation Email</h3><span class="um-count" id="apSum-email"></span><input type="checkbox" class="pra-toggle" id="apptEmailEnabled" title="On / off"/><svg class="um-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></summary>
+        <summary><span class="ap-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="22 6 12 13 2 6"/></svg></span><h3>Emails</h3><span class="um-count" id="apSum-email"></span><svg class="um-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></summary>
         <div class="ap-body">
-          <div class="field">
-            <label class="pra-label">Subject</label>
-            <input class="pra-input" id="apptEmailSubject" placeholder="Email subject" style="width:100%"/>
-            <div class="ap-chips" data-for="apptEmailSubject"></div>
+          <div class="ap-sub">
+            <div class="ap-sub-head"><div><div class="ap-sub-title">Confirmation</div><div class="ap-sub-desc">Sent the moment a session is booked.</div></div><input type="checkbox" class="pra-toggle" id="apptEmailEnabled" title="On / off"/></div>
+            <div class="ap-sub-body">
+              <div class="field">
+                <label class="pra-label">Subject</label>
+                <input class="pra-input" id="apptEmailSubject" placeholder="Email subject" style="width:100%"/>
+                <div class="ap-chips" data-for="apptEmailSubject"></div>
+              </div>
+              <label class="pra-label">Email</label>
+              <div class="pra-muted" style="font-size:.74rem;margin-bottom:8px">Click text to edit it. Personalize (in the text toolbar) drops in the client's name, coach, date, time and the Apple | Android app links. Add to Calendar buttons and the invite file are added below your email automatically.</div>
+              <div class="ap-footer-row"><label class="pra-label" for="apptEmailFooter">Footer</label><select class="pra-select" id="apptEmailFooter"><option value="">No footer</option></select><span class="pra-muted ap-footer-note">Your CRM footers. Edits to it here only change this email.</span></div>
+              <div class="ap-editor" id="apptEmailEditorRoot"></div>
+              <textarea id="apptEmailBody" hidden></textarea>
+            </div>
           </div>
-          <label class="pra-label">Email</label>
-          <div class="pra-muted" style="font-size:.74rem;margin-bottom:8px">Click text to edit it. Personalize (in the text toolbar) drops in the client's name, coach, date and time. Add to Calendar buttons and the invite file are added below your email automatically.</div>
-          <div class="ap-editor" id="apptEmailEditorRoot"></div>
-          <textarea id="apptEmailBody" hidden></textarea>
+
+          <div class="ap-sub">
+            <div class="ap-sub-head"><div><div class="ap-sub-title">Reminders</div><div class="ap-sub-desc" id="apSub-remEmail"></div></div><input type="checkbox" class="pra-toggle" id="apptEmailRemindersEnabled" title="On / off"/></div>
+            <div class="ap-sub-body">
+              <div class="ap-when">
+                <label class="pra-label">When</label>
+                <div id="apptEmailReminderRows" data-defaults="1440,60,15,180,30,10080,2880"></div>
+                <button type="button" class="pra-btn pra-btn-ghost pra-btn-sm ap-add-rem" data-rows="apptEmailReminderRows">+ Add reminder</button>
+              </div>
+              <label class="ap-switch"><input type="checkbox" class="pra-toggle" id="apptEmailReminderUsesInitial"/> Send the confirmation email again as the reminder</label>
+              <div id="apptEmailReminderTemplateFields">
+                <div class="field" style="margin-top:12px">
+                  <label class="pra-label">Subject</label>
+                  <input class="pra-input" id="apptEmailReminderSubject" placeholder="Reminder email subject" style="width:100%"/>
+                  <div class="ap-chips" data-for="apptEmailReminderSubject"></div>
+                </div>
+                <label class="pra-label">Email</label>
+                <div class="ap-footer-row"><label class="pra-label" for="apptEmailReminderFooter">Footer</label><select class="pra-select" id="apptEmailReminderFooter"><option value="">No footer</option></select><span class="pra-muted ap-footer-note">Your CRM footers. Edits to it here only change this email.</span></div>
+                <div class="ap-editor" id="apptEmailReminderEditorRoot"></div>
+                <textarea id="apptEmailReminderBody" hidden></textarea>
+              </div>
+            </div>
+          </div>
         </div>
       </details>
 
       <details class="um-card ap-acc" data-k="sms">
-        <summary><span class="ap-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span><h3>Confirmation Text</h3><span class="um-count" id="apSum-sms"></span><input type="checkbox" class="pra-toggle" id="apptSmsEnabled" title="On / off"/><svg class="um-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></summary>
+        <summary><span class="ap-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span><h3>Texts</h3><span class="um-count" id="apSum-sms"></span><svg class="um-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></summary>
         <div class="ap-body">
-          <div class="ap-phone"><textarea class="pra-input" id="apptSmsTemplate" rows="3" placeholder="Text message"></textarea></div>
-          <div class="ap-chips" data-for="apptSmsTemplate"></div>
-          <div class="pra-muted" style="font-size:.74rem;margin-top:8px">Sent via Close CRM from the number in CLOSE_FROM_PHONE — only reaches clients who already exist as a Close lead under the same email.</div>
-        </div>
-      </details>
-
-      <div class="ap-group">Reminders before the session</div>
-
-      <details class="um-card ap-acc" data-k="remEmail">
-        <summary><span class="ap-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><polyline points="12 9 12 13 14.5 15.5"/><line x1="5" y1="3" x2="2" y2="6"/><line x1="19" y1="3" x2="22" y2="6"/></svg></span><h3>Reminder Emails</h3><span class="um-count" id="apSum-remEmail"></span><input type="checkbox" class="pra-toggle" id="apptEmailRemindersEnabled" title="On / off"/><svg class="um-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></summary>
-        <div class="ap-body">
-          <div class="ap-when">
-            <label class="pra-label">When</label>
-            <select class="pra-select ap-count" id="apptEmailReminderCount">
-              <option value="0">No reminders</option>
-              <option value="1">1 reminder</option>
-              <option value="2">2 reminders</option>
-              <option value="3">3 reminders</option>
-            </select>
-            <div id="apptEmailReminderRows"></div>
-          </div>
-          <label class="ap-switch"><input type="checkbox" class="pra-toggle" id="apptEmailReminderUsesInitial"/> Send the confirmation email again as the reminder</label>
-          <div id="apptEmailReminderTemplateFields">
-            <div class="field" style="margin-top:12px">
-              <label class="pra-label">Subject</label>
-              <input class="pra-input" id="apptEmailReminderSubject" placeholder="Reminder email subject" style="width:100%"/>
-              <div class="ap-chips" data-for="apptEmailReminderSubject"></div>
+          <div class="pra-muted" style="font-size:.74rem;margin-bottom:12px">Sent via Close CRM from the number in CLOSE_FROM_PHONE — only reaches clients who already exist as a Close lead under the same email.</div>
+          <div class="ap-sub">
+            <div class="ap-sub-head"><div><div class="ap-sub-title">Confirmation</div><div class="ap-sub-desc">Sent the moment a session is booked.</div></div><input type="checkbox" class="pra-toggle" id="apptSmsEnabled" title="On / off"/></div>
+            <div class="ap-sub-body">
+              <div class="ap-phone"><textarea class="pra-input" id="apptSmsTemplate" rows="3" placeholder="Text message"></textarea></div>
+              <div class="ap-chips" data-for="apptSmsTemplate"></div>
             </div>
-            <label class="pra-label">Email</label>
-            <div class="ap-editor" id="apptEmailReminderEditorRoot"></div>
-            <textarea id="apptEmailReminderBody" hidden></textarea>
           </div>
-        </div>
-      </details>
-
-      <details class="um-card ap-acc" data-k="remSms">
-        <summary><span class="ap-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><polyline points="12 7 12 10 14 11"/></svg></span><h3>Reminder Texts</h3><span class="um-count" id="apSum-remSms"></span><input type="checkbox" class="pra-toggle" id="apptSmsRemindersEnabled" title="On / off"/><svg class="um-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></summary>
-        <div class="ap-body">
-          <div class="ap-when">
-            <label class="pra-label">When</label>
-            <select class="pra-select ap-count" id="apptSmsReminderCount">
-              <option value="0">No reminders</option>
-              <option value="1">1 reminder</option>
-              <option value="2">2 reminders</option>
-              <option value="3">3 reminders</option>
-            </select>
-            <div id="apptSmsReminderRows"></div>
-          </div>
-          <label class="ap-switch"><input type="checkbox" class="pra-toggle" id="apptSmsReminderUsesInitial"/> Send the confirmation text again as the reminder</label>
-          <div id="apptSmsReminderTemplateFields" style="margin-top:12px">
-            <div class="ap-phone"><textarea class="pra-input" id="apptSmsReminderTemplate" rows="3" placeholder="Reminder text"></textarea></div>
-            <div class="ap-chips" data-for="apptSmsReminderTemplate"></div>
+          <div class="ap-sub">
+            <div class="ap-sub-head"><div><div class="ap-sub-title">Reminders</div><div class="ap-sub-desc" id="apSub-remSms"></div></div><input type="checkbox" class="pra-toggle" id="apptSmsRemindersEnabled" title="On / off"/></div>
+            <div class="ap-sub-body">
+              <div class="ap-when">
+                <label class="pra-label">When</label>
+                <div id="apptSmsReminderRows" data-defaults="60,1440,15,180,30,5"></div>
+                <button type="button" class="pra-btn pra-btn-ghost pra-btn-sm ap-add-rem" data-rows="apptSmsReminderRows">+ Add reminder</button>
+              </div>
+              <label class="ap-switch"><input type="checkbox" class="pra-toggle" id="apptSmsReminderUsesInitial"/> Send the confirmation text again as the reminder</label>
+              <div id="apptSmsReminderTemplateFields" style="margin-top:12px">
+                <div class="ap-phone"><textarea class="pra-input" id="apptSmsReminderTemplate" rows="3" placeholder="Reminder text"></textarea></div>
+                <div class="ap-chips" data-for="apptSmsReminderTemplate"></div>
+              </div>
+            </div>
           </div>
         </div>
       </details>
@@ -728,13 +741,8 @@
           <div class="pra-muted" style="font-size:.76rem;margin-bottom:10px">Posted in the client's chat thread with a push notification.</div>
           <div class="ap-when">
             <label class="pra-label">When</label>
-            <select class="pra-select ap-count" id="apptMessengerReminderCount">
-              <option value="0">No reminders</option>
-              <option value="1">1 reminder</option>
-              <option value="2">2 reminders</option>
-              <option value="3">3 reminders</option>
-            </select>
-            <div id="apptMessengerReminderRows"></div>
+            <div id="apptMessengerReminderRows" data-defaults="60,1440,15,180,30,5"></div>
+            <button type="button" class="pra-btn pra-btn-ghost pra-btn-sm ap-add-rem" data-rows="apptMessengerReminderRows">+ Add reminder</button>
           </div>
           <label class="ap-switch"><input type="checkbox" class="pra-toggle" id="apptMessengerReminderUseDefault"/> Use the session card (date, time, Add to Calendar and Zoom links)</label>
           <div id="apptMessengerReminderTemplateFields" style="margin-top:12px">
@@ -1232,9 +1240,7 @@ async function init() {
   // also open/close the accordion.
   document.querySelectorAll('#apptConfigSection .ap-acc > summary .pra-toggle').forEach(t => t.addEventListener('click', e => e.stopPropagation()));
   renderApptChips();
-  wireReminderCount('apptEmailReminderCount', 'apptEmailReminderRows', [1440, 60, 15]);
-  wireReminderCount('apptSmsReminderCount', 'apptSmsReminderRows', [60, 15, 5]);
-  wireReminderCount('apptMessengerReminderCount', 'apptMessengerReminderRows', [60, 15, 5]);
+  wireReminderRows();
 
   let searchTimer;
   document.getElementById('userSearchInput').addEventListener('input', () => {
@@ -1837,8 +1843,7 @@ async function loadConfig() {
   document.getElementById('apptSmsTemplate').value = a.smsTemplate || '';
 
   document.getElementById('apptEmailRemindersEnabled').checked = a.emailRemindersEnabled !== false;
-  const emailMinutes = (a.emailReminderMinutesBefore || []).slice(0, 3);
-  document.getElementById('apptEmailReminderCount').value = String(emailMinutes.length);
+  const emailMinutes = (a.emailReminderMinutesBefore || []).slice();
   renderReminderRows('apptEmailReminderRows', emailMinutes);
   document.getElementById('apptEmailReminderSubject').value = a.emailReminderSubjectTemplate || '';
   document.getElementById('apptEmailReminderBody').value = a.emailReminderBodyTemplate || '';
@@ -1846,16 +1851,14 @@ async function loadConfig() {
   toggleReminderTemplateFields('apptEmailReminderUsesInitial', 'apptEmailReminderTemplateFields');
 
   document.getElementById('apptSmsRemindersEnabled').checked = a.smsRemindersEnabled !== false;
-  const smsMinutes = (a.smsReminderMinutesBefore || []).slice(0, 3);
-  document.getElementById('apptSmsReminderCount').value = String(smsMinutes.length);
+  const smsMinutes = (a.smsReminderMinutesBefore || []).slice();
   renderReminderRows('apptSmsReminderRows', smsMinutes);
   document.getElementById('apptSmsReminderTemplate').value = a.smsReminderTemplate || '';
   document.getElementById('apptSmsReminderUsesInitial').checked = !!a.smsReminderUsesInitialTemplate;
   toggleReminderTemplateFields('apptSmsReminderUsesInitial', 'apptSmsReminderTemplateFields');
 
   document.getElementById('apptMessengerRemindersEnabled').checked = a.messengerRemindersEnabled !== false;
-  const messengerMinutes = (a.messengerReminderMinutesBefore || []).slice(0, 3);
-  document.getElementById('apptMessengerReminderCount').value = String(messengerMinutes.length);
+  const messengerMinutes = (a.messengerReminderMinutesBefore || []).slice();
   renderReminderRows('apptMessengerReminderRows', messengerMinutes);
   document.getElementById('apptMessengerReminderTemplate').value = a.messengerReminderTemplate || '';
   document.getElementById('apptMessengerReminderUseDefault').checked = a.messengerReminderUseDefault !== false;
@@ -1885,6 +1888,65 @@ const APPT_EMAIL_TOKENS = [
     links: APPT_TOKENS.filter(t => t.isLink).map(t => ({ href: t.value, text: t.chip })) },
 ];
 let apptEmailEditor = null, apptReminderEditor = null;
+// Footers come from the CRM (/api/admin/email-footers). Per email: the
+// picked footer id, plus that footer's blocks only if edited here.
+let apptFooters = [];
+const apptFooterState = {
+  email: { selId: 'apptEmailFooter', id: '', override: null, editor: () => apptEmailEditor },
+  reminder: { selId: 'apptEmailReminderFooter', id: '', override: null, editor: () => apptReminderEditor },
+};
+function apptApplyFooter(k) {
+  const st = apptFooterState[k], ed = st.editor();
+  if (!ed) return;
+  const f = apptFooters.find(x => x.id === st.id);
+  ed.setFooter(f ? { ...f, blocks: st.override || f.blocks || [] } : null);
+}
+async function loadApptFooters(a) {
+  apptFooterState.email.id = a.emailFooterId || ''; apptFooterState.email.override = a.emailFooterBlocks || null;
+  apptFooterState.reminder.id = a.emailReminderFooterId || ''; apptFooterState.reminder.override = a.emailReminderFooterBlocks || null;
+  try {
+    const r = await fetch('/api/admin/email-footers');
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'failed');
+    apptFooters = d.templates || [];
+  } catch (e) { apptFooters = []; }
+  for (const k of Object.keys(apptFooterState)) {
+    const st = apptFooterState[k], sel = document.getElementById(st.selId);
+    sel.innerHTML = '<option value="">No footer</option>' + apptFooters.map(f => `<option value="${f.id}">${escapeHtmlAppt(f.name || 'Untitled')}${f.isDefault ? ' (CRM default)' : ''}</option>`).join('')
+      + (st.id && !apptFooters.some(f => f.id === st.id) ? `<option value="${st.id}">(footer no longer in the CRM)</option>` : '');
+    sel.value = st.id;
+    if (!sel.dataset.wired) {
+      sel.dataset.wired = '1';
+      sel.addEventListener('change', () => { st.id = sel.value; st.override = null; apptApplyFooter(k); scheduleApptSave(); });
+    }
+    apptApplyFooter(k);
+  }
+}
+function escapeHtmlAppt(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+// The footer as it goes out: its blocks in the same white card as the email,
+// then its address / social lines. CRM merge tags become this app's tokens;
+// unsubscribe links are dropped (a booking email isn't a list email).
+function apptFooterExtras(f) {
+  if (!f) return '';
+  const social = (f.socialLinks || []).map(s => `<a href="${escapeHtmlAppt(s.url)}" style="margin:0 6px;color:#888">${escapeHtmlAppt(s.platform)}</a>`).join('');
+  return (f.physicalAddress ? `<div style="margin-top:8px;font-size:11px;color:#888;text-align:center">${f.physicalAddress}</div>` : '')
+    + (social ? `<div style="margin-top:8px;font-size:11px;color:#888;text-align:center">${social}</div>` : '');
+}
+function apptCrmTokens(html) {
+  return String(html)
+    .replace(/<a\b[^>]*href="[^"]*(%UNSUBSCRIBE%|\/api\/email\/unsubscribe)[^"]*"[^>]*>[\s\S]*?<\/a>/gi, '')
+    .replace(/%FIRSTNAME%/gi, '{{firstName}}').replace(/%LASTNAME%/gi, '{{lastName}}')
+    .replace(/%[A-Z_]+%/g, '');
+}
+function apptRenderEmail(k, ed) {
+  const st = ed.getState(), fs = ed.getFooterState(), meta = apptFooterState[k];
+  const f = apptFooters.find(x => x.id === meta.id);
+  if (fs.dirty) meta.override = fs.blocks;
+  const footerBlocks = f ? fs.blocks : [];
+  let html = BlockEditor.renderBlocksToHtml([...st.blocks, ...footerBlocks], st.theme);
+  if (f) html = html.replace(/<\/div><\/div>$/, apptFooterExtras(f) + '</div></div>');
+  return apptCrmTokens(html);
+}
 function apptEditorStart(blocks, theme, html) {
   if (Array.isArray(blocks) && blocks.length) return { blocks, theme: theme || {} };
   return { blocks: html ? [{ type: 'text', html, style: {} }] : [], theme: theme || {} };
@@ -1894,11 +1956,12 @@ function initApptEditors(a) {
   const mk = (rootId, state) => {
     const root = document.getElementById(rootId);
     root.innerHTML = '';
-    return BlockEditor.init(root, state, () => scheduleApptSave(), null,
+    return BlockEditor.init(root, state, () => scheduleApptSave(), () => scheduleApptSave(),
       { personalizeOptions: APPT_EMAIL_TOKENS, basicBlocks: true, noTags: true, uploadUrl: '/api/admin/email-image-upload' });
   };
   apptEmailEditor = mk('apptEmailEditorRoot', apptEditorStart(a.emailBodyBlocks, a.emailBodyTheme, a.emailBodyTemplate));
   apptReminderEditor = mk('apptEmailReminderEditorRoot', apptEditorStart(a.emailReminderBodyBlocks, a.emailReminderBodyTheme, a.emailReminderBodyTemplate));
+  loadApptFooters(a);
 }
 function renderApptChips() {
   document.querySelectorAll('#apptConfigSection .ap-chips').forEach(box => {
@@ -1927,22 +1990,29 @@ function apptLeadText(minutes) {
 let apptCalendarStatusText = '';
 function updateApptSummaries() {
   const on = id => document.getElementById(id).checked;
-  const set = (k, enabled, text) => {
-    const el = document.getElementById('apSum-' + k);
-    if (!el) return;
-    el.textContent = enabled ? text : 'Off';
-    el.classList.toggle('ap-on', !!enabled);
-    el.closest('.ap-acc').classList.toggle('ap-off', !enabled);
-  };
-  const leads = rowsId => readReminderRows(rowsId).map(apptLeadText);
+  const leads = rowsId => readReminderRows(rowsId).sort((x, y) => y - x).map(apptLeadText);
   const reminderText = rowsId => { const l = leads(rowsId); return l.length ? l.join(' + ') + ' before' : 'No reminders set'; };
+  const sub = (toggleId, descId, text) => {
+    const box = document.getElementById(toggleId).closest('.ap-sub');
+    box.classList.toggle('ap-sub-off', !on(toggleId));
+    if (descId) document.getElementById(descId).textContent = on(toggleId) ? text : 'Off';
+  };
+  const head = (k, parts) => {
+    const el = document.getElementById('apSum-' + k);
+    const any = parts.some(p => p.on);
+    el.textContent = any ? parts.filter(p => p.on).map(p => p.text).join(' · ') : 'Off';
+    el.classList.toggle('ap-on', any);
+    el.closest('.ap-acc').classList.toggle('ap-off', !any);
+  };
   const durSel = document.getElementById('apptDefaultDuration');
   document.getElementById('apSum-calendar').textContent = [apptCalendarStatusText, durSel.options[durSel.selectedIndex]?.text].filter(Boolean).join(' · ');
-  set('email', on('apptEmailEnabled'), 'On');
-  set('sms', on('apptSmsEnabled'), 'On');
-  set('remEmail', on('apptEmailRemindersEnabled'), reminderText('apptEmailReminderRows'));
-  set('remSms', on('apptSmsRemindersEnabled'), reminderText('apptSmsReminderRows'));
-  set('remChat', on('apptMessengerRemindersEnabled'), reminderText('apptMessengerReminderRows'));
+  const nEmail = readReminderRows('apptEmailReminderRows').length, nSms = readReminderRows('apptSmsReminderRows').length;
+  const remWord = n => `${n} reminder${n === 1 ? '' : 's'}`;
+  sub('apptEmailEnabled'); sub('apptEmailRemindersEnabled', 'apSub-remEmail', reminderText('apptEmailReminderRows'));
+  sub('apptSmsEnabled'); sub('apptSmsRemindersEnabled', 'apSub-remSms', reminderText('apptSmsReminderRows'));
+  head('email', [{ on: on('apptEmailEnabled'), text: 'Confirmation' }, { on: on('apptEmailRemindersEnabled') && nEmail > 0, text: remWord(nEmail) }]);
+  head('sms', [{ on: on('apptSmsEnabled'), text: 'Confirmation' }, { on: on('apptSmsRemindersEnabled') && nSms > 0, text: remWord(nSms) }]);
+  head('remChat', [{ on: on('apptMessengerRemindersEnabled'), text: reminderText('apptMessengerReminderRows') }]);
 }
 
 // Hides the reminder-specific subject/body fields while "use the same as
@@ -1969,7 +2039,7 @@ function renderReminderRows(containerId, minutesArray) {
     const { value, unit } = minutesToValueUnit(minutes);
     return `
       <div class="reminder-row" data-idx="${i}">
-        <span class="reminder-label">Reminder ${i + 1} —</span>
+        <span class="reminder-label">Reminder ${i + 1}</span>
         <input type="number" class="pra-input reminder-value" min="1" value="${value}"/>
         <select class="pra-select reminder-unit">
           <option value="1" ${unit === 1 ? 'selected' : ''}>Minutes</option>
@@ -1977,6 +2047,7 @@ function renderReminderRows(containerId, minutesArray) {
           <option value="1440" ${unit === 1440 ? 'selected' : ''}>Days</option>
         </select>
         <span class="reminder-suffix">before</span>
+        <button type="button" class="reminder-del" title="Remove this reminder" aria-label="Remove this reminder"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
       </div>
     `;
   }).join('');
@@ -1990,17 +2061,25 @@ function readReminderRows(containerId) {
   });
 }
 
-// Growing the count keeps whatever rows already exist and fills new ones
-// with a sensible default lead time instead of resetting everything.
-function wireReminderCount(countId, containerId, defaultMinutes) {
-  document.getElementById(countId).addEventListener('change', (e) => {
-    const count = Number(e.target.value);
-    const current = readReminderRows(containerId);
-    // New rows take the first default lead time not already used (24h, 1h,
-    // 15m...) so a 2nd reminder never starts as a copy of the 1st.
-    const next = current.slice(0, count);
-    while (next.length < count) next.push(defaultMinutes.find(m => !next.includes(m)) || defaultMinutes[defaultMinutes.length - 1]);
-    renderReminderRows(containerId, next);
+// "+ Add reminder" adds a row with the first default lead time not already
+// used (24h, 1h, 15m...), so a new reminder never starts as a copy; the X on
+// a row removes it. No cap -- the server sends every lead time in the list.
+function wireReminderRows() {
+  document.querySelectorAll('#apptConfigSection .ap-add-rem').forEach(btn => btn.addEventListener('click', () => {
+    const id = btn.dataset.rows, box = document.getElementById(id);
+    const defaults = box.dataset.defaults.split(',').map(Number);
+    const current = readReminderRows(id);
+    current.push(defaults.find(m => !current.includes(m)) || (current[current.length - 1] || 60) * 2);
+    renderReminderRows(id, current);
+    box.dispatchEvent(new Event('change', { bubbles: true }));
+  }));
+  document.getElementById('apptConfigSection').addEventListener('click', (e) => {
+    const del = e.target.closest('.reminder-del');
+    if (!del) return;
+    const box = del.closest('[id$="ReminderRows"]');
+    del.closest('.reminder-row').remove();
+    renderReminderRows(box.id, readReminderRows(box.id)); // renumber
+    box.dispatchEvent(new Event('change', { bubbles: true }));
   });
 }
 
@@ -2104,13 +2183,15 @@ async function saveApptConfig() {
   const editorFields = {};
   if (apptEmailEditor) {
     const st = apptEmailEditor.getState();
-    document.getElementById('apptEmailBody').value = BlockEditor.renderBlocksToHtml(st.blocks, st.theme);
-    Object.assign(editorFields, { emailBodyBlocks: st.blocks, emailBodyTheme: st.theme });
+    document.getElementById('apptEmailBody').value = apptRenderEmail('email', apptEmailEditor);
+    Object.assign(editorFields, { emailBodyBlocks: st.blocks, emailBodyTheme: st.theme,
+      emailFooterId: apptFooterState.email.id, emailFooterBlocks: apptFooterState.email.override });
   }
   if (apptReminderEditor) {
     const st = apptReminderEditor.getState();
-    document.getElementById('apptEmailReminderBody').value = BlockEditor.renderBlocksToHtml(st.blocks, st.theme);
-    Object.assign(editorFields, { emailReminderBodyBlocks: st.blocks, emailReminderBodyTheme: st.theme });
+    document.getElementById('apptEmailReminderBody').value = apptRenderEmail('reminder', apptReminderEditor);
+    Object.assign(editorFields, { emailReminderBodyBlocks: st.blocks, emailReminderBodyTheme: st.theme,
+      emailReminderFooterId: apptFooterState.reminder.id, emailReminderFooterBlocks: apptFooterState.reminder.override });
   }
   await fetch('/api/admin/chat-config', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
