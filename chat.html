@@ -1279,10 +1279,6 @@
   }
   .expand-video-btn:hover { background: var(--pra-blue); border-color: var(--pra-blue); color: #fff; }
   .bubble.media img { cursor: zoom-in; }
-  .vthumb { position: relative; display: inline-block; line-height: 0; cursor: pointer; }
-  .bubble.media .vthumb img { cursor: pointer; }
-  .vthumb-play { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%; background: rgba(0,0,0,.5); border: 2px solid rgba(255,255,255,.85); display: flex; align-items: center; justify-content: center; pointer-events: none; }
-  .vthumb-play svg { width: 22px; height: 22px; margin-left: 3px; }
 
   /* Favoriting (coach/admin only, save media to the content library) now
      lives in the message action bar's Star button (.mab-action#mabStarBtn)
@@ -5316,12 +5312,11 @@ function renderBubble(m, convo) {
   else if (m.type === 'gif') content = `<div class="bubble gif">${senderLabel}${forwardedLabel}${replyQuote}<img src="${m.text}"/></div>`;
   else if (m.type === 'image') {
     // A picture sent as a reply to a video (a drawing on one of its frames)
-    // is that video's thumbnail: no "name / Video" bar, a play button, and
-    // a tap opens the video playing from that moment (Lee 2026-12-08).
+    // shows without the "name / Video" bar; a tap opens it in the lightbox
+    // like any picture (Lee 2026-12-08).
     const ofVid = m.replyToId ? currentThreadMessages.find(x => x.id === m.replyToId && x.type === 'video' && x.driveFileId) : null;
-    const tm = /drawing-(\d+)m(\d+)s/i.exec(m.name || m.driveFileName || '');
     content = ofVid
-      ? `<div class="bubble media${m.text ? ' has-caption' : ''}">${senderLabel}${forwardedLabel}<div class="vthumb" data-vid="${escapeHtml(ofVid.id)}" data-t="${tm ? Number(tm[1]) * 60 + Number(tm[2]) : 0}"><img data-src="/api/chat/media/${m.driveFileId}"/><span class="vthumb-play"><svg viewBox="0 0 20 20"><path d="M6 3.5v13l11-6.5z" fill="#fff"/></svg></span></div>${mediaCaptionHtml(m, convo)}</div>`
+      ? `<div class="bubble media${m.text ? ' has-caption' : ''}">${senderLabel}${forwardedLabel}<img data-src="/api/chat/media/${m.driveFileId}"/>${mediaCaptionHtml(m, convo)}</div>`
       : `<div class="bubble media${m.text ? ' has-caption' : ''}">${senderLabel}${forwardedLabel}${replyQuote}<img data-src="/api/chat/media/${m.driveFileId}"/>${mediaCaptionHtml(m, convo)}</div>`;
   }
   else if (m.type === 'video' && !m.driveFileId) content = `<div class="bubble media video-wrap">${senderLabel}${forwardedLabel}${replyQuote}${videoProcessingHtml(m)}${mediaCaptionHtml(m, convo)}</div>`;
@@ -5679,18 +5674,6 @@ function linkifyUrls(escapedText) {
     // fight with clicking to go full-frame. A video's "full-frame" is the
     // timestamped-notes reply panel, not the plain lightbox (see
     // startVideoReply) -- every video click in the thread goes there now.
-    const vth = e.target.closest('.vthumb');
-    if (vth) {
-      e.stopPropagation();
-      const vid = vth.dataset.vid, t = Number(vth.dataset.t) || 0;
-      startVideoReply(vid);
-      const pl = document.getElementById('videoReplyPlayer');
-      if (videoReplyTargetId === vid && t > 0) {
-        const go = () => { try { pl.currentTime = t; } catch {} pl.play().catch(() => {}); };
-        if (pl.readyState >= 1) go(); else pl.addEventListener('loadedmetadata', go, { once: true });
-      }
-      return;
-    }
     if (e.target.tagName === 'IMG') openImage(e.target.src || e.target.dataset.src);
     else if (e.target.classList.contains('expand-video-btn')) {
       // Stop the inline player before switching to the reply panel's own
