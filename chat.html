@@ -7280,7 +7280,7 @@ function mkMarkPicked() {
       // playing, so its start-up spinner and play/pause icon never show.
       box.innerHTML = `<iframe src="${ytSrc(0)}" allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin"></iframe><div class="mk-yt-shield">${v.thumb ? `<img src="${escapeHtml(v.thumb)}" referrerpolicy="no-referrer" alt=""/>` : ''}</div>`;
       const cover = box.querySelector('.mk-yt-shield');
-      let uncover = null;
+      let uncover = null, recover = null;
       const fr = box.querySelector('iframe');
       let t = 0, d = v.durationSec || 0, st = -1;
       const cmd = (func, args) => { try { fr.contentWindow.postMessage(JSON.stringify({ event: 'command', func, args: args || [] }), '*'); } catch {} };
@@ -7293,8 +7293,15 @@ function mkMarkPicked() {
         if (info && info.duration) d = info.duration;
         if (info && typeof info.playerState === 'number') {
           st = info.playerState;
+          // Playing: show the video (after YouTube's start-up icon fades).
+          // Anything else (buffering, paused, ended) for more than a moment:
+          // back behind the thumbnail, so its spinner / pause icon never show.
+          clearTimeout(recover); recover = null;
           if (st === 1 && !cover.classList.contains('clear') && !uncover) uncover = setTimeout(() => { cover.classList.add('clear'); uncover = null; }, 700);
-          if (st !== 1 && uncover) { clearTimeout(uncover); uncover = null; }
+          if (st !== 1) {
+            if (uncover) { clearTimeout(uncover); uncover = null; }
+            if (cover.classList.contains('clear')) recover = setTimeout(() => { if (st !== 1) cover.classList.remove('clear'); recover = null; }, 250);
+          }
         }
         paint();
       };
