@@ -10555,7 +10555,7 @@ export async function handleChatRequest(req, res, url) {
             MessagesDB.insertMessage(msg);
             created.push(msg);
           } else {
-            if (!body.text && !body.gifUrl) return sendJson(res, 400, { error: "text or gifUrl required" });
+            if (!body.text && !body.gifUrl && !body.driveFileId) return sendJson(res, 400, { error: "text or gifUrl required" });
             const msg = {
               id: randomUUID(), conversationId: convoId, senderId: user.id,
               // driveFileId here references a file that ALREADY exists in

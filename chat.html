@@ -7524,7 +7524,7 @@ async function sendText() {
     for (const v of vids) {
       if (v.source === 'drive') {
         await fetch('/api/chat/conversations/' + activeConvoId + '/messages', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ driveFileId: v.fileId, mediaType: 'video', text: v.title, replyToId: takeReply() })
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ driveFileId: v.fileId, mediaType: 'video', replyToId: takeReply() }) // just the video, no file name under it
         });
       } else links.push(v.title + '\n' + v.url);
     }
