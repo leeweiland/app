@@ -746,6 +746,7 @@ export function getConfig() {
   if (cfg.futureStartGlow === undefined) cfg.futureStartGlow = true;
   if (!cfg.futureStartDaysBefore) cfg.futureStartDaysBefore = 3;
   if (!cfg.futureStartMaxDays) cfg.futureStartMaxDays = 30;
+  if (!cfg.futureStartMaxDaysGym) cfg.futureStartMaxDaysGym = 1;
   if (cfg.renewalStudentNotice === undefined) cfg.renewalStudentNotice = false;
   if (!cfg.renewalStudentText) cfg.renewalStudentText = "Your training wraps up on {{endDate}}. Message your coach to keep going.";
   cfg.access = mergeAccessDefaults(cfg.access);
@@ -2240,13 +2241,16 @@ async function fetchStudentEligibilityUncached() {
   // starts later), for Future Starts.
   function toStartList(rows, program) {
     const best = new Map();
-    rows.forEach(([first, last, startDate, endDate, status]) => {
+    const [emailIdx, phoneIdx] = program === "gym" ? [5, 6] : [6, 5];
+    rows.forEach((row) => {
+      const [first, last, startDate, endDate, status] = row;
       if (!first && !last) return;
       const key = nameKey(first, last);
       if (blacklisted.has(key) || String(status || "").toUpperCase().includes("BLACKLIST")) return;
       const ms = parseSheetDateMs(startDate);
       if (ms == null || (best.has(key) && best.get(key).startMs >= ms)) return;
-      best.set(key, { key, first: String(first || "").trim(), last: String(last || "").trim(), program, startMs: ms, endDate: String(endDate || "").trim(), status: String(status || "").trim().toUpperCase() });
+      best.set(key, { key, first: String(first || "").trim(), last: String(last || "").trim(), program, startMs: ms, endDate: String(endDate || "").trim(), status: String(status || "").trim().toUpperCase(),
+        email: String(row[emailIdx] || "").trim().toLowerCase(), phone: String(row[phoneIdx] || "").trim() });
     });
     return [...best.values()];
   }
@@ -2369,13 +2373,14 @@ function renewalForStudent(student, viewer, eligibility) {
 // stays until they're engaged: a message BOTH ways (a coach/admin and the
 // student, in any chat they share) since the glow came on, or a meeting
 // booked with them (made since then, or set for any time after). Opening the
-// chat does NOT clear it. Gives up N days after the start (default 30).
+// chat does NOT clear it. Gone N days after the start: Online 30, Gym 1 (the
+// day after their start date, Lee 2026-12-08).
 // Settings + list: Admin Panel > User Management > Future Starts.
 const FS_DAY = 86400000;
 let futureStartsCache = null; // { at, byStudent: Map<userId, {startDate, since}>, list }
 function futureStartCfg() {
   const c = getConfig();
-  return { on: c.futureStartGlow !== false, before: Number(c.futureStartDaysBefore) || 3, after: Number(c.futureStartMaxDays) || 30 };
+  return { on: c.futureStartGlow !== false, before: Number(c.futureStartDaysBefore) || 3, after: Number(c.futureStartMaxDays) || 30, afterGym: Number(c.futureStartMaxDaysGym) || 1 };
 }
 // The earliest moment they count as engaged since `openISO`, or null.
 function futureStartEngagement(student, openISO, staffIds, convos, appointments) {
@@ -2404,9 +2409,10 @@ async function computeFutureStarts() {
   const byKey = new Map();
   for (const s of elig.starts || []) if (!byKey.has(s.key) || byKey.get(s.key).startMs < s.startMs) byKey.set(s.key, s);
   const list = [], byStudent = new Map();
+  const day1Log = readJson(DAY1_SENT_FILE, {});
   for (const s of byKey.values()) {
-    const openMs = s.startMs - cfg.before * FS_DAY, closeMs = s.startMs + cfg.after * FS_DAY;
-    if (closeMs < today) continue; // long since started
+    const openMs = s.startMs - cfg.before * FS_DAY, closeMs = s.startMs + (s.program === "gym" ? cfg.afterGym : cfg.after) * FS_DAY;
+    if (today >= closeMs) continue; // glow is over (the day N days after the start)
     const matches = users.filter(u => (isClientRole(u.role) || u.role === "user") && nameKey(u.first, u.last) === s.key);
     const user = matches.find(u => u.role === s.program) || matches.find(u => isClientRole(u.role)) || matches[0] || null;
     const openISO = new Date(openMs).toISOString();
@@ -2417,13 +2423,163 @@ async function computeFutureStarts() {
     else state = "glowing";
     const startDate = new Date(s.startMs).toISOString().slice(0, 10);
     list.push({ name: `${s.first} ${s.last}`.trim(), program: s.program, startDate, endDate: s.endDate, status: s.status, glowFrom: new Date(openMs).toISOString().slice(0, 10),
-      user: user ? { id: user.id, name: `${user.first} ${user.last}`, role: user.role } : null, state, engaged });
+      glowUntil: new Date(closeMs - FS_DAY).toISOString().slice(0, 10),
+      user: user ? { id: user.id, name: `${user.first} ${user.last}`, role: user.role } : null, state, engaged, day1: day1Log[`${s.key}|${startDate}`] || null });
     if (state === "glowing" && cfg.on) byStudent.set(user.id, { startDate, since: openISO.slice(0, 10) });
   }
   list.sort((a, b) => a.startDate.localeCompare(b.startDate) || a.name.localeCompare(b.name));
   futureStartsCache = { at: Date.now(), byStudent, list };
   return futureStartsCache;
 }
+// ── Day 1 message (2026-12-08) ───────────────────────────────────────────
+// On a student's START DATE, at day1.time (Alaska), one message from Lee (or
+// the picked sender) by app chat, text and/or email. Texts and emails go
+// through the CRM (/api/inbox/send as that sender), so they land on the
+// student's CRM thread; emails use the program's footer (default: the one
+// the meeting scheduler uses for Online / Gym). Skip rules (each a switch):
+// a meeting is already set, or they've messaged us (app chat, text or
+// email) since they enrolled. Once per person per start date, only on
+// Railway (never from a local copy), never for a past date.
+// Settings: Admin Panel > User Management > Future Starts.
+const DAY1_SENT_FILE = "chat_day1_messages_sent.json"; // { "<nameKey>|YYYY-MM-DD": { at, skipped?, chat, sms, email } }
+const DEFAULT_DAY1_TEXT = "{{firstName}}!  It's Day 1...let's go!!!  Would love to get you set up for your session.  Reply back and let's get you rocking and rolling!";
+function day1Cfg() {
+  const d = getConfig().day1 || {};
+  return {
+    enabled: d.enabled === true, time: /^\d{2}:\d{2}$/.test(d.time || "") ? d.time : "09:00", senderId: d.senderId || "",
+    skipIfMeeting: d.skipIfMeeting !== false, skipIfChatted: d.skipIfChatted !== false,
+    chatEnabled: d.chatEnabled !== false, chatText: d.chatText ?? DEFAULT_DAY1_TEXT,
+    smsEnabled: d.smsEnabled !== false, smsText: d.smsText ?? DEFAULT_DAY1_TEXT,
+    emailEnabled: d.emailEnabled !== false, emailSubject: d.emailSubject ?? "It's Day 1!",
+    emailHtml: d.emailHtml ?? "", emailBlocks: d.emailBlocks || null, emailTheme: d.emailTheme || null,
+    emailFooterOnline: d.emailFooterOnline ?? "", emailFooterGym: d.emailFooterGym ?? "", // "" = same as the meeting scheduler
+  };
+}
+function day1FooterId(d1, program) {
+  const pick = program === "gym" ? d1.emailFooterGym : d1.emailFooterOnline;
+  if (pick === "none") return null;
+  if (pick) return pick;
+  return apptNotifCfg(getConfig().appointments || {}, program === "gym").emailFooterId || null;
+}
+function day1Sender(d1, users) {
+  return users.find(u => u.id === d1.senderId && !u.archived && isStaff(u))
+    || users.find(u => isAdmin(u) && !u.archived && u.first === "Lee" && u.last === "Weiland")
+    || users.find(u => isAdmin(u) && !u.archived) || null;
+}
+function alaskaNowHM() {
+  return new Intl.DateTimeFormat("en-GB", { timeZone: "America/Anchorage", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date());
+}
+// Send (or decide to skip) one person's Day 1 message. Returns the log entry.
+async function sendDay1For(s, user, d1, { dryRun = false } = {}) {
+  const users = readJson(USERS_FILE, []);
+  const sender = day1Sender(d1, users);
+  const out = { at: new Date().toISOString(), program: s.program };
+  if (!sender) return { ...out, skipped: "no sender" };
+  const email = s.email || user?.email || "", phone = s.phone || user?.phone || "";
+  let contactId = null, enrolledMs = null, lastInboundAt = null;
+  try {
+    contactId = await crmFindContactId(email, phone);
+    if (contactId) {
+      const cr = await crmFetch(`/api/contacts/${contactId}`);
+      const c = cr.ok ? await cr.json() : null;
+      const contact = c?.contact || c;
+      const terms = Array.isArray(contact?.enrollmentHistory) ? contact.enrollmentHistory : [];
+      const t = terms[terms.length - 1];
+      enrolledMs = t ? (parseSheetDateMs(t.enrolledOn) ?? (Date.parse(t.at || "") || null)) : null;
+      const q = email || last10(phone);
+      if (q) {
+        const ir = await crmFetch(`/api/inbox/conversations?search=${encodeURIComponent(q)}&filter=all&limit=10`);
+        const rows = ir.ok ? ((await ir.json()).conversations || []) : [];
+        lastInboundAt = rows.filter(r => r.contactId === contactId).map(r => r.lastInboundAt).filter(Boolean).sort().pop() || null;
+      }
+    }
+  } catch (e) { out.crmError = e.message; }
+  // No enrollment date on the CRM contact: count from 30 days before the start.
+  const sinceMs = enrolledMs ?? (s.startMs - 30 * FS_DAY);
+  const sinceISO = new Date(sinceMs).toISOString();
+  out.since = sinceISO.slice(0, 10);
+  if (d1.skipIfMeeting) {
+    // App-booked sessions + public gym-page bookings (chat_gym_bookings.json).
+    const appts = [...readJson("chat_appointments.json", []), ...readJson(GYM_BOOKINGS_FILE, [])];
+    const em = email.toLowerCase();
+    const meeting = appts.find(a => ((user && (a.clientIds || []).includes(user.id)) || (em && [a.email, a.clientEmail].some(x => String(x || "").toLowerCase() === em)))
+      && ((a.startISO || "") >= sinceISO || (a.createdAt || "") >= sinceISO));
+    if (meeting) return { ...out, skipped: `meeting set (${String(meeting.startISO || "").slice(0, 10)})` };
+  }
+  if (d1.skipIfChatted) {
+    if (lastInboundAt && lastInboundAt >= sinceISO) return { ...out, skipped: `they texted/emailed ${lastInboundAt.slice(0, 10)}` };
+    if (user) {
+      const convoIds = readJson(CONVOS_FILE, []).filter(c => c.participantIds.includes(user.id)).map(c => c.id);
+      const mine = MessagesDB.getFirstMessageBySenderSince(convoIds, sinceISO).find(f => f.senderId === user.id);
+      if (mine) return { ...out, skipped: `they messaged in the app ${String(mine.firstAt).slice(0, 10)}` };
+    }
+  }
+  if (dryRun) return { ...out, wouldSend: true };
+  const first = String(user?.first || s.first || "").trim();
+  const vars = { firstName: first, lastName: String(user?.last || s.last || "").trim() };
+  const actor = { "x-pra-app-actor": `${sender.first || ""} ${sender.last || ""}`.trim(), "x-pra-app-actor-email": sender.email || "" };
+  // App chat: into their own student group, from the sender.
+  if (d1.chatEnabled && d1.chatText.trim()) {
+    const convo = user && readJson(CONVOS_FILE, []).find(c => c.autoGroupType === "student" && c.autoGroupUserId === user.id);
+    if (!user) out.chat = "not on the app";
+    else if (!convo || !convo.participantIds.includes(sender.id)) out.chat = "no group with the sender";
+    else {
+      const text = fillTemplate(d1.chatText, vars);
+      MessagesDB.insertMessage({ id: randomUUID(), conversationId: convo.id, senderId: sender.id, type: "text", text, createdAt: new Date().toISOString() });
+      notifyParticipants(convo.id, sender.id, { title: "New message", body: pushText(text).slice(0, 120), conversationId: convo.id }).catch(() => {});
+      out.chat = "sent";
+    }
+  }
+  const crmSend = async (channel, payload) => {
+    if (!contactId) return "no CRM contact";
+    try {
+      const r = await crmFetch("/api/inbox/send", { method: "POST", body: JSON.stringify({ contactId, channel, ...payload }), headers: actor });
+      const d = await r.json().catch(() => ({}));
+      return r.ok ? "sent" : `failed: ${d.error || r.status}`;
+    } catch (e) { return `failed: ${e.message}`; }
+  };
+  if (d1.smsEnabled && d1.smsText.trim()) out.sms = phone ? await crmSend("sms", { body: fillTemplate(d1.smsText, vars) }) : "no phone";
+  if (d1.emailEnabled && (d1.emailHtml.trim() || d1.chatText.trim())) {
+    const escVars = { ...vars, firstName: escHtml(vars.firstName), lastName: escHtml(vars.lastName) };
+    const bodyHtml = d1.emailHtml.trim() ? fillTemplate(d1.emailHtml, escVars) : escHtml(fillTemplate(d1.chatText, vars));
+    const body = bodyHtml.replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|div|h\d)>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").trim() || fillTemplate(d1.chatText, vars);
+    const footerTemplateId = day1FooterId(d1, s.program);
+    out.email = email ? await crmSend("email", { subject: fillTemplate(d1.emailSubject, vars) || "It's Day 1!", body, bodyHtml, ...(footerTemplateId ? { footerTemplateId } : {}) }) : "no email";
+  }
+  return out;
+}
+let day1Running = false;
+async function checkDay1Messages() {
+  if (!process.env.RAILWAY_VOLUME_MOUNT_PATH) return; // never from a local copy
+  const d1 = day1Cfg();
+  if (!d1.enabled || day1Running) return;
+  if (alaskaNowHM() < d1.time) return;
+  day1Running = true;
+  try {
+    const elig = await fetchStudentEligibility();
+    const todayYmd = new Date(alaskaTodayMs()).toISOString().slice(0, 10);
+    const byKey = new Map();
+    for (const s of elig.starts || []) if (!byKey.has(s.key) || byKey.get(s.key).startMs < s.startMs) byKey.set(s.key, s);
+    for (const s of byKey.values()) {
+      const startDate = new Date(s.startMs).toISOString().slice(0, 10);
+      if (startDate !== todayYmd) continue;
+      const logKey = `${s.key}|${startDate}`;
+      if (readJson(DAY1_SENT_FILE, {})[logKey]) continue;
+      // Claim it BEFORE sending, so a crash or overlap can never send twice.
+      writeJson(DAY1_SENT_FILE, { ...readJson(DAY1_SENT_FILE, {}), [logKey]: { at: new Date().toISOString(), pending: true } });
+      const users = readJson(USERS_FILE, []).filter(u => !u.archived);
+      const matches = users.filter(u => (isClientRole(u.role) || u.role === "user") && nameKey(u.first, u.last) === s.key);
+      const user = matches.find(u => u.role === s.program) || matches.find(u => isClientRole(u.role)) || matches[0] || null;
+      let result;
+      try { result = await sendDay1For(s, user, d1); } catch (e) { result = { at: new Date().toISOString(), error: e.message }; }
+      writeJson(DAY1_SENT_FILE, { ...readJson(DAY1_SENT_FILE, {}), [logKey]: result });
+      futureStartsCache = null;
+      console.log(`[day1 message] ${s.first} ${s.last} (${startDate})`, JSON.stringify(result));
+    }
+  } finally { day1Running = false; }
+}
+setInterval(() => { checkDay1Messages().catch(e => console.error("[day1 message]", e.message)); }, 5 * 60 * 1000);
+
 // The student a staff member's chat is about (their DM, or the student's own group).
 function futureStartForConvo(convo, viewer, fs) {
   if (!fs || !isStaff(viewer)) return null;
@@ -7511,7 +7667,7 @@ export async function handleChatRequest(req, res, url) {
         "levelsRowOnNewStudent", "appSheetTypeEnabled", "staffAlertsEnabled", "defaultProtocolEnabled", "welcomeMessageEnabled", "movesPublicDefault",
         "renewalMessageEnabled", "renewalPillsStaff", "holdPillsStaff", "renewalStudentNotice", "crmFinishedSync", "crmBlacklistArchive", "futureStartGlow",
         "traineeWelcomeEnabled", "traineeRefundMakeUser", "traineeCrosscheckEnabled", "startProtocolEnabled"];
-      const NUM_KEYS = { loginSessionDays: [1, 365, 30], resetLinkMinutes: [5, 1440, 60], minPasswordLength: [4, 64, 8], renewalMessageDaysBefore: [1, 90, 14], futureStartDaysBefore: [1, 30, 3], futureStartMaxDays: [1, 120, 30] };
+      const NUM_KEYS = { loginSessionDays: [1, 365, 30], resetLinkMinutes: [5, 1440, 60], minPasswordLength: [4, 64, 8], renewalMessageDaysBefore: [1, 90, 14], futureStartDaysBefore: [1, 30, 3], futureStartMaxDays: [1, 120, 30], futureStartMaxDaysGym: [1, 120, 1] };
       const STR_KEYS = ["welcomeMessageText", "renewalMessageText", "renewalMessageSenderId", "renewalStudentText", "traineeWelcomeText",
         "appSheetId", "appSheetTab", "levelsSheetId", "crosscheckOnlineTab", "crosscheckGymTab", "crosscheckBlacklistTab",
         "startProtocolOnlineFallbackId", "startProtocolGymId"];
@@ -7567,6 +7723,41 @@ export async function handleChatRequest(req, res, url) {
       };
       return sendJson(res, 200, { settings, staff, counts, defaultProtocol, startProtocol, sheets, noMedia, noMediaPending, accessFeatures: ACCESS_FEATURES, accessRoles: ACCESS_ROLES,
         defaultRenewalMessage: DEFAULT_RENEWAL_MESSAGE, defaultTraineeWelcome: DEFAULT_TRAINEE_WELCOME });
+    }
+    // Day 1 message settings (User Management > Future Starts).
+    if (p === "/api/admin/day1") {
+      if (!isAdmin(user)) return sendJson(res, 403, { error: "Admins only" });
+      const cfg = getConfig();
+      if (req.method === "POST") {
+        const b = await readJsonBody(req);
+        const d = { ...(cfg.day1 || {}) };
+        for (const k of ["enabled", "skipIfMeeting", "skipIfChatted", "chatEnabled", "smsEnabled", "emailEnabled"]) if (b[k] !== undefined) d[k] = !!b[k];
+        for (const k of ["chatText", "smsText", "emailSubject", "emailHtml", "emailFooterOnline", "emailFooterGym", "senderId"]) if (b[k] !== undefined) d[k] = String(b[k]).slice(0, 20000);
+        if (b.time !== undefined && /^\d{2}:\d{2}$/.test(String(b.time))) d.time = String(b.time);
+        if (b.emailBlocks !== undefined) d.emailBlocks = Array.isArray(b.emailBlocks) ? b.emailBlocks : null;
+        if (b.emailTheme !== undefined) d.emailTheme = b.emailTheme && typeof b.emailTheme === "object" ? b.emailTheme : null;
+        cfg.day1 = d;
+        writeJson(CONFIG_FILE, cfg);
+      }
+      const users = readJson(USERS_FILE, []);
+      const d1 = day1Cfg();
+      const appt = getConfig().appointments || {};
+      return sendJson(res, 200, { day1: d1, defaultText: DEFAULT_DAY1_TEXT, senderDefaultId: day1Sender({ senderId: "" }, users)?.id || "",
+        meetingFooters: { online: apptNotifCfg(appt, false).emailFooterId || "", gym: apptNotifCfg(appt, true).emailFooterId || "" } });
+    }
+    // What the Day 1 message would do for one person on the list today (no send).
+    if (p === "/api/admin/day1-check" && req.method === "GET") {
+      if (!isAdmin(user)) return sendJson(res, 403, { error: "Admins only" });
+      try {
+        const name = String(url.searchParams.get("name") || "");
+        const elig = await fetchStudentEligibility();
+        const s = (elig.starts || []).filter(x => `${x.first} ${x.last}`.trim() === name).sort((a, b) => b.startMs - a.startMs)[0];
+        if (!s) return sendJson(res, 404, { error: "Not on the buyers sheet" });
+        const users = readJson(USERS_FILE, []).filter(u => !u.archived);
+        const matches = users.filter(u => (isClientRole(u.role) || u.role === "user") && nameKey(u.first, u.last) === s.key);
+        const u = matches.find(x => x.role === s.program) || matches.find(x => isClientRole(x.role)) || matches[0] || null;
+        return sendJson(res, 200, { result: await sendDay1For(s, u, day1Cfg(), { dryRun: true }) });
+      } catch (e) { return sendJson(res, 502, { error: e.message }); }
     }
     // Future Starts list for User Management (everyone whose start date is
     // coming up or still in its glow period, and where each one stands).

@@ -280,6 +280,14 @@
   .um-fs th { font-family: var(--font-secondary); font-size: .64rem; letter-spacing: .06em; text-transform: uppercase; color: var(--pra-dim); padding: 6px 8px; text-align: left; }
   .um-fs td { padding: 7px 8px; border-top: 1px solid rgba(255,255,255,0.06); color: #cfd6dd; vertical-align: middle; }
   .um-fs tr.fs-on td:first-child { color: #39ff14; font-weight: 700; text-shadow: 0 0 6px rgba(57,255,20,.6); }
+  .d1-tabs { display: flex; gap: 6px; margin: 10px 0 8px; flex-wrap: wrap; }
+  .d1-tab { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 8px; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.03); color: #cfd6dd; font-size: .76rem; font-weight: 700; cursor: pointer; }
+  .d1-tab.on { border-color: #39ff14; color: #39ff14; box-shadow: 0 0 8px rgba(57,255,20,.35); }
+  .d1-tab .d1-dot { width: 8px; height: 8px; border-radius: 50%; background: #555; }
+  .d1-tab .d1-dot.live { background: #39ff14; box-shadow: 0 0 6px #39ff14; }
+  .d1-pane { display: none; } .d1-pane.on { display: block; }
+  .d1-bubble { max-width: 340px; margin-top: 8px; padding: 9px 12px; border-radius: 14px; background: #1f6feb; color: #fff; font-size: .8rem; white-space: pre-wrap; line-height: 1.35; }
+  .d1-bubble.sms { background: #2b2b30; }
   .um-fs .fs-state { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: .66rem; font-weight: 700; white-space: nowrap; border: 1px solid currentColor; }
   .um-access th { font-family: var(--font-secondary); font-size: .66rem; letter-spacing: .06em; text-transform: uppercase; color: var(--pra-dim); padding: 6px 8px; text-align: center; }
   .um-access td { padding: 8px; border-top: 1px solid rgba(255,255,255,0.06); text-align: center; vertical-align: middle; }
@@ -2576,9 +2584,11 @@ window.addEventListener('pageshow', () => {
       ${card(13, '10. Future Starts',
         row('Start-date glow for coaches', 'From the <b>Start Date</b> (column C) on their ONLINE/GYM BUYERS row. Their chat and group glow neon green with an <b>S</b> badge and jump to the top, like a new message. Opening the chat does <b>not</b> clear it: it stays until a coach and the student have <b>both</b> sent a message (in any chat they share) since it came on, or a meeting is booked with them.', toggle('futureStartGlow', s.futureStartGlow), `<div>${umPill('#39ff14', 'Starts Jan 1')}</div>
            <div class="um-sub">Start glowing ${num('futureStartDaysBefore', s.futureStartDaysBefore)} days before their start date ${savedMsg('umMsg-futureStartDaysBefore')}</div>
-           <div class="um-sub">Stop ${num('futureStartMaxDays', s.futureStartMaxDays)} days after the start date if nobody engaged ${savedMsg('umMsg-futureStartMaxDays')}</div>`,
+           <div class="um-sub">If nobody engages, Online students stop glowing ${num('futureStartMaxDays', s.futureStartMaxDays)} days after their start date ${savedMsg('umMsg-futureStartMaxDays')}</div>
+           <div class="um-sub">Gym students stop glowing ${num('futureStartMaxDaysGym', s.futureStartMaxDaysGym)} day(s) after their start date ${savedMsg('umMsg-futureStartMaxDaysGym')}</div>`,
           ['shown to coaches.', 'hidden (still listed below).']) +
-        `<div class="um-row" style="display:block"><div class="um-name">Coming up <button type="button" class="um-link-btn" id="umFsRefresh">Refresh</button></div><div class="um-desc">Everyone whose start date is ahead, or still inside the glow window. Needs an app account to glow (matched by first + last name).</div><div id="umFutureStarts">Loading…</div></div>`)}
+        `<div class="um-row" style="display:block"><div class="um-name">Coming up <button type="button" class="um-link-btn" id="umFsRefresh">Refresh</button></div><div class="um-desc">Everyone whose start date is ahead, or still inside the glow window. Needs an app account to glow (matched by first + last name).</div><div id="umFutureStarts">Loading…</div></div>
+        <div class="um-row" style="display:block" id="umDay1">Loading Day 1 message…</div>`)}
 
       ${card(10, '11. Renewals',
         row('Renewal pills for coaches', 'Orange within 2 months of their end date, pink within 1. Goes away on its own once a later End Date is on their ONLINE/GYM BUYERS row (a renewal or a hold moving it out). The "R" badge clears once a coach opens their chat; the color stays until the date moves.', toggle('renewalPillsStaff', s.renewalPillsStaff), `<div>${umPill('#ff9f1c', 'Renew by Jan 22 &middot; within 2 months')}${umPill('#ff4fa3', 'Renew by Dec 22 &middot; within 1 month')}</div>`,
@@ -2605,6 +2615,7 @@ window.addEventListener('pageshow', () => {
     fillSheetNames();
     loadAlerts();
     loadFutureStarts();
+    loadDay1();
     loadStudents();
     loadProducts();
   }
@@ -2844,10 +2855,151 @@ window.addEventListener('pageshow', () => {
       if (x.state === 'no-account') return `<span class="fs-state" style="color:#ffb84d">No app account</span>`;
       return `<span class="fs-state" style="color:var(--pra-dim)">Glows ${fmt(x.glowFrom)}</span>`;
     };
-    el.innerHTML = `<div class="um-access-wrap"><table class="um-fs"><thead><tr><th>Student</th><th>Program</th><th>Start</th><th>End</th><th>App</th><th>Glow</th></tr></thead><tbody>${d.list.map(x => `<tr class="${x.state === 'glowing' && !glowOff ? 'fs-on' : ''}">
+    el.innerHTML = `<div class="um-access-wrap"><table class="um-fs"><thead><tr><th>Student</th><th>Program</th><th>Start</th><th>End</th><th>App</th><th>Glow</th><th>Day 1 message</th></tr></thead><tbody>${d.list.map(x => `<tr class="${x.state === 'glowing' && !glowOff ? 'fs-on' : ''}">
       <td>${esc(x.name)}</td><td>${x.program === 'gym' ? 'Gym' : 'Online'}</td><td style="white-space:nowrap">${fmt(x.startDate)}</td><td style="white-space:nowrap">${esc(x.endDate)}</td>
-      <td>${x.user ? esc(x.user.role === 'user' ? 'User' : x.user.role === 'gym' ? 'Gym' : x.user.role === 'online' ? 'Online' : x.user.role) : '<span style="color:var(--pra-dim)">Not on the app</span>'}</td><td>${stateHtml(x)}</td></tr>`).join('')}</tbody></table></div>`;
+      <td>${x.user ? esc(x.user.role === 'user' ? 'User' : x.user.role === 'gym' ? 'Gym' : x.user.role === 'online' ? 'Online' : x.user.role) : '<span style="color:var(--pra-dim)">Not on the app</span>'}</td><td>${stateHtml(x)}</td><td>${day1Html(x)}</td></tr>`).join('')}</tbody></table></div>`;
   }
+  // Day 1 column: what went out (from the send log), or when it will.
+  function day1Html(x) {
+    const r = x.day1, d1 = day1State && day1State.day1;
+    if (r) {
+      if (r.pending) return '<span class="um-desc">Sending…</span>';
+      if (r.skipped) return `<span class="um-desc">Skipped: ${esc(r.skipped)}</span>`;
+      if (r.error) return `<span style="color:#ff8a8a">${esc(r.error)}</span>`;
+      const part = (k, label) => r[k] ? `${label} ${r[k] === 'sent' ? '<b style="color:#39ff14">sent</b>' : `<span style="color:#ffb84d">${esc(r[k])}</span>`}` : '';
+      return [part('chat', 'Chat'), part('sms', 'Text'), part('email', 'Email')].filter(Boolean).join(' &middot; ') || '<span class="um-desc">Nothing on</span>';
+    }
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Anchorage' });
+    if (x.startDate < today) return '<span class="um-desc">Start date passed</span>';
+    const when = d1 && d1.enabled ? `Sends ${x.startDate === today ? 'today' : fmtShort(x.startDate)} at ${fmtTime(d1.time)}` : 'Day 1 message is off';
+    return `<span class="um-desc">${when}</span> <button type="button" class="um-link-btn" data-d1check="${esc(x.name)}">Check</button>`;
+  }
+  const fmtShort = (iso) => { const [y, m, d] = String(iso).split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); };
+  const fmtTime = (hm) => { const [h, m] = String(hm || '09:00').split(':').map(Number); return new Date(2000, 0, 1, h, m).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }); };
+  document.addEventListener('click', async (e) => {
+    const b = e.target.closest && e.target.closest('[data-d1check]'); if (!b) return;
+    b.textContent = 'Checking…';
+    const d = await fetch('/api/admin/day1-check?name=' + encodeURIComponent(b.dataset.d1check)).then(r => r.json()).catch(() => null);
+    const r = d && d.result;
+    b.outerHTML = `<span class="um-desc" style="color:#cfd6dd">${!r ? esc(d?.error || 'Could not check') : r.skipped ? 'Would skip: ' + esc(r.skipped) : 'Would send today (counting chats since ' + esc(r.since) + ')'}</span>`;
+  });
+
+  // ── Day 1 message ──
+  let day1State = null, day1Footers = [], day1Editor = null, day1Timer = null, day1Tab = 'chat';
+  async function loadDay1() {
+    const box = document.getElementById('umDay1'); if (!box) return;
+    const [d, f] = await Promise.all([
+      fetch('/api/admin/day1').then(r => r.json()).catch(() => null),
+      fetch('/api/admin/email-footers').then(r => r.json()).catch(() => null),
+    ]);
+    if (!d || !d.day1) { box.innerHTML = '<span style="color:#ff8a8a">Could not load the Day 1 message</span>'; return; }
+    day1State = d; day1Footers = (f && f.templates) || [];
+    renderDay1();
+    loadFutureStarts();
+  }
+  function footerName(id) { const f = day1Footers.find(x => x.id === id); return f ? (f.name || 'Untitled') : (id ? '(footer no longer in the CRM)' : 'No footer'); }
+  function footerSelect(id, cur, program) {
+    const meet = day1State.meetingFooters[program];
+    return `<select class="pra-select" id="${id}">
+      <option value="" ${!cur ? 'selected' : ''}>Meeting scheduler&rsquo;s: ${esc(footerName(meet))}</option>
+      <option value="none" ${cur === 'none' ? 'selected' : ''}>No footer</option>
+      ${day1Footers.map(x => `<option value="${esc(x.id)}" ${cur === x.id ? 'selected' : ''}>${esc(x.name || 'Untitled')}${x.isDefault ? ' (CRM default)' : ''}</option>`).join('')}
+    </select>`;
+  }
+  function renderDay1() {
+    const d1 = day1State.day1, box = document.getElementById('umDay1');
+    const senderId = d1.senderId || day1State.senderDefaultId;
+    const staffOpts = state.staff.map(u => `<option value="${esc(u.id)}" ${senderId === u.id ? 'selected' : ''}>${esc(u.name)}</option>`).join('');
+    const tab = (k, label, on) => `<button type="button" class="d1-tab ${day1Tab === k ? 'on' : ''}" data-d1tab="${k}"><span class="d1-dot ${on ? 'live' : ''}"></span>${label}</button>`;
+    const sw = (k, on) => `<input type="checkbox" class="pra-toggle" data-d1="${k}" ${on ? 'checked' : ''}/>`;
+    box.innerHTML = `
+      <div class="um-row" style="padding:0;border:0"><div class="um-txt"><div class="um-name">Day 1 message</div>
+        <div class="um-desc">On their start date, one message from you to get their first session set up. Texts and emails go out through the CRM, so they land on the student&rsquo;s CRM thread. Use {{firstName}} and {{lastName}}. Goes once per person per start date.</div>
+        <div class="um-onoff"><span><b>On:</b> sent on Day 1.</span><span><b>Off:</b> nothing is sent.</span></div></div><div>${sw('enabled', d1.enabled)}</div></div>
+      <div class="um-sub">Send at <input class="pra-input" type="time" id="d1Time" value="${esc(d1.time)}" style="width:120px"/> Alaska time, from <select class="pra-select" id="d1Sender">${staffOpts}</select> <span class="um-saved" id="d1Msg"></span></div>
+      <div class="um-sub" style="display:block">
+        <label style="display:flex;gap:10px;align-items:center;margin:6px 0">${sw('skipIfMeeting', d1.skipIfMeeting)}<span>Skip if a meeting is already set <span class="um-desc">(a session booked in the app or on the gym booking page since they enrolled)</span></span></label>
+        <label style="display:flex;gap:10px;align-items:center;margin:6px 0">${sw('skipIfChatted', d1.skipIfChatted)}<span>Skip if they&rsquo;ve messaged us since they enrolled <span class="um-desc">(app chat, text or email; enrollment date from their CRM contact)</span></span></label>
+      </div>
+      <div class="d1-tabs">${tab('chat', 'App chat', d1.chatEnabled)}${tab('sms', 'Text', d1.smsEnabled)}${tab('email', 'Email', d1.emailEnabled)}</div>
+      <div class="d1-pane ${day1Tab === 'chat' ? 'on' : ''}" data-d1pane="chat">
+        <label style="display:flex;gap:10px;align-items:center;margin-bottom:8px">${sw('chatEnabled', d1.chatEnabled)}<span>Post it in their group chat in the app</span></label>
+        <textarea class="pra-input" id="d1ChatText" data-linktool rows="3" style="width:100%;max-width:none">${esc(d1.chatText)}</textarea>
+        <div class="d1-bubble" id="d1ChatPreview"></div>
+      </div>
+      <div class="d1-pane ${day1Tab === 'sms' ? 'on' : ''}" data-d1pane="sms">
+        <label style="display:flex;gap:10px;align-items:center;margin-bottom:8px">${sw('smsEnabled', d1.smsEnabled)}<span>Text it to them</span></label>
+        <textarea class="pra-input" id="d1SmsText" rows="3" style="width:100%;max-width:none">${esc(d1.smsText)}</textarea>
+        <div class="um-desc" id="d1SmsCount"></div>
+        <div class="d1-bubble sms" id="d1SmsPreview"></div>
+      </div>
+      <div class="d1-pane ${day1Tab === 'email' ? 'on' : ''}" data-d1pane="email">
+        <label style="display:flex;gap:10px;align-items:center;margin-bottom:8px">${sw('emailEnabled', d1.emailEnabled)}<span>Email it to them</span></label>
+        <div class="um-sub">Subject <input class="pra-input" id="d1Subject" value="${esc(d1.emailSubject)}" style="max-width:420px"/></div>
+        <div class="um-sub">Footer for Online students ${footerSelect('d1FooterOnline', d1.emailFooterOnline, 'online')}</div>
+        <div class="um-sub">Footer for Gym students ${footerSelect('d1FooterGym', d1.emailFooterGym, 'gym')}</div>
+        <div class="um-desc" style="margin:6px 0">Preview shows the Online footer.</div>
+        <div id="d1EmailEditor"></div>
+      </div>`;
+    const name = (state.staff.find(u => u.id === senderId) || {}).name || 'Lee';
+    const fill = (t) => String(t || '').replace(/\{\{firstName\}\}/g, 'Adit').replace(/\{\{lastName\}\}/g, 'Mehta');
+    const previews = () => {
+      document.getElementById('d1ChatPreview').textContent = fill(document.getElementById('d1ChatText').value);
+      document.getElementById('d1SmsPreview').textContent = fill(document.getElementById('d1SmsText').value);
+      const n = fill(document.getElementById('d1SmsText').value).length;
+      document.getElementById('d1SmsCount').textContent = `${n} characters${n > 160 ? ` (${Math.ceil(n / 153)} texts)` : ''} · preview for Adit · from ${name}`;
+    };
+    previews();
+    box.querySelectorAll('[data-d1tab]').forEach(b => b.onclick = () => { day1Tab = b.dataset.d1tab; box.querySelectorAll('.d1-tab').forEach(x => x.classList.toggle('on', x === b)); box.querySelectorAll('[data-d1pane]').forEach(p => p.classList.toggle('on', p.dataset.d1pane === day1Tab)); });
+    box.querySelectorAll('[data-d1]').forEach(el => el.onchange = () => {
+      saveDay1({ [el.dataset.d1]: el.checked });
+      const dot = { chatEnabled: 'chat', smsEnabled: 'sms', emailEnabled: 'email' }[el.dataset.d1];
+      if (dot) box.querySelector(`[data-d1tab="${dot}"] .d1-dot`).classList.toggle('live', el.checked);
+      if (el.dataset.d1 === 'enabled') setTimeout(loadFutureStarts, 400);
+    });
+    document.getElementById('d1Time').onchange = (e) => { saveDay1({ time: e.target.value }); setTimeout(loadFutureStarts, 400); };
+    document.getElementById('d1Sender').onchange = (e) => saveDay1({ senderId: e.target.value });
+    document.getElementById('d1FooterOnline').onchange = (e) => { saveDay1({ emailFooterOnline: e.target.value }); applyDay1Footer(); };
+    document.getElementById('d1FooterGym').onchange = (e) => saveDay1({ emailFooterGym: e.target.value });
+    const typed = (id, key) => { const el = document.getElementById(id); el.oninput = () => { previews(); queueDay1({ [key]: el.value }); }; };
+    typed('d1ChatText', 'chatText'); typed('d1SmsText', 'smsText'); typed('d1Subject', 'emailSubject');
+    // Visual email: same block editor as the meeting scheduler's emails.
+    if (window.BlockEditor) {
+      const start = Array.isArray(d1.emailBlocks) && d1.emailBlocks.length ? { blocks: d1.emailBlocks, theme: d1.emailTheme || {} }
+        : { blocks: [{ type: 'text', html: String(d1.emailHtml || '').trim() || esc(d1.chatText).replace(/\n/g, '<br>'), style: {} }], theme: d1.emailTheme || {} };
+      day1Editor = BlockEditor.init(document.getElementById('d1EmailEditor'), start, () => queueDay1Email(), () => queueDay1Email(),
+        { personalizeOptions: [{ value: '{{firstName}}', label: 'First name' }, { value: '{{lastName}}', label: 'Last name' }], basicBlocks: true, noTags: true, uploadUrl: '/api/admin/email-image-upload' });
+      applyDay1Footer();
+      if (!(Array.isArray(d1.emailBlocks) && d1.emailBlocks.length)) queueDay1Email();
+    }
+  }
+  function applyDay1Footer() {
+    if (!day1Editor) return;
+    const pick = document.getElementById('d1FooterOnline').value;
+    const id = pick === 'none' ? '' : (pick || day1State.meetingFooters.online);
+    const f = day1Footers.find(x => x.id === id);
+    day1Editor.setFooter(f ? { ...f, blocks: f.blocks || [] } : null);
+  }
+  // The email's body as it goes out: the blocks without the editor's outer
+  // card (the CRM wraps it in its own email card and adds the footer).
+  function day1EmailPatch() {
+    const st = day1Editor.getState();
+    const html = BlockEditor.renderBlocksToHtml(st.blocks, st.theme).replace(/^<div[^>]*><div[^>]*>/, '').replace(/<\/div><\/div>$/, '');
+    return { emailBlocks: st.blocks, emailTheme: st.theme, emailHtml: html };
+  }
+  let day1Pending = {};
+  function queueDay1(patch) { Object.assign(day1Pending, patch); clearTimeout(day1Timer); day1Timer = setTimeout(() => { const p = day1Pending; day1Pending = {}; saveDay1(p); }, 700); }
+  function queueDay1Email() { if (day1Editor) queueDay1(day1EmailPatch()); }
+  async function saveDay1(patch) {
+    const r = await fetch('/api/admin/day1', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch) }).catch(() => null);
+    const ok = !!(r && r.ok);
+    if (ok) { const d = await r.json(); day1State = { ...day1State, ...d }; }
+    flash('d1Msg', ok);
+  }
+  window.addEventListener('pagehide', () => {
+    if (!Object.keys(day1Pending).length) return;
+    fetch('/api/admin/day1', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(day1Pending) });
+  });
   document.addEventListener('click', (e) => { if (e.target && e.target.id === 'umFsRefresh') loadFutureStarts(true); });
   async function loadAlerts() {
     const el = document.getElementById('umAlerts');
