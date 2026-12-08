@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
 <title>Training Protocol — PRA</title>
 <link rel="stylesheet" href="/chat-app/pra-design-system.css"/>
+<script>window.PRA_KEEP_SCROLL = '.pra-root'; window.PRA_SPEED_PER_VIDEO = true;</script>
 <script src="/chat-app/pra-badges.js"></script>
 <script src="/chat-app/video-speed.js"></script>
 <script src="/chat-app/profile-panel.js"></script>
@@ -182,6 +183,7 @@
      equivalent needed here. */
   .page-day-select-row { max-width: 640px; margin: 20px auto 0; display: flex; justify-content: center; }
   .page-day-select-row .pra-select { width: auto; min-width: 160px; }
+  .autoplay-row { max-width: 640px; margin: 12px auto 0; display: flex; justify-content: center; align-items: center; gap: 8px; font-size: .8rem; color: var(--pra-dim); cursor: pointer; }
   .protocol-page { max-width: 640px; margin: 16px auto 0; display: flex; flex-direction: column; gap: 16px; }
   .page-day-heading { text-align: center; font-family: var(--font-secondary); font-size: 1.5rem; font-weight: 700; color: var(--pra-blue); padding-top: 18px; border-top: 1px solid var(--pra-border); }
   .protocol-page > .page-day-heading:first-child { border-top: none; padding-top: 0; }
@@ -493,6 +495,9 @@
         <option value="all">All Days</option>
       </select>
     </div>
+    <label class="autoplay-row" id="autoplayRow" style="display:none">
+      <input type="checkbox" class="pra-toggle" id="autoplayToggle"/> Autoplay videos
+    </label>
     <div class="protocol-page" id="protocolPage" style="display:none"></div>
     <!-- Dripped program (Handstand Protocol) -- see program-view.js -->
     <div id="programView" style="display:none"></div>
@@ -1454,7 +1459,8 @@ function releaseStepVideo(v) {
       v.poster = c.toDataURL('image/jpeg', 0.7);
     }
   } catch {}
-  v.pause();
+  if (v.currentTime > 0.6) v.dataset.t = String(v.currentTime);
+  autoPause(v);
   v.dataset.src = v.getAttribute('src');
   v.removeAttribute('src');
   try { v.load(); } catch {}
@@ -1469,6 +1475,8 @@ function loadStepVideo(v) {
     const victim = loadedStepVideos.find(x => x.paused || x.dataset.autoplay === 'false') || loadedStepVideos[0];
     releaseStepVideo(victim);
   }
+  if (v.dataset.autoplay !== 'false') v.autoplay = stepAutoplayOn() && !v.dataset.userPaused;
+  if (v.dataset.t) { const t = Number(v.dataset.t); delete v.dataset.t; v.addEventListener('loadedmetadata', () => { try { v.currentTime = t; } catch {} }, { once: true }); }
   v.src = v.dataset.src; v.removeAttribute('data-src');
   loadedStepVideos.push(v);
   // A decode failure gives its slot back; it retries next time it comes into view.
@@ -1487,7 +1495,7 @@ const stepVideoLazyObserver = new IntersectionObserver((entries) => {
       // renderStepContent) -- still loads the poster frame above, just
       // never auto-decodes/plays, since fitCanvasToView() can put every
       // step in the whole protocol "in view" simultaneously there.
-      if (video.dataset.autoplay !== 'false') {
+      if (video.dataset.autoplay !== 'false' && stepAutoplayOn() && !video.dataset.userPaused) {
         // .play() in the same tick as assigning a new .src makes WebKit
         // mark the source unplayable -- wait for loadeddata after a fresh one.
         if (freshlyAssigned) {
@@ -1497,10 +1505,39 @@ const stepVideoLazyObserver = new IntersectionObserver((entries) => {
         }
       }
     } else {
-      video.pause();
+      autoPause(video);
     }
   });
 }, { rootMargin: '400px' });
+// Training videos (Douglas, 12/08): an Autoplay switch (remembered on this
+// device), a video someone paused stays paused when it scrolls away and
+// back, and a released video comes back at the spot it was at.
+function stepAutoplayOn() { try { return localStorage.getItem('pra-tp-autoplay') !== 'off'; } catch { return true; } }
+function autoPause(v) { if (!v.paused) { v._praAutoPause = true; v.pause(); } }
+const isStepVideo = (v) => v instanceof HTMLVideoElement && !!v.closest('#protocolPage, #programView');
+document.addEventListener('pause', (e) => {
+  const v = e.target;
+  if (!isStepVideo(v)) return;
+  if (v._praAutoPause) { v._praAutoPause = false; return; }
+  // Only a pause the person made (a tap/key just before) -- not the phone
+  // pausing everything when the app goes to the background.
+  if (!v.ended && !document.hidden && Date.now() - lastStepGesture < 1500) v.dataset.userPaused = '1';
+}, true);
+let lastStepGesture = 0;
+['pointerdown', 'touchstart', 'keydown', 'click'].forEach(ev => document.addEventListener(ev, () => { lastStepGesture = Date.now(); }, { capture: true, passive: true }));
+document.addEventListener('play', (e) => { if (isStepVideo(e.target)) delete e.target.dataset.userPaused; }, true);
+{
+  const t = document.getElementById('autoplayToggle');
+  t.checked = stepAutoplayOn();
+  t.onchange = () => {
+    try { localStorage.setItem('pra-tp-autoplay', t.checked ? 'on' : 'off'); } catch {}
+    document.querySelectorAll('#protocolPage video, #programView video').forEach(v => {
+      if (v.dataset.autoplay === 'false' || v.hasAttribute('data-sound')) return;
+      if (!t.checked) { if (v.muted) autoPause(v); v.autoplay = false; }
+      else { stepVideoLazyObserver.unobserve(v); stepVideoLazyObserver.observe(v); }
+    });
+  };
+}
 // Flow view: a tap on a released (poster-only) video loads it again.
 document.addEventListener('play', (e) => { const v = e.target; if (v instanceof HTMLVideoElement && v.dataset.src && !v.getAttribute('src')) { loadStepVideo(v); v.play().catch(() => {}); } }, true);
 document.addEventListener('pointerdown', (e) => { const v = e.target.closest && e.target.closest('video'); if (v && v.dataset.src && !v.getAttribute('src')) { loadStepVideo(v); } }, true);
@@ -2219,6 +2256,7 @@ function applyViewModeDisplay() {
   // flow view or on an empty protocol.
   document.getElementById('pageDaySelectRow').style.display =
     (hasSteps && viewMode === 'page' && document.getElementById('pageDaySelect').options.length > 1) ? 'flex' : 'none';
+  document.getElementById('autoplayRow').style.display = ((hasSteps && viewMode === 'page') || viewMode === 'program') ? 'flex' : 'none';
   syncViewLock();
 }
 // A User or Trainee can see every view button, but Flow / Page / Katas they

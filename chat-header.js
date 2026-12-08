@@ -168,13 +168,58 @@ window.PRABack = (function () {
       // Never mid-call or mid-recording: a deploy reloaded Alfred's and his
       // student's apps twice in one call (11/17). The page reloads on the
       // first check after the call / recording is over.
-      if (bootId !== pageBootId) {
-        let busy = false;
-        try { busy = typeof window.praReloadBlocked === 'function' && window.praReloadBlocked(); } catch {}
-        if (!busy) location.reload();
-      }
+      if (bootId !== pageBootId) { newDeployWaiting = true; reloadIfQuiet(); }
     } catch {}
   }
+  // A new deploy no longer reloads a page someone is looking at: Douglas
+  // (12/08) had his Training list jump to the top every few minutes while
+  // deploys went out. It waits until the app goes to the background, or 10
+  // quiet minutes with nothing playing, and the page comes back to the same
+  // scroll spot (pages opt in with window.PRA_KEEP_SCROLL = '<selector>').
+  let newDeployWaiting = false, lastInput = Date.now();
+  ['pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll'].forEach(ev => addEventListener(ev, () => { lastInput = Date.now(); }, { capture: true, passive: true }));
+  const SCROLL_KEY = 'pra-keep-scroll';
+  function scrollers() {
+    const sel = window.PRA_KEEP_SCROLL;
+    return sel ? [...document.querySelectorAll(sel)] : [];
+  }
+  function reloadNow() {
+    try {
+      if (window.PRA_KEEP_SCROLL) sessionStorage.setItem(SCROLL_KEY, JSON.stringify({ path: location.pathname + location.search, win: scrollY, els: scrollers().map(el => el.scrollTop) }));
+    } catch {}
+    location.reload();
+  }
+  function reloadIfQuiet() {
+    if (!newDeployWaiting) return;
+    let busy = false;
+    try { busy = typeof window.praReloadBlocked === 'function' && window.praReloadBlocked(); } catch {}
+    if (busy) return;
+    if (document.hidden) return reloadNow();
+    const playing = [...document.querySelectorAll('video, audio')].some(m => !m.paused && !m.muted);
+    if (!playing && Date.now() - lastInput > 10 * 60 * 1000) reloadNow();
+  }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) reloadIfQuiet(); });
+  // After such a reload: put the scroll back once the content is tall enough
+  // (it loads in pieces); stop the moment the person scrolls or taps.
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(SCROLL_KEY) || 'null');
+    sessionStorage.removeItem(SCROLL_KEY);
+    if (saved && saved.path === location.pathname + location.search) {
+      let stop = false;
+      const halt = () => { stop = true; };
+      ['pointerdown', 'wheel', 'touchstart', 'keydown'].forEach(ev => addEventListener(ev, halt, { capture: true, once: true, passive: true }));
+      const t0 = Date.now();
+      const tick = () => {
+        if (stop) return;
+        let done = true;
+        if (saved.win) { scrollTo(0, saved.win); if (Math.abs(scrollY - saved.win) > 2) done = false; }
+        scrollers().forEach((el, i) => { const y = (saved.els || [])[i]; if (!y) return; el.scrollTop = y; if (Math.abs(el.scrollTop - y) > 2) done = false; });
+        if (Date.now() - t0 < 8000 && (!done || Date.now() - t0 < 1500)) setTimeout(tick, 150);
+      };
+      addEventListener('DOMContentLoaded', () => setTimeout(tick, 0));
+      if (document.readyState !== 'loading') setTimeout(tick, 0);
+    }
+  } catch {}
   watchForNewDeploy();
   setInterval(watchForNewDeploy, 30000);
 

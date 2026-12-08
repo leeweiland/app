@@ -12,6 +12,11 @@
     return RATES.includes(r) ? r : 1;
   }
   function saveRate(r) { try { localStorage.setItem(KEY, String(r)); } catch {} }
+  // A page can set window.PRA_SPEED_PER_VIDEO = true: then a speed applies
+  // to that one video only (Training page -- a student changing one move's
+  // speed shouldn't change every other move, Douglas 12/08).
+  const perVideo = () => !!window.PRA_SPEED_PER_VIDEO;
+  const rateFor = (v) => perVideo() ? (v._praRate || 1) : savedRate();
 
   // Set by us, so the ratechange it fires isn't mistaken for the user's choice.
   const settingRate = new WeakSet();
@@ -60,8 +65,8 @@
           const b = document.createElement('button');
           b.type = 'button';
           b.textContent = label(r);
-          if (r === savedRate()) b.className = 'on';
-          b.addEventListener('click', (ev) => { ev.preventDefault(); ev.stopPropagation(); setEverywhere(r); closeMenus(); });
+          if (r === rateFor(v)) b.className = 'on';
+          b.addEventListener('click', (ev) => { ev.preventDefault(); ev.stopPropagation(); if (perVideo()) { v._praRate = r; applyRate(v, r); ensurePill(v); } else setEverywhere(r); closeMenus(); });
           menu.appendChild(b);
         }
         host.appendChild(menu);
@@ -70,7 +75,7 @@
       host.appendChild(pill);
       pills.set(v, pill);
     }
-    pill.textContent = label(savedRate());
+    pill.textContent = label(rateFor(v));
     place(v, pill);
   }
   function setEverywhere(r) {
@@ -82,7 +87,7 @@
   for (const ev of ['loadedmetadata', 'play']) {
     document.addEventListener(ev, (e) => {
       if (!isPlayable(e.target)) return;
-      applyRate(e.target, savedRate());
+      applyRate(e.target, rateFor(e.target));
       ensurePill(e.target);
     }, true);
   }
@@ -90,6 +95,7 @@
   document.addEventListener('ratechange', (e) => {
     const v = e.target;
     if (!isPlayable(v) || settingRate.has(v) || !RATES.includes(v.playbackRate)) return;
+    if (perVideo()) { v._praRate = v.playbackRate; ensurePill(v); return; }
     if (v.playbackRate !== savedRate()) setEverywhere(v.playbackRate);
   }, true);
   document.addEventListener('click', (e) => { if (!e.target.closest('.vs-menu, .vs-pill')) closeMenus(); });
