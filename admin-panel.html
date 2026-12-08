@@ -200,6 +200,7 @@
   .ap-acc.ap-off > summary h3 { color: var(--pra-dim); }
   .ap-acc .um-count.ap-on { color: #3fb950; }
   .ap-body { padding-top: 12px; border-top: 1px solid var(--pra-border); margin-top: 6px; }
+  .ap-ghost > summary .pra-toggle { display: none; }
   .ap-group { font-size: .68rem; letter-spacing: .1em; text-transform: uppercase; color: var(--pra-dim); margin: 22px 2px 10px; font-weight: 700; }
   .ap-grid2 { display: grid; grid-template-columns: 180px 1fr; gap: 14px; }
   @media (max-width: 640px) { .ap-grid2 { grid-template-columns: 1fr; } }
@@ -626,8 +627,8 @@
     </div>
 
     <div class="pra-panel section" id="apptConfigSection" style="display:none">
-      <div class="pra-h2" style="margin-bottom:4px">Appointments</div>
-      <div class="pra-muted" style="font-size:.8rem;margin-bottom:16px">What clients get when a session is booked, and the reminders before it. Every change saves itself.</div>
+      <div class="pra-h2" style="margin-bottom:4px">Online Sessions</div>
+      <div class="pra-muted" style="font-size:.8rem;margin-bottom:16px">Online coaching sessions: what clients get when one is booked, and the reminders before it. Every change saves itself.</div>
 
       <details class="um-card ap-acc" data-k="calendar">
         <summary><span class="ap-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span><h3>Calendar &amp; Booking</h3><span class="um-count" id="apSum-calendar"></span><svg class="um-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></summary>
@@ -653,16 +654,14 @@
                 <option value="60">60 minutes</option>
               </select>
             </div>
-            <div class="field">
-              <label class="pra-label">Gym 90 Minute Training Block Calendar ID</label>
-              <input class="pra-input" id="apptGymCalendarId" placeholder="e.g. c_abc123@group.calendar.google.com" style="width:100%"/>
-            </div>
           </div>
-          <div class="pra-muted" style="font-size:.74rem;margin-top:-6px">Gym self-serve bookings (4:15pm/6:15pm, Mon-Fri, 90 min) are created on that calendar — find the ID in the calendar's Settings → "Integrate calendar".</div>
         </div>
       </details>
 
+      <div id="apSlot-online">
       <div class="ap-group">Notifications</div>
+      <div class="ap-ghosts"></div>
+      <div id="apNotifBlock">
 
       <details class="um-card ap-acc" data-k="email">
         <summary><span class="ap-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="22 6 12 13 2 6"/></svg></span><h3>Emails</h3><span class="um-count" id="apSum-email"></span><svg class="um-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></summary>
@@ -754,6 +753,22 @@
           <label class="ap-switch" style="margin-top:14px"><input type="checkbox" class="pra-toggle" id="apptMessengerReminderUseDefault"/> Also post the session card under it (date, time, Add to Calendar and the app video call)</label>
         </div>
       </details>
+      </div>
+      </div>
+
+      <div class="pra-h2" style="margin:34px 0 4px">Gym Sessions</div>
+      <div class="pra-muted" style="font-size:.8rem;margin-bottom:16px">Gym sessions: self-serve gym bookings and gym sessions booked in chat. Their own emails, texts and reminders.</div>
+      <div class="um-card" style="padding:16px 18px">
+        <div class="field" style="margin:0">
+          <label class="pra-label">Gym 90 Minute Training Block Calendar ID</label>
+          <input class="pra-input" id="apptGymCalendarId" placeholder="e.g. c_abc123@group.calendar.google.com" style="width:100%"/>
+          <div class="pra-muted" style="font-size:.74rem;margin-top:6px">Gym self-serve bookings (4:15pm/6:15pm, Mon-Fri, 90 min) are created on that calendar — find the ID in the calendar's Settings → "Integrate calendar".</div>
+        </div>
+      </div>
+      <div id="apSlot-gym">
+      <div class="ap-group">Notifications</div>
+      <div class="ap-ghosts"></div>
+      </div>
 
       <div class="save-msg" id="apptSaveMsg"></div>
     </div>
@@ -1840,6 +1855,73 @@ async function loadConfig() {
   const a = d.appointments || {};
   document.getElementById('apptDefaultDuration').value = String(a.defaultDurationMinutes || 15);
   document.getElementById('apptGymCalendarId').value = a.gymCalendarId || '';
+  apptNotifSets.online = pickApptNotif(a);
+  apptNotifSets.gym = pickApptNotif(a.gym || {});
+  fillApptNotif(apptNotifSets[apptNotifMode]);
+  renderApptGhosts();
+}
+
+// ── Online Sessions / Gym Sessions ─────────────────────────────────────
+// Each has its own emails, texts and chat reminders (server: Online's at
+// the top of appointments, Gym's in appointments.gym). There's one set of
+// editors on the page: it sits under whichever section is being edited,
+// filled with that section's settings; the other section shows its
+// accordion headers only, and clicking one moves the editors there.
+const APPT_NOTIF_KEYS = ['emailEnabled', 'emailSubjectTemplate', 'emailBodyTemplate', 'emailBodyBlocks', 'emailBodyTheme', 'emailFooterId', 'emailFooterBlocks',
+  'smsEnabled', 'smsTemplate', 'emailRemindersEnabled', 'emailReminderMinutesBefore', 'emailReminderUsesInitialTemplate', 'emailReminderSubjectTemplate',
+  'emailReminderBodyTemplate', 'emailReminderBodyBlocks', 'emailReminderBodyTheme', 'emailReminderFooterId', 'emailReminderFooterBlocks',
+  'smsRemindersEnabled', 'smsReminderMinutesBefore', 'smsReminderUsesInitialTemplate', 'smsReminderTemplate',
+  'messengerRemindersEnabled', 'messengerReminderMinutesBefore', 'messengerReminderUseDefault', 'messengerReminderTemplate'];
+let apptNotifMode = 'online';
+const apptNotifSets = { online: {}, gym: {} };
+function pickApptNotif(a) {
+  const o = {};
+  for (const k of APPT_NOTIF_KEYS) if (a[k] !== undefined) o[k] = a[k];
+  return o;
+}
+function apptSetSummary(a) {
+  const remWord = n => `${n} reminder${n === 1 ? '' : 's'}`;
+  const part = (conf, remOn, n) => [conf ? 'Confirmation' : '', remOn && n ? remWord(n) : ''].filter(Boolean).join(' · ');
+  const leads = (a.messengerReminderMinutesBefore || []).slice().sort((x, y) => y - x).map(apptLeadText);
+  return {
+    email: part(a.emailEnabled !== false, a.emailRemindersEnabled !== false, (a.emailReminderMinutesBefore || []).length),
+    sms: part(a.smsEnabled !== false, a.smsRemindersEnabled !== false, (a.smsReminderMinutesBefore || []).length),
+    remChat: a.messengerRemindersEnabled !== false ? (leads.length ? leads.join(' + ') + ' before' : 'No reminders set') : '',
+  };
+}
+function renderApptGhosts() {
+  for (const mode of ['online', 'gym']) {
+    const box = document.querySelector(`#apSlot-${mode} .ap-ghosts`);
+    box.innerHTML = '';
+    if (mode === apptNotifMode) continue;
+    const sum = apptSetSummary(apptNotifSets[mode]);
+    for (const real of document.querySelectorAll('#apNotifBlock > details.ap-acc')) {
+      const k = real.dataset.k;
+      const card = document.createElement('div');
+      card.className = 'um-card ap-acc ap-ghost';
+      const head = real.querySelector(':scope > summary').cloneNode(true);
+      head.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
+      const cnt = head.querySelector('.um-count');
+      cnt.textContent = sum[k] || 'Off';
+      cnt.classList.toggle('ap-on', !!sum[k]);
+      card.classList.toggle('ap-off', !sum[k]);
+      card.appendChild(head);
+      card.addEventListener('click', () => switchApptNotif(mode, k));
+      box.appendChild(card);
+    }
+  }
+}
+function switchApptNotif(mode, openK) {
+  if (mode === apptNotifMode) return;
+  apptNotifSets[apptNotifMode] = collectApptNotif();
+  apptNotifMode = mode;
+  document.getElementById('apSlot-' + mode).appendChild(document.getElementById('apNotifBlock'));
+  fillApptNotif(apptNotifSets[mode]);
+  renderApptGhosts();
+  document.querySelectorAll('#apNotifBlock > details.ap-acc').forEach(d => { d.open = d.dataset.k === openK; });
+  document.querySelector(`#apNotifBlock > details.ap-acc[data-k="${openK}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+function fillApptNotif(a) {
   document.getElementById('apptEmailEnabled').checked = a.emailEnabled !== false;
   document.getElementById('apptEmailSubject').value = a.emailSubjectTemplate || '';
   document.getElementById('apptEmailBody').value = a.emailBodyTemplate || '';
@@ -2216,7 +2298,7 @@ async function backfillWelcomeMessage() {
 }
 document.getElementById('backfillWelcomeBtn').addEventListener('click', backfillWelcomeMessage);
 
-async function saveApptConfig() {
+function collectApptNotif() {
   const editorFields = {};
   if (apptEmailEditor) {
     const st = apptEmailEditor.getState();
@@ -2230,12 +2312,7 @@ async function saveApptConfig() {
     Object.assign(editorFields, { emailReminderBodyBlocks: st.blocks, emailReminderBodyTheme: st.theme,
       emailReminderFooterId: apptFooterState.reminder.id, emailReminderFooterBlocks: apptFooterState.reminder.override });
   }
-  await fetch('/api/admin/chat-config', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      appointments: {
-        defaultDurationMinutes: Number(document.getElementById('apptDefaultDuration').value),
-        gymCalendarId: document.getElementById('apptGymCalendarId').value.trim(),
+  return {
         emailEnabled: document.getElementById('apptEmailEnabled').checked,
         emailSubjectTemplate: document.getElementById('apptEmailSubject').value,
         emailBodyTemplate: document.getElementById('apptEmailBody').value,
@@ -2255,9 +2332,22 @@ async function saveApptConfig() {
         messengerReminderUseDefault: document.getElementById('apptMessengerReminderUseDefault').checked,
         messengerReminderTemplate: maskAppLinks(document.getElementById('apptMessengerReminderTemplate').value),
         ...editorFields,
+  };
+}
+async function saveApptConfig() {
+  apptNotifSets[apptNotifMode] = collectApptNotif();
+  await fetch('/api/admin/chat-config', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      appointments: {
+        defaultDurationMinutes: Number(document.getElementById('apptDefaultDuration').value),
+        gymCalendarId: document.getElementById('apptGymCalendarId').value.trim(),
+        ...apptNotifSets.online,
+        gym: apptNotifSets.gym,
       },
     }),
   });
+  renderApptGhosts();
   const msg = document.getElementById('apptSaveMsg');
   msg.textContent = 'Saved.';
   setTimeout(() => msg.textContent = '', 2000);

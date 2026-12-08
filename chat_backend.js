@@ -562,6 +562,28 @@ function movesVisible(u, cfg = getConfig()) {
   return typeof u?.showMoves === "boolean" ? u.showMoves : cfg.movesPublicDefault !== false;
 }
 
+// The notification settings that Online Sessions and Gym Sessions each
+// have their own copy of. Online's live at the top of cfg.appointments
+// (where they always were), Gym's in cfg.appointments.gym.
+const APPT_NOTIF_KEYS = ["emailEnabled", "emailSubjectTemplate", "emailBodyTemplate", "emailBodyBlocks", "emailBodyTheme", "emailFooterId", "emailFooterBlocks",
+  "smsEnabled", "smsTemplate", "emailRemindersEnabled", "emailReminderMinutesBefore", "emailReminderUsesInitialTemplate", "emailReminderSubjectTemplate",
+  "emailReminderBodyTemplate", "emailReminderBodyBlocks", "emailReminderBodyTheme", "emailReminderFooterId", "emailReminderFooterBlocks",
+  "smsRemindersEnabled", "smsReminderMinutesBefore", "smsReminderUsesInitialTemplate", "smsReminderTemplate",
+  "messengerRemindersEnabled", "messengerReminderMinutesBefore", "messengerReminderUseDefault", "messengerReminderTemplate"];
+function gymNotifDefaults() {
+  const o = {};
+  for (const k of APPT_NOTIF_KEYS) o[k] = k in DEFAULT_APPOINTMENTS_CONFIG ? DEFAULT_APPOINTMENTS_CONFIG[k] : null;
+  return o;
+}
+// The appointment settings to send with: a gym session's own notifications
+// over the shared ones (calendar, timezone, durations).
+function apptNotifCfg(apptCfg, isGym) {
+  if (!isGym) return apptCfg;
+  const gym = {};
+  for (const k of APPT_NOTIF_KEYS) gym[k] = (apptCfg.gym || {})[k] !== undefined ? apptCfg.gym[k] : gymNotifDefaults()[k];
+  return { ...apptCfg, ...gym };
+}
+
 export function getConfig() {
   const cfg = readJson(CONFIG_FILE, {
     profilePhotosFolderId: "", chatImagesFolderId: "", chatVideosFolderId: "",
@@ -727,6 +749,9 @@ export function getConfig() {
   if (cfg.physiqueMontageFolderId === undefined) cfg.physiqueMontageFolderId = "";
   // Merge in any new default appointment fields for configs saved before this feature existed.
   cfg.appointments = { ...DEFAULT_APPOINTMENTS_CONFIG, ...(cfg.appointments || {}) };
+  // Gym sessions have their own emails/texts/chat reminders (Admin >
+  // Appointments > Gym Sessions); until they're set, the plain defaults.
+  cfg.appointments.gym = { ...gymNotifDefaults(), ...(cfg.appointments.gym || {}) };
   return cfg;
 }
 
@@ -3405,7 +3430,7 @@ async function handlePublicGymRequest(req, res, url) {
       return sendJson(res, 429, { error: "You already have several upcoming sessions booked -- reach out to the team to change them." });
     }
 
-    const apptCfg = getConfig().appointments;
+    const apptCfg = apptNotifCfg(getConfig().appointments, true);
     if (!apptCfg.gymCalendarId) return sendJson(res, 503, { error: "Online booking isn't available right now -- please reach out to the team." });
 
     const durationMinutes = 90;
@@ -3474,7 +3499,6 @@ async function handlePublicGymRequest(req, res, url) {
 // exact target minute, not correctness.
 async function checkAppointmentReminders() {
   const cfg = getConfig();
-  const apptCfg = cfg.appointments;
   const appointments = readJson("chat_appointments.json", []);
   if (!appointments.length) return;
   const users = readJson(USERS_FILE, []);
@@ -3484,6 +3508,7 @@ async function checkAppointmentReminders() {
   for (const appt of appointments) {
     const startMs = new Date(appt.startISO).getTime();
     if (!startMs || startMs <= now) continue; // session already happened — nothing left to remind about
+    const apptCfg = apptNotifCfg(cfg.appointments, appt.isGym);
     // clientIds is the current shape (DM or group); clientId is the older
     // single-recipient shape from before group scheduling existed.
     const clientIds = appt.clientIds || (appt.clientId ? [appt.clientId] : []);
@@ -10218,7 +10243,7 @@ export async function handleChatRequest(req, res, url) {
         if (!coaches.length) coaches.push(user);
 
         const cfg = getConfig();
-        const apptCfg = cfg.appointments;
+        let apptCfg = cfg.appointments;
         // Gym clients train on the shared Gym 90 Minute Training Block
         // calendar, never on an individual coach's own calendar — a group
         // that includes ANY Gym-role client must book there too, even when
@@ -10232,6 +10257,7 @@ export async function handleChatRequest(req, res, url) {
         // meant any mixed group silently fell through to the per-coach/
         // Online path instead.
         const isGymBooking = recipients.some(r => r.role === "gym");
+        apptCfg = apptNotifCfg(apptCfg, isGymBooking); // gym sessions send the Gym Sessions notifications
         if (isGymBooking && !apptCfg.gymCalendarId) {
           return sendJson(res, 400, { error: "Ask an admin to set the Gym 90 Minute Training Block calendar ID in Admin Settings first." });
         }
@@ -10380,7 +10406,7 @@ export async function handleChatRequest(req, res, url) {
         const startISO = start.toISOString();
 
         const cfg = getConfig();
-        const apptCfg = cfg.appointments;
+        const apptCfg = apptNotifCfg(cfg.appointments, true);
         if (!apptCfg.gymCalendarId) return sendJson(res, 400, { error: "Ask an admin to set the Gym 90 Minute Training Block calendar ID in Admin Settings first." });
 
         // Whoever's on the OTHER side of this DM from the client is treated
@@ -10553,7 +10579,7 @@ export async function handleChatRequest(req, res, url) {
             // own via sendUpdates=all.
             if (appt) {
               const cfg = getConfig();
-              const apptCfg = cfg.appointments;
+              const apptCfg = apptNotifCfg(cfg.appointments, appt.isGym);
               const start = new Date(appt.startISO);
               const coachName = coaches.length ? coaches.map(c => `${c.first} ${c.last}`).join(" & ") : "your coach";
               const gymTz = appt.isGym ? "America/Anchorage" : null;
