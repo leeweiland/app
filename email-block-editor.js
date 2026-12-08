@@ -1379,15 +1379,29 @@ window.BlockEditor = (function () {
       renderPzList();
       pzMenu.hidden = false;
       pzBtn.setAttribute('aria-expanded', 'true');
-      // Fixed so the modal's scroll box can't clip it; kept fully on screen.
+      positionPz();
+      pzSearch.focus();
+    }
+    // Fixed so a modal's scroll box can't clip it -- so it has to follow the
+    // button itself: re-placed on every scroll/resize (it used to stay put
+    // on screen, "sticky", while the page scrolled), closed once the button
+    // scrolls out of view, and opened UPWARD when there's more room above
+    // (near the bottom of the screen it used to show 3-4 items and hide the
+    // rest below the fold).
+    function positionPz() {
       const r = pzBtn.getBoundingClientRect();
+      if (r.bottom < 0 || r.top > window.innerHeight) { closePz(); return; }
       const width = Math.min(460, window.innerWidth - 24);
       pzMenu.style.width = width + 'px';
       pzMenu.style.left = Math.max(12, Math.min(r.left, window.innerWidth - width - 12)) + 'px';
-      pzMenu.style.top = (r.bottom + 4) + 'px';
-      pzList.style.maxHeight = Math.max(160, window.innerHeight - r.bottom - 76) + 'px';
-      pzSearch.focus();
+      const below = window.innerHeight - r.bottom - 16, above = r.top - 16;
+      const up = below < 320 && above > below;
+      pzList.style.maxHeight = Math.max(120, Math.min(480, (up ? above : below) - 64)) + 'px';
+      pzMenu.style.top = up ? Math.max(8, r.top - 4 - pzMenu.offsetHeight) + 'px' : (r.bottom + 4) + 'px';
     }
+    const onPzViewportChange = () => { if (!rootEl.isConnected) { window.removeEventListener('scroll', onPzViewportChange, true); window.removeEventListener('resize', onPzViewportChange); return; } if (!pzMenu.hidden) positionPz(); };
+    window.addEventListener('scroll', (e) => { if (!pzMenu.contains(e.target)) onPzViewportChange(); }, true);
+    window.addEventListener('resize', onPzViewportChange);
     function pickPz(value) {
       closePz();
       const sel = window.getSelection();
