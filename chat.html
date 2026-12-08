@@ -194,6 +194,10 @@
   .vr-topbar { position: absolute; top: 8px; right: 8px; z-index: 3; display: flex; gap: 8px; align-items: center; }
   .vr-topbar .vr-stage-btn { position: relative; top: auto; }
   #videoReplyPenAdd { display: none; font-size: 22px; font-weight: 700; line-height: 1; }
+  /* Undo / redo for the drawing, left of Send (Lee 2026-12-08). */
+  .vr-hist-btn { display: none; }
+  .vr-stage.drawing .vr-hist-btn { display: flex; }
+  .vr-hist-btn:disabled { opacity: .35; cursor: default; }
   .vr-stage.drawing #videoReplyPenAdd { display: flex; }
   /* Send now (Lee, 2026-12-03): while drawing, sends this drawing (plus any
      notes/drawings already added) right away and closes the video. */
@@ -1741,6 +1745,8 @@
           <div class="vr-picker-row"><span class="vr-picker-swatch" id="vrPickerSwatch"></span><span class="pra-muted" style="font-size:.72rem">Pen color</span><button type="button" class="pra-btn" id="vrPickerDone">Done</button></div>
         </div>
         <div class="vr-topbar" id="vrTopbar">
+          <button type="button" class="vr-stage-btn vr-hist-btn" id="videoReplyUndo" title="Undo"><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M9 14L4 9l5-5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg></button>
+          <button type="button" class="vr-stage-btn vr-hist-btn" id="videoReplyRedo" title="Redo"><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M15 14l5-5-5-5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg></button>
           <button type="button" class="vr-stage-btn" id="videoReplyTopSend" title="Send"><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M4 12l16-8-6 16-2.5-6.5L4 12z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Send</button>
           <button type="button" class="vr-stage-btn" id="videoReplyPenAdd" title="Add this drawing">+</button>
           <button type="button" class="vr-stage-btn" id="videoReplyPenBtn" title="Draw on this frame (hold for colors)"><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M4 20l1.2-4.6L15.6 5a2 2 0 0 1 2.8 0l.6.6a2 2 0 0 1 0 2.8L8.6 18.8 4 20z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M13.8 6.8l3.4 3.4" stroke="currentColor" stroke-width="1.7"/></svg></button>
@@ -8314,6 +8320,7 @@ document.getElementById('videoReplyCancelBtn').onclick = () => {
 // ✕ throws the marks away. Strokes are stored 0..1 relative to the frame so
 // they land in the same spot on the full-size picture.
 let vrStrokes = [];
+let vrRedo = []; // strokes taken back by Undo, for Redo
 let vrDrawing = null; // the stroke being drawn right now
 function vrFrameRect() {
   const v = document.getElementById('videoReplyPlayer');
@@ -8357,12 +8364,18 @@ function startVideoMarkup() {
   if (!v.videoWidth) { document.getElementById('videoReplyStatus').textContent = 'Let the video load first.'; return; }
   v.pause();
   vnHideDrawing(v);
-  vrStrokes = [];
+  vrStrokes = []; vrRedo = [];
+  vrSyncHist();
   document.getElementById('videoReplyStage').classList.add('drawing');
   vrLayoutCanvas();
 }
+function vrSyncHist() {
+  document.getElementById('videoReplyUndo').disabled = !vrStrokes.length;
+  document.getElementById('videoReplyRedo').disabled = !vrRedo.length;
+}
 function stopVideoMarkup() {
-  vrStrokes = []; vrDrawing = null;
+  vrStrokes = []; vrRedo = []; vrDrawing = null;
+  vrSyncHist();
   const stage = document.getElementById('videoReplyStage');
   stage.classList.remove('drawing', 'sending');
 
@@ -8491,7 +8504,9 @@ function vrAddDrawing() {
     try { await sendVideoReply(); } finally { stage.classList.remove('sending'); }
   };
   const pt = (e) => { const b = c.getBoundingClientRect(); return [Math.min(1, Math.max(0, (e.clientX - b.left) / b.width)), Math.min(1, Math.max(0, (e.clientY - b.top) / b.height))]; };
-  c.addEventListener('pointerdown', (e) => { e.preventDefault(); c.setPointerCapture(e.pointerId); vrDrawing = [pt(e)]; vrDrawing.color = vrPenColor; vrStrokes.push(vrDrawing); vrLayoutCanvas(); vrSyncSendBtn(); });
+  c.addEventListener('pointerdown', (e) => { e.preventDefault(); c.setPointerCapture(e.pointerId); vrDrawing = [pt(e)]; vrDrawing.color = vrPenColor; vrStrokes.push(vrDrawing); vrRedo = []; vrLayoutCanvas(); vrSyncSendBtn(); vrSyncHist(); });
+  document.getElementById('videoReplyUndo').onclick = () => { if (!vrStrokes.length) return; vrRedo.push(vrStrokes.pop()); vrLayoutCanvas(); vrSyncSendBtn(); vrSyncHist(); };
+  document.getElementById('videoReplyRedo').onclick = () => { if (!vrRedo.length) return; vrStrokes.push(vrRedo.pop()); vrLayoutCanvas(); vrSyncSendBtn(); vrSyncHist(); };
   c.addEventListener('pointermove', (e) => { if (!vrDrawing) return; e.preventDefault(); vrDrawing.push(pt(e)); vrLayoutCanvas(); });
   const end = () => { vrDrawing = null; };
   c.addEventListener('pointerup', end);
