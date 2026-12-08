@@ -1875,8 +1875,14 @@ const APPT_TOKENS = [
   { value: '{{firstName}}', label: 'First name' }, { value: '{{lastName}}', label: 'Last name' },
   { value: '{{coachName}}', label: 'Coach name' }, { value: '{{date}}', label: 'Date' },
   { value: '{{time}}', label: 'Time' }, { value: '{{duration}}', label: 'Length (minutes)' },
-  { value: 'https://apps.apple.com/us/app/pacific-rim-athletics-app/id6799860403', label: 'iPhone app link', chip: 'iPhone app', linkText: 'Get the app on iPhone', isLink: true },
-  { value: 'https://play.google.com/store/apps/details?id=com.pacificrimathleticsapp.app', label: 'Android app link', chip: 'Android app', linkText: 'Get the app on Android', isLink: true },
+  { value: 'https://apps.apple.com/us/app/pacific-rim-athletics-app/id6799860403', label: 'Apple app link', chip: 'Apple', isLink: true },
+  { value: 'https://play.google.com/store/apps/details?id=com.pacificrimathleticsapp.app', label: 'Android app link', chip: 'Android', isLink: true },
+];
+// Emails: one Personalize pick puts in "Apple | Android", each word a link.
+const APPT_EMAIL_TOKENS = [
+  ...APPT_TOKENS.filter(t => !t.isLink),
+  { value: '__appLinks__', label: 'App links (Apple | Android)', joiner: ' | ',
+    links: APPT_TOKENS.filter(t => t.isLink).map(t => ({ href: t.value, text: t.chip })) },
 ];
 let apptEmailEditor = null, apptReminderEditor = null;
 function apptEditorStart(blocks, theme, html) {
@@ -1889,7 +1895,7 @@ function initApptEditors(a) {
     const root = document.getElementById(rootId);
     root.innerHTML = '';
     return BlockEditor.init(root, state, () => scheduleApptSave(), null,
-      { personalizeOptions: APPT_TOKENS, basicBlocks: true, noTags: true, uploadUrl: '/api/admin/email-image-upload' });
+      { personalizeOptions: APPT_EMAIL_TOKENS, basicBlocks: true, noTags: true, uploadUrl: '/api/admin/email-image-upload' });
   };
   apptEmailEditor = mk('apptEmailEditorRoot', apptEditorStart(a.emailBodyBlocks, a.emailBodyTheme, a.emailBodyTemplate));
   apptReminderEditor = mk('apptEmailReminderEditorRoot', apptEditorStart(a.emailReminderBodyBlocks, a.emailReminderBodyTheme, a.emailReminderBodyTemplate));

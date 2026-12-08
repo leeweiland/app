@@ -1398,7 +1398,7 @@ window.BlockEditor = (function () {
       }
       const opt = pzOptions.find(o => o.value === value);
       if (ADD_TO_CALENDAR_BUTTONS[value]) insertAddToCalendarButton(value);
-      else if (opt && opt.linkText) {
+      else if (opt && (opt.linkText || opt.links)) {
         // Only into the email's own text -- never wherever else the page
         // selection happens to be.
         const r0 = sel.rangeCount ? sel.getRangeAt(0) : null;
@@ -1407,12 +1407,19 @@ window.BlockEditor = (function () {
         // Chat-app: an option with linkText goes in as a clickable link (e.g.
         // the App Store / Google Play links), built as a node -- see
         // addToCalendarButtonNode for why not execCommand('insertHTML').
-        const a = document.createElement('a');
-        a.href = value; a.textContent = opt.linkText;
-        a.setAttribute('style', 'color:#009bff;text-decoration:underline');
+        // opt.links = several links joined by opt.joiner (e.g. "Apple | Android").
+        const frag = document.createDocumentFragment();
+        (opt.links || [{ href: value, text: opt.linkText }]).forEach((l, i) => {
+          if (i) frag.appendChild(document.createTextNode(opt.joiner || ' | '));
+          const a = document.createElement('a');
+          a.href = l.href; a.textContent = l.text;
+          a.setAttribute('style', 'color:#009bff;text-decoration:underline');
+          frag.appendChild(a);
+        });
+        const last = frag.lastChild;
         const range = sel.getRangeAt(0);
-        range.deleteContents(); range.insertNode(a);
-        range.setStartAfter(a); range.collapse(true);
+        range.deleteContents(); range.insertNode(frag);
+        range.setStartAfter(last); range.collapse(true);
         sel.removeAllRanges(); sel.addRange(range);
       }
       else document.execCommand('insertText', false, value);
