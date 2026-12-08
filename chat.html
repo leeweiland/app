@@ -161,7 +161,20 @@
   .video-note-text { word-break: break-word; flex: 1; }
   .video-note-remove { flex-shrink: 0; background: none; border: none; color: var(--pra-dim); cursor: pointer; font-size: .9rem; padding: 0 2px; line-height: 1; }
   .video-note-remove:hover { color: #ff5c5c; }
-  #videoReplyNotesList { display: flex; flex-direction: column; gap: 6px; max-height: 18dvh; overflow-y: auto; flex-shrink: 1; min-height: 0; }
+  /* Running list of timestamps + drawings (Lee 2026-12-08): its own scroll
+     box -- 3 text rows on mobile, a drawing thumb ~50px tall. Shared by the
+     expanded panel and the sent bubble; the row playing now is lit and
+     scrolled to. */
+  .vn-list { position: relative; display: flex; flex-direction: column; gap: 3px; overflow-y: auto; max-height: 68px; font-size: .8rem; line-height: 1.35; }
+  .vn-list:empty { display: none; }
+  .vn-item { display: flex; align-items: center; gap: 8px; padding: 1px 6px; border-radius: 6px; cursor: pointer; flex-shrink: 0; }
+  .vn-item.active { background: rgba(255,255,255,.14); }
+  .vn-item .video-note-text { flex: 1; }
+  .vn-thumb { height: 50px; width: auto; max-width: 120px; border-radius: 6px; background: #000; display: block; object-fit: contain; }
+  .vn-draw-label { font-weight: 700; opacity: .8; }
+  canvas.vn-overlay { position: absolute; z-index: 2; display: none; cursor: pointer; }
+  #videoReplyNotesList { flex-shrink: 0; border-top: 1px solid var(--pra-border); padding-top: 6px; }
+  @media (min-width: 900px) { #videoReplyNotesList { max-height: 150px; } .video-note-reply .vn-list { max-height: 120px; } }
   /* Video reply popup (Lee, 2026-11-26): 95% of the screen both ways, no
      title, small buttons, "+ Timestamp" under the note box, and a pen on
      the video for drawing coaching marks on a paused frame. */
@@ -176,15 +189,17 @@
   .vr-stage.drawing #videoReplyDraw { display: block; }
   .vr-stage-btn { position: absolute; top: 8px; z-index: 3; width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgba(255,255,255,.4); background: rgba(0,0,0,.55); color: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; }
   .vr-stage-btn svg { width: 18px; height: 18px; }
-  #videoReplyPenBtn { right: 8px; }
-  .vr-stage.drawing #videoReplyPenBtn { border-color: #ff3030; color: #ff3030; box-shadow: 0 0 10px rgba(255,48,48,.85); }
-  #videoReplyPenCancel { right: 50px; display: none; font-size: 14px; }
-  .vr-stage.drawing #videoReplyPenCancel { display: flex; }
+  /* Top bar, left to right: Send (when there's something to send), + (add
+     this drawing, keep going), pen, ✕ (close the panel). Lee 2026-12-08. */
+  .vr-topbar { position: absolute; top: 8px; right: 8px; z-index: 3; display: flex; gap: 8px; align-items: center; }
+  .vr-topbar .vr-stage-btn { position: relative; top: auto; }
+  #videoReplyPenAdd { display: none; font-size: 22px; font-weight: 700; line-height: 1; }
+  .vr-stage.drawing #videoReplyPenAdd { display: flex; }
   /* Send now (Lee, 2026-12-03): while drawing, sends this drawing (plus any
      notes/drawings already added) right away and closes the video. */
-  #videoReplyPenSend { display: none; width: auto; border-radius: 17px; padding: 0 12px 0 10px; gap: 5px; font-size: .74rem; font-weight: 700; background: #1f9d3a; border-color: #39ff14; box-shadow: 0 0 10px rgba(57,255,20,.6); }
-  #videoReplyPenSend svg { width: 15px; height: 15px; }
-  .vr-stage.drawing #videoReplyPenSend { display: flex; }
+  #videoReplyTopSend { display: none; width: auto; border-radius: 17px; padding: 0 12px 0 10px; gap: 5px; font-size: .74rem; font-weight: 700; background: #1f9d3a; border-color: #39ff14; box-shadow: 0 0 10px rgba(57,255,20,.6); }
+  #videoReplyTopSend svg { width: 15px; height: 15px; }
+  .vr-stage.can-send #videoReplyTopSend { display: flex; }
   /* Pen color: long-press the pen for a full-spectrum palette (hue left to
      right, tints toward the top, shades toward the bottom). */
   #videoReplyPenBtn { --pen: #ff3b3b; }
@@ -202,11 +217,12 @@
   .vr-draw-hint { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 3; display: none; background: rgba(0,0,0,.6); color: #fff; font-size: .72rem; padding: 4px 10px; border-radius: 12px; white-space: nowrap; pointer-events: none; }
   .vr-stage.drawing .vr-draw-hint { display: block; }
   .vr-stage.sending .vr-stage-btn { opacity: .5; pointer-events: none; }
+  #videoReplyNoteInput { min-height: 38px; resize: none; }
+  #videoReplyStatus:empty { display: none; }
   #videoReplyPlayer { cursor: pointer; }
   .vr-stage.drawing .vc { display: none; }
   .video-reply-box .pra-label { margin-bottom: 4px; }
   .video-reply-box .pra-btn { font-size: .74rem; padding: 6px 12px; }
-  .vr-ts-btn { align-self: flex-start; margin-top: 6px; }
   .vr-actions { display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
   /* Drawings added to this reply (Lee, 2026-11-26): listed under Cancel/
      Send like the timestamp notes; tall enough to see the first one whole,
@@ -217,20 +233,16 @@
   .vr-shot img { height: 136px; max-width: 60%; object-fit: contain; border-radius: 8px; background: #000; display: block; cursor: zoom-in; }
   .vr-shot-meta { display: flex; flex-direction: column; gap: 6px; font-size: .78rem; padding-top: 4px; }
   .vr-shot-time { color: #fff; font-weight: 700; cursor: pointer; text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 2px; }
-  .vr-actions .pra-btn { flex: 1; }
+  .vr-actions .pra-btn { flex: 1; white-space: nowrap; }
   .bubble.media .media-caption { padding: 8px 10px 4px; white-space: pre-wrap; word-break: break-word; line-height: 1.35; }
   /* Desktop (Lee 2026-12-07): a centered, reasonably sized player instead of
      edge-to-edge; note box with + Timestamp beside it; normal-size Cancel /
      Send on the right instead of two half-screen bars. */
   @media (min-width: 900px) {
     .modal-box.video-reply-box { max-width: 1040px; padding: 18px; gap: 12px; border-radius: 16px; }
-    .video-reply-box .vr-note { display: grid !important; grid-template-columns: 1fr auto; column-gap: 10px; align-items: end; }
-    .video-reply-box .vr-note .pra-label { grid-column: 1 / -1; }
-    .video-reply-box .vr-note textarea { min-height: 46px; }
-    .video-reply-box .vr-ts-btn { margin-top: 0; align-self: stretch; padding: 0 18px; font-size: .8rem; }
     .vr-actions { justify-content: flex-end; gap: 10px; }
     .vr-actions .pra-btn { flex: 0 0 auto; min-width: 120px; padding: 10px 22px; font-size: .85rem; }
-    #videoReplyStarBtn { margin-right: auto; }
+    #videoReplyAddBtn { margin-right: auto; }
   }
   #videoReplyNotesList .video-note-row { padding: 6px 10px; background: rgba(255,255,255,0.03); border-radius: 6px; }
   /* Sized from the video itself (same limits as a normal video message),
@@ -241,7 +253,7 @@
   /* Same 0x0-collapse issue as .bubble.media img[data-src] above -- only
      relevant here when this is the image (not video) variant. */
   img.video-note-player[data-src] { height: 180px; background: rgba(255,255,255,0.04); }
-  .video-note-list { margin-top: 8px; display: flex; flex-direction: column; gap: 5px; }
+  .video-note-list { margin-top: 8px; }
   .convo-item:hover { background: rgba(255,255,255,0.03); }
   .convo-item.active { background: var(--pra-blue-dim); }
   .convo-meta { min-width: 0; flex: 1; }
@@ -1714,28 +1726,27 @@
         <video id="videoReplyPlayer" playsinline preload="auto"></video>
         <div class="vc"><button type="button" class="vc-play" aria-label="Play"></button><div class="vc-track"><div class="vc-fill"></div><div class="vc-knob"></div></div></div>
         <canvas id="videoReplyDraw"></canvas>
-        <div class="vr-draw-hint">Send = send now &middot; Pen = add it and keep going</div>
+        <div class="vr-draw-hint">+ adds this drawing &middot; pen again discards it</div>
         <div class="vr-picker" id="vrPicker">
           <div class="vr-picker-pad" id="vrPickerPad"><canvas id="vrPickerCanvas" width="432" height="300"></canvas><div class="vr-picker-ring" id="vrPickerRing"></div></div>
           <div class="vr-picker-row"><span class="vr-picker-swatch" id="vrPickerSwatch"></span><span class="pra-muted" style="font-size:.72rem">Pen color</span><button type="button" class="pra-btn" id="vrPickerDone">Done</button></div>
         </div>
-        <button type="button" class="vr-stage-btn" id="videoReplyPenCancel" title="Discard marks">✕</button>
-        <button type="button" class="vr-stage-btn" id="videoReplyPenSend" title="Send this drawing now and close"><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M4 12l16-8-6 16-2.5-6.5L4 12z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Send</button>
-        <button type="button" class="vr-stage-btn" id="videoReplyPenBtn" title="Draw on this frame (hold for colors)"><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M4 20l1.2-4.6L15.6 5a2 2 0 0 1 2.8 0l.6.6a2 2 0 0 1 0 2.8L8.6 18.8 4 20z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M13.8 6.8l3.4 3.4" stroke="currentColor" stroke-width="1.7"/></svg></button>
+        <div class="vr-topbar" id="vrTopbar">
+          <button type="button" class="vr-stage-btn" id="videoReplyTopSend" title="Send"><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M4 12l16-8-6 16-2.5-6.5L4 12z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Send</button>
+          <button type="button" class="vr-stage-btn" id="videoReplyPenAdd" title="Add this drawing">+</button>
+          <button type="button" class="vr-stage-btn" id="videoReplyPenBtn" title="Draw on this frame (hold for colors)"><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M4 20l1.2-4.6L15.6 5a2 2 0 0 1 2.8 0l.6.6a2 2 0 0 1 0 2.8L8.6 18.8 4 20z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M13.8 6.8l3.4 3.4" stroke="currentColor" stroke-width="1.7"/></svg></button>
+          <button type="button" class="vr-stage-btn" id="videoReplyCloseBtn" title="Close">✕</button>
+        </div>
       </div>
-      <div id="videoReplyNotesList"></div>
-      <div class="vr-note" style="display:flex;flex-direction:column;flex-shrink:0">
-        <label class="pra-label">Note at <span id="videoReplyCurrentTime" style="color:var(--pra-blue);font-weight:700">0:00</span></label>
-        <textarea class="pra-input" id="videoReplyNoteInput" rows="2" placeholder="Type a note, then + Timestamp (or press Enter)" style="width:100%;resize:vertical"></textarea>
-        <button class="pra-btn vr-ts-btn" id="videoReplyAddBtn" style="white-space:nowrap">+ Timestamp</button>
-      </div>
-      <div class="pra-muted" id="videoReplyStatus" style="font-size:.74rem;min-height:1em;flex-shrink:0"></div>
+      <textarea class="pra-input" id="videoReplyNoteInput" rows="1" placeholder="Type a note" style="width:100%;flex-shrink:0"></textarea>
       <div class="vr-actions">
         <button class="mab-action" id="videoReplyStarBtn" title="Star" style="display:none;flex:0 0 auto"></button>
+        <button class="pra-btn" id="videoReplyAddBtn">+ Timestamp</button>
         <button class="pra-btn pra-btn-ghost" id="videoReplyCancelBtn">Cancel</button>
         <button class="pra-btn" id="videoReplySendBtn" disabled>Send</button>
       </div>
-      <div class="vr-shots" id="videoReplyShots"></div>
+      <div class="pra-muted" id="videoReplyStatus" style="font-size:.74rem;flex-shrink:0"></div>
+      <div class="vn-list" id="videoReplyNotesList"></div>
     </div>
   </div>
 
@@ -5237,13 +5248,8 @@ function renderBubble(m, convo) {
     // attached) — "time" only means anything for video, and omitting it
     // here also means the seek-on-click handler below (which assumes a
     // <video> player) never fires for one.
-    const notesHtml = m.videoNotes.map(n => `
-      <div class="video-note-row">
-        ${mediaIsImage || n.time == null ? '' : `<span class="video-note-time" data-time="${n.time}">${formatVideoTime(n.time)}</span>`}
-        <span class="video-note-text">${escapeHtml(n.text)}</span>
-      </div>
-    `).join('');
-    content = `<div class="bubble media video-note-reply">${senderLabel}${forwardedLabel}${videoHtml}<div class="video-note-list">${notesHtml}</div></div>`;
+    const notesHtml = m.videoNotes.map((n, i) => vnItemHtml(n, i, false, mediaIsImage)).join('');
+    content = `<div class="bubble media video-note-reply">${senderLabel}${forwardedLabel}${videoHtml}<div class="video-note-list vn-list">${notesHtml}</div></div>`;
     return `<div class="bubble-row ${mine ? 'mine' : ''}" data-mid="${m.id}">
       <div>
         <div class="bubble-wrap">${content}</div>
@@ -5635,7 +5641,8 @@ function linkifyUrls(escapedText) {
       // A timestamped reply expands the video it replied to; if that one
       // isn't loaded in the thread, the plain full-screen player.
       if (btn.dataset.src) {
-        if (btn.dataset.orig && currentThreadMessages.some(x => x.id === btn.dataset.orig)) startVideoReply(btn.dataset.orig);
+        const nmid = btn.closest('.bubble-row')?.dataset.mid;
+        if (btn.dataset.orig && currentThreadMessages.some(x => x.id === btn.dataset.orig)) startVideoReply(nmid);
         else openVideo(btn.dataset.src);
         return;
       }
@@ -5678,16 +5685,14 @@ function linkifyUrls(escapedText) {
   // scopes the lookup so multiple video-note replies on screen at once
   // each only ever control their own video.
   document.getElementById('threadBody').addEventListener('click', (e) => {
-    const timeEl = e.target.closest('.video-note-time');
-    if (!timeEl) return;
-    const vid = timeEl.closest('.video-note-reply')?.querySelector('.video-note-player');
-    if (!vid) return;
-    if (!vid.src && vid.dataset.src) vid.src = vid.dataset.src;
-    const seekTo = Number(timeEl.dataset.time) || 0;
-    // Jump there and hold on that frame — not autoplay from there — so the
-    // moment the note is actually about is what's on screen.
-    const seek = () => { vid.currentTime = seekTo; vid.pause(); };
-    if (vid.readyState >= 1) seek(); else vid.addEventListener('loadedmetadata', seek, { once: true });
+    const row = e.target.closest('.video-note-reply .vn-item');
+    if (!row) return;
+    const wrap = row.closest('.video-note-reply');
+    const m = currentThreadMessages.find(x => x.id === wrap.closest('.bubble-row')?.dataset.mid);
+    const n = m?.videoNotes?.[Number(row.dataset.i)];
+    const vid = wrap.querySelector('video.video-note-player');
+    if (!n || n.time == null || !vid) return;
+    vnJump(vid, n);
   });
   document.getElementById('lightboxClose').onclick = close;
   backdrop.addEventListener('click', (e) => { if (e.target === backdrop) close(); });
@@ -8042,18 +8047,128 @@ function formatVideoTime(sec) {
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 
-let videoReplyTargetId = null;
-let videoReplyNotes = []; // { time, text }
+// ── Timestamps + drawings playback (Lee 2026-12-08) ──
+// Clicking a row jumps the video there and pauses; a drawing is laid over
+// the frame at the frame's own size, and a tap on it plays on. While the
+// video plays, the list follows along and the video stops on each drawing.
+function vnPaintStrokes(ctx, strokes, w, h, scale) {
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.lineWidth = 2.5 * scale; ctx.shadowBlur = 9 * scale;
+  for (const st of strokes || []) {
+    const p = st.p || [];
+    if (!p.length) continue;
+    ctx.strokeStyle = st.c || '#ff3b3b'; ctx.shadowColor = st.c || '#ff3b3b';
+    ctx.beginPath();
+    ctx.moveTo(p[0][0] * w, p[0][1] * h);
+    if (p.length === 1) ctx.lineTo(p[0][0] * w + 0.1, p[0][1] * h);
+    for (let i = 1; i < p.length; i++) ctx.lineTo(p[i][0] * w, p[i][1] * h);
+    ctx.stroke();
+  }
+}
+function vnCtxFor(v) {
+  if (v.id === 'videoReplyPlayer') return { notes: vrItems, list: document.getElementById('videoReplyNotesList') };
+  const wrap = v.closest('.video-note-reply');
+  if (!wrap) return null;
+  const m = currentThreadMessages.find(x => x.id === wrap.closest('.bubble-row')?.dataset.mid);
+  return m?.videoNotes?.length ? { notes: m.videoNotes, list: wrap.querySelector('.vn-list') } : null;
+}
+function vnShowDrawing(v, n) {
+  const stage = v.parentElement;
+  let cv = stage.querySelector(':scope > canvas.vn-overlay');
+  if (!cv) {
+    cv = document.createElement('canvas');
+    cv.className = 'vn-overlay';
+    cv.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const vid = cv.parentElement.querySelector(':scope > video');
+      vnHideDrawing(vid);
+      vid.play().catch(() => {});
+    });
+    stage.appendChild(cv);
+  }
+  const cw = v.clientWidth, ch = v.clientHeight, vw = v.videoWidth, vh = v.videoHeight;
+  if (!cw || !ch || !vw || !vh) return;
+  const k = Math.min(cw / vw, ch / vh), w = vw * k, h = vh * k;
+  const dpr = window.devicePixelRatio || 1;
+  Object.assign(cv.style, { left: (v.offsetLeft + (cw - w) / 2) + 'px', top: (v.offsetTop + (ch - h) / 2) + 'px', width: w + 'px', height: h + 'px', display: 'block' });
+  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  vnPaintStrokes(ctx, n.strokes, w, h, 1);
+  v._vnShown = n;
+}
+function vnHideDrawing(v) {
+  if (!v) return;
+  v._vnShown = null;
+  const cv = v.parentElement?.querySelector(':scope > canvas.vn-overlay');
+  if (cv) cv.style.display = 'none';
+}
+function vnHighlight(c, idx) {
+  if (!c.list) return;
+  c.list.querySelectorAll('.vn-item').forEach(el => el.classList.toggle('active', Number(el.dataset.i) === idx));
+  if (idx === c.list._vnIdx) return;
+  c.list._vnIdx = idx;
+  const el = c.list.querySelector(`.vn-item[data-i="${idx}"]`);
+  if (el) c.list.scrollTo({ top: Math.max(0, el.offsetTop - 2), behavior: 'smooth' });
+}
+function vnJump(v, n) {
+  if (!v.src && v.dataset.src) v.src = v.dataset.src;
+  const go = () => {
+    v.pause();
+    v.currentTime = n.time || 0;
+    if (n.strokes) vnShowDrawing(v, n); else vnHideDrawing(v);
+    const c = vnCtxFor(v);
+    if (c) vnHighlight(c, c.notes.indexOf(n));
+  };
+  if (v.readyState >= 1) go(); else v.addEventListener('loadedmetadata', go, { once: true });
+}
+document.addEventListener('timeupdate', (e) => {
+  const v = e.target;
+  if (v.tagName !== 'VIDEO') return;
+  const c = vnCtxFor(v);
+  if (!c) return;
+  const t = v.currentTime;
+  if (!v.paused && v._vnPrev != null) {
+    const d = c.notes.find(n => n.strokes && n.time != null && n.time > v._vnPrev && n.time <= t + 0.02);
+    if (d) { v.pause(); v.currentTime = d.time; vnShowDrawing(v, d); vnHighlight(c, c.notes.indexOf(d)); v._vnPrev = d.time; return; }
+  }
+  if (!v.seeking) v._vnPrev = t;
+  let idx = -1;
+  c.notes.forEach((n, i) => { if (n.time != null && n.time <= t + 0.05) idx = i; });
+  vnHighlight(c, idx);
+}, true);
+document.addEventListener('seeking', (e) => { if (e.target.tagName === 'VIDEO') e.target._vnPrev = null; }, true);
+document.addEventListener('seeked', (e) => { if (e.target.tagName === 'VIDEO') e.target._vnPrev = e.target.currentTime; }, true);
+document.addEventListener('play', (e) => {
+  const v = e.target;
+  if (v.tagName !== 'VIDEO') return;
+  vnHideDrawing(v);
+  if (v._vnPrev == null) v._vnPrev = v.currentTime;
+}, true);
 
+let videoReplyTargetId = null;
+// The running list in the expanded panel: timestamped notes and drawings
+// ({ time, text, strokes?, thumb?, ar? }), sorted by time, untimed last.
+let vrItems = [];
+let vrDirty = false; // something added/removed since the panel opened
+
+function vnSort(list) { return list.sort((a, b) => (a.time == null) - (b.time == null) || (a.time || 0) - (b.time || 0)); }
+
+// mid = a video message, or a sent notes reply (then its history opens with it).
 function startVideoReply(mid) {
   const m = currentThreadMessages.find(x => x.id === mid);
-  if (!m || m.type !== 'video') return;
-  videoReplyTargetId = mid;
-  videoReplyNotes = [];
+  if (!m) return;
+  const notesMsg = m.videoNotes?.length ? m : null;
+  const target = notesMsg ? (m.replyToId ? currentThreadMessages.find(x => x.id === m.replyToId) : null) : m;
+  if (!target || target.type !== 'video') return;
+  videoReplyTargetId = target.id;
+  vrItems = notesMsg ? vnSort(notesMsg.videoNotes.map(n => ({ ...n }))) : [];
+  vrDirty = false;
   stopVideoMarkup();
-  clearVrShots();
   const player = document.getElementById('videoReplyPlayer');
   player.pause();
+  vnHideDrawing(player);
   // Pick up where the inline bubble was, and silence every other video on
   // the page (it kept playing behind the panel).
   const inline = document.querySelector(`#threadBody .bubble-row[data-mid="${CSS.escape(mid)}"] video`);
@@ -8061,11 +8176,12 @@ function startVideoReply(mid) {
   document.querySelectorAll('video').forEach(v => { if (v !== player) { try { v.pause(); } catch {} } });
   // Poster = the clip's own preview frame (when the server made one), so
   // something shows right away; then it plays as soon as it opens.
-  player.poster = m.posterFileId ? `/api/chat/media/${m.posterFileId}` : '';
+  player.poster = target.posterFileId ? `/api/chat/media/${target.posterFileId}` : '';
   player.preload = 'auto';
-  player.src = vMediaSrc(m);
+  player.src = vMediaSrc(target);
   player.load();
   player._seekTo = null;
+  player._vnPrev = null;
   player.muted = false; // a muted fallback from a previous open doesn't stick
   const tryPlay = () => player.play().catch(() => { player.muted = true; return player.play().catch(() => {}); });
   if (resumeAt) {
@@ -8075,31 +8191,30 @@ function startVideoReply(mid) {
   renderVideoReplyNotes();
   document.getElementById('videoReplyNoteInput').value = '';
   document.getElementById('videoReplyStatus').textContent = '';
-  document.getElementById('videoReplySendBtn').disabled = true;
-  document.getElementById('videoReplyCurrentTime').textContent = '0:00';
+  vrSyncSendBtn();
   // Same star affordance as the message action bar's — clicking a video no
   // longer opens that action bar first, so favoriting has to be reachable
   // from here directly too.
   const starBtn = document.getElementById('videoReplyStarBtn');
   const canStar = isStaffMe();
   starBtn.style.display = canStar ? '' : 'none';
-  if (canStar) starBtn.classList.toggle('starred', favoritedFileIds.has(m.driveFileId));
+  if (canStar) starBtn.classList.toggle('starred', favoritedFileIds.has(target.driveFileId));
   openModal('videoReplyModal');
 }
 
+// One row of the running list (panel and sent bubble share it).
+function vnItemHtml(n, i, removable, noTime) {
+  const time = noTime || n.time == null ? '' : `<span class="video-note-time">${formatVideoTime(n.time)}</span>`;
+  const body = n.strokes
+    ? (n.thumb ? `<img class="vn-thumb" src="${n.thumb}" alt="Drawing"/>` : '<span class="vn-draw-label">Drawing</span>') + (n.text ? `<span class="video-note-text">${escapeHtml(n.text)}</span>` : '<span style="flex:1"></span>')
+    : `<span class="video-note-text">${escapeHtml(n.text)}</span>`;
+  const rm = removable ? `<button class="video-note-remove" data-rm="${i}" title="Remove">✕</button>` : '';
+  return `<div class="vn-item video-note-row" data-i="${i}">${time}${body}${rm}</div>`;
+}
 function renderVideoReplyNotes() {
   const wrap = document.getElementById('videoReplyNotesList');
-  if (!videoReplyNotes.length) {
-    wrap.innerHTML = '<div class="pra-muted" style="font-size:.78rem">No notes yet — play the video, pause, and add one below.</div>';
-    return;
-  }
-  wrap.innerHTML = videoReplyNotes.map((n, i) => `
-    <div class="video-note-row">
-      <span class="video-note-time" data-idx="${i}">${formatVideoTime(n.time)}</span>
-      <span class="video-note-text">${escapeHtml(n.text)}</span>
-      <button class="video-note-remove" data-idx="${i}" title="Remove">✕</button>
-    </div>
-  `).join('');
+  wrap.innerHTML = vrItems.map((n, i) => vnItemHtml(n, i, true)).join('');
+  wrap._vnIdx = undefined;
 }
 
 function addVideoReplyNote() {
@@ -8107,17 +8222,15 @@ function addVideoReplyNote() {
   const text = input.value.trim();
   if (!text) return;
   const player = document.getElementById('videoReplyPlayer');
-  videoReplyNotes.push({ time: player.currentTime || 0, text });
-  videoReplyNotes.sort((a, b) => a.time - b.time);
+  vrItems.push({ time: player.currentTime || 0, text });
+  vnSort(vrItems);
+  vrDirty = true;
   input.value = '';
   renderVideoReplyNotes();
-  document.getElementById('videoReplySendBtn').disabled = false;
+  vrSyncSendBtn();
   input.focus();
 }
 
-document.getElementById('videoReplyPlayer').addEventListener('timeupdate', function () {
-  document.getElementById('videoReplyCurrentTime').textContent = formatVideoTime(this.currentTime);
-});
 document.getElementById('videoReplyAddBtn').onclick = addVideoReplyNote;
 document.getElementById('videoReplyStarBtn').onclick = () => {
   const m = currentThreadMessages.find(x => x.id === videoReplyTargetId);
@@ -8137,20 +8250,24 @@ document.getElementById('videoReplyNoteInput').addEventListener('input', (e) => 
   vrSyncSendBtn();
 });
 document.getElementById('videoReplyNotesList').addEventListener('click', (e) => {
-  const player = document.getElementById('videoReplyPlayer');
-  const timeEl = e.target.closest('.video-note-time');
-  if (timeEl) { player.currentTime = videoReplyNotes[Number(timeEl.dataset.idx)].time; player.play(); return; }
   const rmBtn = e.target.closest('.video-note-remove');
   if (rmBtn) {
-    videoReplyNotes.splice(Number(rmBtn.dataset.idx), 1);
+    vrItems.splice(Number(rmBtn.dataset.rm), 1);
+    vrDirty = true;
     renderVideoReplyNotes();
     vrSyncSendBtn();
+    return;
   }
+  const row = e.target.closest('.vn-item');
+  if (!row) return;
+  const n = vrItems[Number(row.dataset.i)];
+  if (n && n.time != null) { stopVideoMarkup(); vnJump(document.getElementById('videoReplyPlayer'), n); }
 });
 document.getElementById('videoReplyCancelBtn').onclick = () => {
   stopVideoMarkup();
-  clearVrShots();
-  document.getElementById('videoReplyPlayer').pause();
+  const player = document.getElementById('videoReplyPlayer');
+  player.pause();
+  vnHideDrawing(player);
   closeModal('videoReplyModal');
 };
 // Click outside the box closes it, same as Cancel (a press AND release on the
@@ -8211,6 +8328,7 @@ function startVideoMarkup() {
   const v = document.getElementById('videoReplyPlayer');
   if (!v.videoWidth) { document.getElementById('videoReplyStatus').textContent = 'Let the video load first.'; return; }
   v.pause();
+  vnHideDrawing(v);
   vrStrokes = [];
   document.getElementById('videoReplyStage').classList.add('drawing');
   vrLayoutCanvas();
@@ -8221,65 +8339,38 @@ function stopVideoMarkup() {
   stage.classList.remove('drawing', 'sending');
 
 }
-// Second pen tap: the frame + marks becomes a picture ADDED to this reply
-// (listed under Cancel/Send), like a timestamp note; Send sends them all.
-let vrShots = []; // { blob, url, time }
+// Send shows (top bar + bottom row) once there's something new to send.
 function vrSyncSendBtn() {
   const pending = document.getElementById('videoReplyNoteInput').value.trim();
-  document.getElementById('videoReplySendBtn').disabled = !videoReplyNotes.length && !pending && !vrShots.length;
+  const can = !!pending || (vrDirty && vrItems.length > 0) || vrStrokes.length > 0;
+  document.getElementById('videoReplySendBtn').disabled = !can;
+  document.getElementById('videoReplyStage').classList.toggle('can-send', can);
 }
-function renderVrShots() {
-  const wrap = document.getElementById('videoReplyShots');
-  wrap.classList.toggle('has', vrShots.length > 0);
-  wrap.innerHTML = vrShots.map((sh, i) => `<div class="vr-shot">
-      <img src="${sh.url}" data-i="${i}" alt="Drawing at ${formatVideoTime(sh.time)}"/>
-      <div class="vr-shot-meta"><span class="vr-shot-time" data-i="${i}">${formatVideoTime(sh.time)}</span><span class="pra-muted">Drawing ${i + 1} of ${vrShots.length}</span><button class="video-note-remove" data-rm="${i}" title="Remove" style="align-self:flex-start">✕</button></div>
-    </div>`).join('');
-}
-function clearVrShots() {
-  vrShots.forEach(sh => URL.revokeObjectURL(sh.url));
-  vrShots = [];
-  renderVrShots();
-}
-async function sendVideoMarkup() {
+// "+": this frame's marks join the running list (strokes 0..1 over the
+// frame, replayed on top of the video, plus a small thumbnail); the panel
+// stays open and paused on that frame.
+function vrAddDrawing() {
   const v = document.getElementById('videoReplyPlayer');
-  const status = document.getElementById('videoReplyStatus');
-  const r = vrFrameRect();
-  if (!vrStrokes.length || !r) { stopVideoMarkup(); return false; }
-  // Full video resolution, capped so a 4K clip doesn't make a huge picture.
-  const k = Math.min(1, 1920 / Math.max(v.videoWidth, v.videoHeight));
-  const w = Math.round(v.videoWidth * k), h = Math.round(v.videoHeight * k);
-  const out = document.createElement('canvas');
-  out.width = w; out.height = h;
-  const ctx = out.getContext('2d');
-  ctx.drawImage(v, 0, 0, w, h);
-  vrPaint(ctx, w, h, w / r.width);
+  if (!vrStrokes.length || !v.videoWidth) { stopVideoMarkup(); vrSyncSendBtn(); return false; }
+  const strokes = vrStrokes.filter(st => st.length).map(st => ({ c: st.color || vrPenColor, p: st.map(([x, y]) => [Math.round(x * 10000) / 10000, Math.round(y * 10000) / 10000]) }));
+  let thumb = '';
   try {
-    const blob = await new Promise((res, rej) => out.toBlob(b => b ? res(b) : rej(new Error('Could not capture the frame')), 'image/jpeg', 0.9));
-    vrShots.push({ blob, url: URL.createObjectURL(blob), time: v.currentTime || 0 });
-    vrShots.sort((a, b) => a.time - b.time);
-    renderVrShots();
-    stopVideoMarkup();
-    vrSyncSendBtn();
-    status.textContent = `Drawing at ${formatVideoTime(v.currentTime)} added — Send sends it with your reply.`;
-    return true;
-  } catch (e) {
-    console.error('[sendVideoMarkup]', e);
-    status.textContent = 'Could not capture that frame — tap the pen to try again.';
-    return false;
-  }
+    const h = 100, w = Math.max(40, Math.min(240, Math.round(h * v.videoWidth / v.videoHeight)));
+    const out = document.createElement('canvas');
+    out.width = w; out.height = h;
+    const ctx = out.getContext('2d');
+    ctx.drawImage(v, 0, 0, w, h);
+    vnPaintStrokes(ctx, strokes, w, h, w / 400);
+    thumb = out.toDataURL('image/jpeg', 0.72);
+  } catch (e) { console.error('[vrAddDrawing] thumb', e); }
+  vrItems.push({ time: v.currentTime || 0, text: '', strokes, thumb, ar: v.videoWidth / v.videoHeight });
+  vnSort(vrItems);
+  vrDirty = true;
+  stopVideoMarkup();
+  renderVideoReplyNotes();
+  vrSyncSendBtn();
+  return true;
 }
-document.getElementById('videoReplyShots').addEventListener('click', (e) => {
-  const rm = e.target.closest('[data-rm]');
-  if (rm) {
-    const sh = vrShots.splice(Number(rm.dataset.rm), 1)[0];
-    if (sh) URL.revokeObjectURL(sh.url);
-    renderVrShots(); vrSyncSendBtn();
-    return;
-  }
-  const t = e.target.closest('.vr-shot-time, .vr-shot img');
-  if (t) { const player = document.getElementById('videoReplyPlayer'); player.pause(); player.currentTime = vrShots[Number(t.dataset.i)]?.time || 0; }
-});
 // The popup tracks the visible area (keyboard up = shorter), so the note box
 // and Cancel/Send stay on screen while typing.
 (function fitVideoReplyToViewport() {
@@ -8310,7 +8401,8 @@ document.getElementById('videoReplyShots').addEventListener('click', (e) => {
   pen.addEventListener('contextmenu', (e) => e.preventDefault());
   pen.onclick = () => {
     if (penHeld) { penHeld = false; return; }
-    if (stage.classList.contains('drawing')) sendVideoMarkup(); else startVideoMarkup();
+    // Pen again while drawing throws the marks away; + keeps them.
+    if (stage.classList.contains('drawing')) { stopVideoMarkup(); vrSyncSendBtn(); } else startVideoMarkup();
   };
   // ── Palette: hue across, white tint toward the top, black shade toward
   // the bottom. Tap or drag anywhere on it.
@@ -8361,19 +8453,17 @@ document.getElementById('videoReplyShots').addEventListener('click', (e) => {
   document.getElementById('vrPickerDone').onclick = (e) => { e.stopPropagation(); closePicker(); };
   picker.addEventListener('click', (e) => e.stopPropagation());
   document.addEventListener('pointerdown', (e) => { if (picker.classList.contains('show') && !picker.contains(e.target) && !pen.contains(e.target)) closePicker(); }, true);
-  document.getElementById('videoReplyPenCancel').onclick = stopVideoMarkup;
-  // Send now: this drawing becomes a picture and the whole reply goes out
-  // (any notes/drawings already added too), then the video closes.
-  document.getElementById('videoReplyPenSend').onclick = async () => {
+  document.getElementById('videoReplyPenAdd').onclick = () => vrAddDrawing();
+  document.getElementById('videoReplyCloseBtn').onclick = () => document.getElementById('videoReplyCancelBtn').click();
+  // Top Send: a drawing still on screen goes in first, then the whole unit.
+  document.getElementById('videoReplyTopSend').onclick = async () => {
     if (stage.classList.contains('sending')) return;
-    if (vrStrokes.length && !(await sendVideoMarkup())) return;
-    stopVideoMarkup();
-    if (!vrShots.length && !videoReplyNotes.length && !document.getElementById('videoReplyNoteInput').value.trim()) return;
+    if (vrStrokes.length) vrAddDrawing();
     stage.classList.add('sending');
     try { await sendVideoReply(); } finally { stage.classList.remove('sending'); }
   };
   const pt = (e) => { const b = c.getBoundingClientRect(); return [Math.min(1, Math.max(0, (e.clientX - b.left) / b.width)), Math.min(1, Math.max(0, (e.clientY - b.top) / b.height))]; };
-  c.addEventListener('pointerdown', (e) => { e.preventDefault(); c.setPointerCapture(e.pointerId); vrDrawing = [pt(e)]; vrDrawing.color = vrPenColor; vrStrokes.push(vrDrawing); vrLayoutCanvas(); });
+  c.addEventListener('pointerdown', (e) => { e.preventDefault(); c.setPointerCapture(e.pointerId); vrDrawing = [pt(e)]; vrDrawing.color = vrPenColor; vrStrokes.push(vrDrawing); vrLayoutCanvas(); vrSyncSendBtn(); });
   c.addEventListener('pointermove', (e) => { if (!vrDrawing) return; e.preventDefault(); vrDrawing.push(pt(e)); vrLayoutCanvas(); });
   const end = () => { vrDrawing = null; };
   c.addEventListener('pointerup', end);
@@ -8382,71 +8472,47 @@ document.getElementById('videoReplyShots').addEventListener('click', (e) => {
   // bars around a portrait clip.
   const placeButtons = () => {
     const r = vrFrameRect();
-    const cancel = document.getElementById('videoReplyPenCancel');
-    const right = r ? Math.max(0, stage.clientWidth - (r.left + r.width)) + 8 : 8;
-    const top = r ? r.top + 8 : 8;
-    pen.style.right = right + 'px'; pen.style.top = top + 'px';
-    cancel.style.right = (right + 42) + 'px'; cancel.style.top = top + 'px';
-    const send = document.getElementById('videoReplyPenSend');
-    send.style.right = (right + 84) + 'px'; send.style.top = top + 'px';
+    const bar = document.getElementById('vrTopbar');
+    bar.style.right = (r ? Math.max(0, stage.clientWidth - (r.left + r.width)) + 8 : 8) + 'px';
+    bar.style.top = (r ? r.top + 8 : 8) + 'px';
   };
   document.getElementById('videoReplyPlayer').addEventListener('loadedmetadata', placeButtons);
-  new ResizeObserver(() => { placeButtons(); if (stage.classList.contains('drawing')) vrLayoutCanvas(); }).observe(stage);
+  new ResizeObserver(() => {
+    placeButtons();
+    if (stage.classList.contains('drawing')) vrLayoutCanvas();
+    const v = document.getElementById('videoReplyPlayer');
+    if (v._vnShown) vnShowDrawing(v, v._vnShown);
+  }).observe(stage);
 })();
 document.getElementById('videoReplySendBtn').onclick = () => sendVideoReply();
 async function sendVideoReply() {
   const input = document.getElementById('videoReplyNoteInput');
   const pending = input.value.trim();
   // Whatever's still sitting in the box when Send is hit goes out as a
-  // plain untimed note, same as the added ones but with no timestamp —
-  // that's what makes a bare "good job" sendable without ever touching
-  // Add Timestamp.
-  const notes = pending ? [...videoReplyNotes, { time: null, text: pending }] : videoReplyNotes;
-  if ((!notes.length && !vrShots.length) || !videoReplyTargetId) return;
+  // plain untimed note. Everything goes out as ONE message: the video with
+  // its whole list of timestamps + drawings under it.
+  const notes = vnSort(pending ? [...vrItems, { time: null, text: pending }] : [...vrItems]);
+  if (!notes.length || !videoReplyTargetId) return;
   const status = document.getElementById('videoReplyStatus');
   const btn = document.getElementById('videoReplySendBtn');
   btn.disabled = true;
   status.textContent = 'Sending…';
-  const convoId = activeConvoId;
-  if (!notes.length) {
-    // Drawings only.
-    try { await sendVrShots(convoId, status); } catch { status.textContent = 'Could not send the drawings — try again.'; btn.disabled = false; return; }
-    input.value = '';
-    stopVideoMarkup();
-    document.getElementById('videoReplyPlayer').pause();
-    closeModal('videoReplyModal');
-    refreshThread(true);
-    return;
-  }
-  // Synthesized fallback text — keeps push notifications, the sidebar
-  // preview, search, and a normal reply-to-this-message all working with
-  // zero special-casing; renderBubble still renders the rich version
-  // whenever m.videoNotes is present.
-  const text = notes.map(n => n.time == null ? n.text : `[${formatVideoTime(n.time)}] ${n.text}`).join('\n');
+  // Plain-text version for push notifications, the sidebar and search.
+  const text = notes.map(n => n.strokes ? `[${formatVideoTime(n.time)}] Drawing${n.text ? ': ' + n.text : ''}` : n.time == null ? n.text : `[${formatVideoTime(n.time)}] ${n.text}`).join('\n');
   const r = await fetch('/api/chat/conversations/' + activeConvoId + '/messages', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ text, replyToId: videoReplyTargetId, videoNotes: notes }),
-  });
-  if (!r.ok) { status.textContent = 'Could not send — try again.'; btn.disabled = false; return; }
+  }).catch(() => null);
+  if (!r || !r.ok) { status.textContent = 'Could not send — try again.'; btn.disabled = false; return; }
   input.value = '';
-  videoReplyNotes = [];
+  vrItems = []; vrDirty = false;
   renderVideoReplyNotes();
-  if (vrShots.length) {
-    try { await sendVrShots(convoId, status); }
-    catch { status.textContent = 'Your notes went out, but the drawings didn\'t — tap Send to try them again.'; btn.disabled = false; refreshThread(true); return; }
-  }
   stopVideoMarkup();
-  document.getElementById('videoReplyPlayer').pause();
+  const player = document.getElementById('videoReplyPlayer');
+  player.pause();
+  vnHideDrawing(player);
   closeModal('videoReplyModal');
   refreshThread(true);
-}
-
-// All drawings in one upload -> one picture message (a grid when several).
-async function sendVrShots(convoId, status) {
-  const fd = new FormData();
-  vrShots.forEach(sh => fd.append('files', sh.blob, `markup-${formatVideoTime(sh.time).replace(':', 'm')}s.jpg`));
-  await uploadFormDataWithProgress('/api/chat/conversations/' + convoId + '/messages', fd, (pct) => { status.textContent = `Sending drawings… ${pct}%`; });
-  clearVrShots();
 }
 
 let forwardMessageId = null;

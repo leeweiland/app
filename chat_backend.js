@@ -897,6 +897,21 @@ export function resolveTargetUser(req, url) {
 }
 
 // ── JSON body helper ─────────────────────────────────────────────────────
+// One entry of a video-notes reply: a timestamped note, or a drawing
+// (strokes 0..1 over the video frame + a small thumbnail) -- Lee 2026-12-08.
+function cleanVideoNote(n) {
+  const out = { time: n?.time == null ? null : (Number(n.time) || 0), text: String(n?.text || "").slice(0, 2000) };
+  if (Array.isArray(n?.strokes) && n.strokes.length) {
+    const c01 = v => Math.round(Math.min(1, Math.max(0, Number(v) || 0)) * 10000) / 10000;
+    out.strokes = n.strokes.slice(0, 300).map(st => ({
+      c: /^#[0-9a-f]{6}$/i.test(st?.c || "") ? st.c : "#ff3b3b",
+      p: (Array.isArray(st?.p) ? st.p : []).slice(0, 3000).map(pt => [c01(pt?.[0]), c01(pt?.[1])]),
+    })).filter(st => st.p.length);
+    if (typeof n.thumb === "string" && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(n.thumb) && n.thumb.length < 80000) out.thumb = n.thumb;
+    if (n.ar && Number(n.ar) > 0) out.ar = Math.round(Number(n.ar) * 1000) / 1000;
+  }
+  return out;
+}
 export function readJsonBody(req) {
   return new Promise((resolve) => {
     let body = "";
@@ -10164,7 +10179,7 @@ export async function handleChatRequest(req, res, url) {
               // clickable 0:00 badge indistinguishable from a real
               // start-of-video timestamp.
               videoNotes: Array.isArray(body.videoNotes) && body.videoNotes.length
-                ? body.videoNotes.map(n => ({ time: n.time == null ? null : (Number(n.time) || 0), text: String(n.text || "").slice(0, 2000) }))
+                ? body.videoNotes.slice(0, 200).map(cleanVideoNote)
                 : undefined,
               createdAt: new Date().toISOString(),
             };
