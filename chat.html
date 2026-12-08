@@ -4802,7 +4802,10 @@ async function refreshThread(scrollDown) {
   if (editingMessageId) return;
   const convoIdAtStart = activeConvoId;
   const r = await fetch('/api/chat/conversations/' + convoIdAtStart + '/messages?limit=100');
-  const d = await r.json();
+  // An error reply (restart, rate limit, dropped session) has no messages:
+  // keep what's on screen instead of wiping the thread's message list.
+  const d = r.ok ? await r.json().catch(() => null) : null;
+  if (!d || !Array.isArray(d.messages)) return;
   // A slow response for a conversation the user has since left (or switched
   // away from) must not paint over whatever is on screen now.
   if (activeConvoId !== convoIdAtStart) return;
