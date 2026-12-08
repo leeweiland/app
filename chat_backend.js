@@ -1127,6 +1127,28 @@ async function makeStoryboard(id, dur) {
     writeFileSync(sbBase(id) + ".json", JSON.stringify({ ready: true, fps, cols: SB_COLS, rows: SB_ROWS, sheets, at: Date.now() }));
   } finally { try { rmSync(tmp, { recursive: true, force: true }); } catch {} }
 }
+// Poster for a video message that has none of its own (a clip picked from
+// Drive in the Videos tab): Drive's own thumbnail, fetched once at 640px and
+// kept on the volume, so the bubble shows a picture before the video loads.
+const DRIVE_THUMB_DIR = join(DATA_DIR, "drive_thumbs");
+const driveThumbInflight = new Map();
+async function serveDriveThumb(res, fileId) {
+  const out = join(DRIVE_THUMB_DIR, String(fileId).replace(/[^\w-]/g, "") + ".jpg");
+  if (!existsSync(out)) {
+    if (!driveThumbInflight.has(out)) driveThumbInflight.set(out, (async () => {
+      mkdirSync(DRIVE_THUMB_DIR, { recursive: true });
+      const tok = await getDriveAccessToken();
+      const meta = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=thumbnailLink&supportsAllDrives=true`, { headers: { Authorization: `Bearer ${tok}` } }).then(r => r.ok ? r.json() : {});
+      if (!meta.thumbnailLink) throw new Error("no thumbnail");
+      const r = await fetch(meta.thumbnailLink.replace(/=s\d+$/, "=s640"), { headers: { Authorization: `Bearer ${tok}` } });
+      if (!r.ok) throw new Error("thumb " + r.status);
+      writeFileSync(out, Buffer.from(await r.arrayBuffer()));
+    })().finally(() => driveThumbInflight.delete(out)));
+    await driveThumbInflight.get(out);
+  }
+  res.writeHead(200, { "Content-Type": "image/jpeg", "Content-Length": statSync(out).size, "Cache-Control": "private, max-age=31536000, immutable" });
+  createReadStream(out).pipe(res);
+}
 function serveStoryboard(req, res, fileId, q, dur) {
   if (q === "meta") {
     const m = sbMeta(fileId);
@@ -7263,6 +7285,11 @@ export async function handleChatRequest(req, res, url) {
       }
     }
     const sbq = new URL(req.url, "http://x").searchParams;
+    if (sbq.has("thumb") && req.method === "GET") {
+      try { await serveDriveThumb(res, fileId); }
+      catch (e) { if (!res.headersSent) { res.writeHead(404); res.end(); } }
+      return true;
+    }
     if (sbq.has("sb") && req.method === "GET") {
       try { serveStoryboard(req, res, fileId, sbq.get("sb"), Number(sbq.get("d")) || 0); }
       catch (e) { if (!res.headersSent) { res.writeHead(500); res.end(); } }
