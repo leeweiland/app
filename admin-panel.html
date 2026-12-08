@@ -758,13 +758,16 @@
 
       <div class="pra-h2" style="margin:34px 0 4px">Gym Sessions</div>
       <div class="pra-muted" style="font-size:.8rem;margin-bottom:16px">Gym sessions: self-serve gym bookings and gym sessions booked in chat. Their own emails, texts and reminders.</div>
-      <div class="um-card" style="padding:16px 18px">
-        <div class="field" style="margin:0">
-          <label class="pra-label">Gym 90 Minute Training Block Calendar ID</label>
-          <input class="pra-input" id="apptGymCalendarId" placeholder="e.g. c_abc123@group.calendar.google.com" style="width:100%"/>
-          <div class="pra-muted" style="font-size:.74rem;margin-top:6px">Gym self-serve bookings (4:15pm/6:15pm, Mon-Fri, 90 min) are created on that calendar — find the ID in the calendar's Settings → "Integrate calendar".</div>
+      <details class="um-card ap-acc" data-k="gymCalendar">
+        <summary><span class="ap-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span><h3>Calendar &amp; Booking</h3><span class="um-count" id="apSum-gymCalendar"></span><svg class="um-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></summary>
+        <div class="ap-body">
+          <div class="field" style="margin:0">
+            <label class="pra-label">Gym 90 Minute Training Block Calendar ID</label>
+            <input class="pra-input" id="apptGymCalendarId" placeholder="e.g. c_abc123@group.calendar.google.com" style="width:100%"/>
+            <div class="pra-muted" style="font-size:.74rem;margin-top:6px">Gym self-serve bookings (4:15pm/6:15pm, Mon-Fri, 90 min) are created on that calendar — find the ID in the calendar's Settings → "Integrate calendar".</div>
+          </div>
         </div>
-      </div>
+      </details>
       <div id="apSlot-gym">
       <div class="ap-group">Notifications</div>
       <div class="ap-ghosts"></div>
@@ -2125,6 +2128,7 @@ function updateApptSummaries() {
   };
   const durSel = document.getElementById('apptDefaultDuration');
   document.getElementById('apSum-calendar').textContent = [apptCalendarStatusText, durSel.options[durSel.selectedIndex]?.text].filter(Boolean).join(' · ');
+  document.getElementById('apSum-gymCalendar').textContent = document.getElementById('apptGymCalendarId').value.trim() ? 'Calendar set · 90 minutes' : 'No calendar set';
   const nEmail = readReminderRows('apptEmailReminderRows').length, nSms = readReminderRows('apptSmsReminderRows').length;
   const remWord = n => `${n} reminder${n === 1 ? '' : 's'}`;
   sub('apptEmailEnabled'); sub('apptEmailRemindersEnabled', 'apSub-remEmail', reminderText('apptEmailReminderRows'));
