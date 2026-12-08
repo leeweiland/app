@@ -7272,7 +7272,8 @@ function mkMarkPicked() {
       vid.addEventListener('timeupdate', () => paint());
       player = { dur: () => vid.duration || 0, now: () => vid.currentTime, seek: (t) => vcScrubTo(vid, t), done: () => vcSettle(vid) };
     } else if (v.source === 'youtube' && v.id) {
-      box.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(v.id)}?autoplay=1&mute=1&controls=0&disablekb=1&fs=0&iv_load_policy=3&modestbranding=1&playsinline=1&rel=0&enablejsapi=1&origin=${encodeURIComponent(location.origin)}" allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin"></iframe><div class="mk-yt-shield"></div>`;
+      const ytSrc = (from) => `https://www.youtube-nocookie.com/embed/${encodeURIComponent(v.id)}?autoplay=1&mute=1&controls=0&disablekb=1&fs=0&iv_load_policy=3&modestbranding=1&playsinline=1&rel=0&enablejsapi=1&start=${Math.floor(from || 0)}&origin=${encodeURIComponent(location.origin)}`;
+      box.innerHTML = `<iframe src="${ytSrc(0)}" allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin"></iframe><div class="mk-yt-shield"></div>`;
       const fr = box.querySelector('iframe');
       let t = 0, d = v.durationSec || 0, st = -1;
       const cmd = (func, args) => { try { fr.contentWindow.postMessage(JSON.stringify({ event: 'command', func, args: args || [] }), '*'); } catch {} };
@@ -7288,13 +7289,12 @@ function mkMarkPicked() {
       };
       window.addEventListener('message', onMsg);
       let seekT = null;
-      // Dragging only moves the bar; YouTube gets one seek on release, and a
-      // play only if it actually stopped (a play while already playing
-      // flashes its big play/pause icon).
+      // Dragging only moves the bar. On release the little player restarts
+      // from that spot (YouTube's own seek stalled, and nudging it to play
+      // flashed its big play/pause icon).
       player = { dur: () => d, now: () => t, seek: (x) => { seekT = x; t = x; }, done: () => {
         if (seekT == null) return;
-        cmd('seekTo', [seekT, true]); seekT = null;
-        setTimeout(() => { if (st !== 1 && st !== 3) cmd('playVideo'); }, 900);
+        t = seekT; fr.src = ytSrc(seekT); seekT = null;
       } };
     } else return;
     box.insertAdjacentHTML('beforeend', '<div class="mk-scrub"><div class="mk-scrub-fill"></div></div>');
