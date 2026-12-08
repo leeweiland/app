@@ -5738,7 +5738,9 @@ function linkifyUrls(escapedText) {
     vnJump(vid, n);
   });
   document.getElementById('lightboxClose').onclick = close;
-  backdrop.addEventListener('click', (e) => { if (e.target === backdrop) close(); });
+  // Any click outside the picture/video closes it (the stage layer fills the
+  // whole screen, so checking for the backdrop alone never fired).
+  backdrop.addEventListener('click', (e) => { if (!e.target.closest('.lightbox-frame')) close(); });
 
   // Reaction chip toggling (tapping an existing reaction under a bubble) and
   // the inline edit textarea's Save/Cancel — both independent of the
