@@ -295,6 +295,15 @@
   .pra-avatar[class*="role-"].renew-pink, .pra-avatar.renew-pink { border-color: #ff4fa3; box-shadow: 0 0 0 2px rgba(255,79,163,.35), 0 0 10px 2px rgba(255,79,163,.65); }
   .convo-unread-badge.renew-orange { background: #ff9f1c; }
   .convo-unread-badge.renew-pink { background: #ff4fa3; }
+  /* Future Starts (staff only): neon-green glow from 3 days before a student's start date
+     until a coach and the student have both messaged (or a meeting is booked). Opening the
+     chat doesn't clear it. Badge shows "S" until there's an unread count. */
+  @keyframes fsGlow { 0%, 100% { box-shadow: inset 3px 0 0 #39ff14, inset 0 0 14px rgba(57,255,20,.10); } 50% { box-shadow: inset 3px 0 0 #39ff14, inset 0 0 22px rgba(57,255,20,.24); } }
+  .convo-item.fs-glow { background: rgba(57,255,20,.06); animation: fsGlow 2.2s ease-in-out infinite; }
+  .pra-avatar[class*="role-"].fs-start, .pra-avatar.fs-start { border-color: #39ff14; box-shadow: 0 0 0 2px rgba(57,255,20,.4), 0 0 12px 3px rgba(57,255,20,.75); }
+  .convo-unread-badge.fs-start { background: #39ff14; box-shadow: 0 0 8px 2px rgba(57,255,20,.8); }
+  .fs-tag { color: #39ff14; font-weight: 700; white-space: nowrap; text-shadow: 0 0 6px rgba(57,255,20,.7); }
+  .renew-pill.fs-start { color: #39ff14; background: rgba(57,255,20,.13); box-shadow: 0 0 8px rgba(57,255,20,.5); }
   .renew-tag { font-weight: 700; white-space: nowrap; }
   .renew-tag.renew-orange { color: #ff9f1c; }
   .renew-tag.renew-pink { color: #ff4fa3; }
@@ -2578,6 +2587,13 @@ function fmtRenewDate(iso) {
 function holdPillHtml(hd) {
   return hd ? `<span class="renew-pill renew-yellow" title="On hold">${hd.kind === 'reconnect' ? 'Reconnect' : 'Resumes'} ${fmtRenewDate(hd.date)}</span>` : '';
 }
+function fmtStartDate(iso) {
+  const [y, m, d] = String(iso).split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+function startPillHtml(fs) {
+  return fs ? `<span class="renew-pill fs-start" title="New student -- start date ${fmtRenewDate(fs.startDate)}. Glows until a coach and the student have both messaged, or a meeting is booked.">Starts ${fmtStartDate(fs.startDate)}</span>` : '';
+}
 function renewPillHtml(rn) {
   return rn ? `<span class="renew-pill renew-${rn.level}" title="Enrolled student -- end date ${fmtRenewDate(rn.endDate)}">Renew by ${fmtRenewDate(rn.endDate)}</span>` : '';
 }
@@ -2805,6 +2821,7 @@ function buildDirectory() {
       unreadCount: c.unreadCount || 0,
       renewal: c.renewal || null,
       hold: c.hold || null,
+      futureStart: c.futureStart || null,
       // Only ever set when the last message was mine (see the backend's
       // lastMessage.status) — used to show a read-receipt tick in the
       // unread-count badge's slot once there's nothing left to count.
@@ -2821,7 +2838,7 @@ function buildDirectory() {
       // c.lastMessage?.createdAt || c.createdAt line above) -- the
       // contact's own account creation date stands in until pinning/
       // favoriting (or a real message) creates the conversation for real.
-      key: 'u:' + c.id, contactId: c.id, virtual: true, renewal: c.renewal || null, hold: c.hold || null,
+      key: 'u:' + c.id, contactId: c.id, virtual: true, renewal: c.renewal || null, hold: c.hold || null, futureStart: c.futureStart || null,
       name: isStaffMe() ? (c.first + ' ' + c.last) : c.first, avatarUser: c,
       preview: (isClientRole(c.role) && !isStaffMe()) ? EMPTY_CLIENT_PREVIEW : 'No messages yet',
       timestamp: c.createdAt,
@@ -2836,6 +2853,9 @@ function buildDirectory() {
     // Renewal alerts (the "R" badge) jump the student's GROUP to the top under
     // pinned, like a new message does, until it's opened. Their one-on-one row
     // keeps its normal place.
+    // Future Starts jump the student's group (or their row, if there's no chat yet) the same way.
+    const as = !!(a.futureStart && (a.isGroup || a.virtual)), bs = !!(b.futureStart && (b.isGroup || b.virtual));
+    if (as !== bs) return as ? -1 : 1;
     const ar = !!(a.isGroup && a.renewal?.unhandled), br = !!(b.isGroup && b.renewal?.unhandled);
     if (ar !== br) return ar ? -1 : 1;
     if (!!a.favorite !== !!b.favorite) return a.favorite ? -1 : 1;
@@ -2883,12 +2903,14 @@ function convoItemHtml(i) {
   const rn = i.renewal || null;
   const hd = i.hold || null;
   // "R" for an unhandled renewal alert when there's nothing unread (the real count wins once a message arrives).
-  const showR = !!rn && rn.unhandled && !(i.unreadCount > 0); // virtual (no-conversation-yet) rows have no count at all
-  const showReceiptTick = i.unreadCount === 0 && i.lastMessageStatus && !showR;
+  const fs = i.futureStart || null;
+  const showS = !!fs && !(i.unreadCount > 0);
+  const showR = !showS && !!rn && rn.unhandled && !(i.unreadCount > 0); // virtual (no-conversation-yet) rows have no count at all
+  const showReceiptTick = i.unreadCount === 0 && i.lastMessageStatus && !showR && !showS;
   const unreadBadgeContent = i.unreadCount > 0
     ? (i.unreadCount > 99 ? '99+' : i.unreadCount)
-    : (showR ? 'R' : (showReceiptTick ? readReceiptTicksHtml({ status: i.lastMessageStatus }, true) : ''));
-  const unreadBadge = `<div class="convo-unread-badge${rn ? ' renew-' + rn.level : ''}${(i.unreadCount > 0 || showReceiptTick || showR) ? '' : ' empty'}${showReceiptTick ? ' ticks-only' : ''}">${unreadBadgeContent}</div>`;
+    : (showS ? 'S' : showR ? 'R' : (showReceiptTick ? readReceiptTicksHtml({ status: i.lastMessageStatus }, true) : ''));
+  const unreadBadge = `<div class="convo-unread-badge${fs ? ' fs-start' : rn ? ' renew-' + rn.level : ''}${(i.unreadCount > 0 || showReceiptTick || showR || showS) ? '' : ' empty'}${showReceiptTick ? ' ticks-only' : ''}"${fs ? ` title="Starts ${fmtStartDate(fs.startDate)}"` : ''}>${unreadBadgeContent}</div>`;
   const timeLabel = i.timestamp ? convoTimeLabel(i.timestamp) : '';
   const pinnedMark = i.pinned ? `<span class="convo-pinned-mark" title="Pinned">${PIN_ICON}</span>` : '';
   // Next to the time, above the pin row -- not next to the name, which
@@ -2905,9 +2927,9 @@ function convoItemHtml(i) {
     ? `<div class="convo-select-checkbox"><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M5 12.5l4.5 4.5L19 7" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>`
     : '';
   return `
-    <div class="convo-item ${i.convoId === activeConvoId ? 'active' : ''} ${i.unread ? 'has-unread' : ''} ${i.pinned ? 'pinned-row' : ''} ${bulkSelectMode ? 'select-mode' : ''} ${isSelected ? 'selected' : ''}" data-key="${i.key}"${i.isOwnGroup ? ' data-own-group="1"' : ''}${i.isSelfRow ? ' data-self-row="1"' : ''}>
+    <div class="convo-item ${i.convoId === activeConvoId ? 'active' : ''} ${i.unread ? 'has-unread' : ''} ${fs ? 'fs-glow' : ''} ${i.pinned ? 'pinned-row' : ''} ${bulkSelectMode ? 'select-mode' : ''} ${isSelected ? 'selected' : ''}" data-key="${i.key}"${i.isOwnGroup ? ' data-own-group="1"' : ''}${i.isSelfRow ? ' data-self-row="1"' : ''}>
       ${checkbox}
-      <div class="pra-avatar${avatarRoleClass(i.avatarUser, i.isGroup)}${hd ? ' renew-yellow' : rn ? ' renew-' + rn.level : ''}">${avatarHtml(i.avatarUser)}</div>
+      <div class="pra-avatar${avatarRoleClass(i.avatarUser, i.isGroup)}${fs ? ' fs-start' : hd ? ' renew-yellow' : rn ? ' renew-' + rn.level : ''}">${avatarHtml(i.avatarUser)}</div>
       <div class="convo-meta">
         <div class="convo-row">
           <div class="convo-name">${pinnedMark}${i.name}${quotaBadge}</div>
@@ -2917,7 +2939,7 @@ function convoItemHtml(i) {
           </div>
         </div>
         <div class="convo-row">
-          <div class="convo-preview">${hd ? `<span class="renew-tag renew-yellow">${hd.kind === 'reconnect' ? 'Reconnect' : 'Resumes'} ${fmtRenewDate(hd.date)}</span> ` : ''}${rn ? `<span class="renew-tag renew-${rn.level}">Renew by ${fmtRenewDate(rn.endDate)}</span> ` : ''}${i.preview}</div>
+          <div class="convo-preview">${fs ? `<span class="fs-tag">Starts ${fmtStartDate(fs.startDate)}</span> ` : ''}${hd ? `<span class="renew-tag renew-yellow">${hd.kind === 'reconnect' ? 'Reconnect' : 'Resumes'} ${fmtRenewDate(hd.date)}</span> ` : ''}${rn ? `<span class="renew-tag renew-${rn.level}">Renew by ${fmtRenewDate(rn.endDate)}</span> ` : ''}${i.preview}</div>
           <div class="convo-actions-row">
             ${channelBtn}
             ${pinBtn}
@@ -3520,7 +3542,7 @@ function renderConvoList() {
   const q = document.getElementById('chatSearchInput').value.trim().toLowerCase();
   let items = buildDirectory();
   if (favoritesOnlyView) items = items.filter(i => i.favorite);
-  if (unreadOnlyView) items = items.filter(i => i.unread || i.renewal?.unhandled);
+  if (unreadOnlyView) items = items.filter(i => i.unread || i.renewal?.unhandled || i.futureStart);
   if (channelsOnlyView) items = items.filter(i => i.isChannel);
   if (q) items = items.filter(i => i.name.toLowerCase().includes(q));
   const typeF = isStaffMe() ? (document.getElementById('chatTypeFilter')?.value || '') : '';
@@ -3711,7 +3733,7 @@ async function openConvo(id, { restoreScrollTop } = {}) {
   const threadNameHtml = detailsStudent
     ? `<button type="button" class="thread-name-btn" title="Open details">${escapeHtml(convoDisplayName(convo))}<span class="tnb-chev" aria-hidden="true">&rsaquo;</span></button>`
     : escapeHtml(convoDisplayName(convo));
-  document.getElementById('threadName').innerHTML = threadNameHtml + coachQuotaBadgeHtml(threadOtherUser) + roleBadgeHtml(threadOtherUser) + holdPillHtml(convo.hold) + renewPillHtml(convo.renewal);
+  document.getElementById('threadName').innerHTML = threadNameHtml + coachQuotaBadgeHtml(threadOtherUser) + roleBadgeHtml(threadOtherUser) + startPillHtml(convo.futureStart) + holdPillHtml(convo.hold) + renewPillHtml(convo.renewal);
   const groupMembersEl = document.getElementById('threadGroupMembers');
   if (convo.type === 'group') {
     groupMembersEl.innerHTML = convo.participants.map(p => {
@@ -5264,7 +5286,12 @@ function renderBubble(m, convo) {
     const lpUrl = emojiOnlyCls ? null : firstPreviewUrl(m.text);
     const ytCard = lpUrl ? linkCardHtml(lpUrl) : '';
     const bodyHtml = (emojiOnlyCls ? escapeHtml(m.text) : linkifyUrls(linkifyMentions(escapeHtml(m.text), convo))) + ytCard;
-    content = `<div class="bubble${emojiOnlyCls}" data-text="${escapeHtml(m.text)}">${senderLabel}${forwardedLabel}${replyQuote}${bodyHtml}${edited}</div>`;
+    // A reply to a video shows that video like a normal video bubble (play,
+    // scrub, expand) with the reply under it (Lee 2026-12-08).
+    const origVid = m.replyToId ? currentThreadMessages.find(x => x.id === m.replyToId && x.type === 'video' && x.driveFileId) : null;
+    content = origVid
+      ? `<div class="bubble media video-wrap has-caption" data-text="${escapeHtml(m.text)}">${senderLabel}${forwardedLabel}<div class="vbox"><video data-src="${vMediaSrc(origVid)}${origVid.posterFileId ? '' : '#t=0.5'}"${origVid.posterFileId ? ` poster="/api/chat/media/${origVid.posterFileId}"` : ''} preload="metadata" playsinline></video><button class="expand-video-btn" title="Expand">⤢</button><div class="vc"><button type="button" class="vc-play" aria-label="Play"></button><div class="vc-track"><div class="vc-fill"></div><div class="vc-knob"></div></div></div></div><div class="media-caption">${bodyHtml}${edited}</div></div>`
+      : `<div class="bubble${emojiOnlyCls}" data-text="${escapeHtml(m.text)}">${senderLabel}${forwardedLabel}${replyQuote}${bodyHtml}${edited}</div>`;
     return `<div class="bubble-row ${mine ? 'mine' : ''}" data-mid="${m.id}">
       <div>
         <div class="bubble-wrap">${content}</div>
@@ -8160,7 +8187,8 @@ function startVideoReply(mid) {
   const m = currentThreadMessages.find(x => x.id === mid);
   if (!m) return;
   const notesMsg = m.videoNotes?.length ? m : null;
-  const target = notesMsg ? (m.replyToId ? currentThreadMessages.find(x => x.id === m.replyToId) : null) : m;
+  // A notes unit or a plain reply opens the video it replied to.
+  const target = m.type === 'video' && !notesMsg ? m : (m.replyToId ? currentThreadMessages.find(x => x.id === m.replyToId) : null);
   if (!target || target.type !== 'video') return;
   videoReplyTargetId = target.id;
   vrItems = notesMsg ? vnSort(notesMsg.videoNotes.map(n => ({ ...n }))) : [];
