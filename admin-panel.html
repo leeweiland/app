@@ -209,6 +209,7 @@
   .ap-chips .ap-chips-label { font-size: .68rem; color: var(--pra-dim); margin-right: 2px; }
   .ap-chip { font-size: .72rem; padding: 4px 10px; border-radius: 12px; border: 1px solid var(--pra-border); background: transparent; color: var(--pra-dim); cursor: pointer; font-family: inherit; }
   .ap-chip:hover { border-color: var(--pra-blue); color: var(--pra-blue); }
+  .ap-chip-link { border-style: dashed; }
   .ap-phone { max-width: 420px; }
   .ap-phone textarea { width: 100%; box-sizing: border-box; resize: vertical; font-family: var(--font-primary); border-radius: 14px; line-height: 1.45; }
   .ap-sms-count { font-size: .68rem; color: var(--pra-dim); margin-top: 4px; }
@@ -1874,6 +1875,8 @@ const APPT_TOKENS = [
   { value: '{{firstName}}', label: 'First name' }, { value: '{{lastName}}', label: 'Last name' },
   { value: '{{coachName}}', label: 'Coach name' }, { value: '{{date}}', label: 'Date' },
   { value: '{{time}}', label: 'Time' }, { value: '{{duration}}', label: 'Length (minutes)' },
+  { value: 'https://apps.apple.com/us/app/pacific-rim-athletics-app/id6799860403', label: 'iPhone app link', chip: 'iPhone app', linkText: 'Get the app on iPhone', isLink: true },
+  { value: 'https://play.google.com/store/apps/details?id=com.pacificrimathleticsapp.app', label: 'Android app link', chip: 'Android app', linkText: 'Get the app on Android', isLink: true },
 ];
 let apptEmailEditor = null, apptReminderEditor = null;
 function apptEditorStart(blocks, theme, html) {
@@ -1894,7 +1897,9 @@ function initApptEditors(a) {
 function renderApptChips() {
   document.querySelectorAll('#apptConfigSection .ap-chips').forEach(box => {
     const field = document.getElementById(box.dataset.for);
-    box.innerHTML = '<span class="ap-chips-label">Insert:</span>' + APPT_TOKENS.map(t => `<button type="button" class="ap-chip" data-v="${t.value}">${t.label}</button>`).join('');
+    // Subjects get no app links (a URL in a subject line is useless).
+    const tokens = box.dataset.for.includes('Subject') ? APPT_TOKENS.filter(t => !t.isLink) : APPT_TOKENS;
+    box.innerHTML = '<span class="ap-chips-label">Insert:</span>' + tokens.map(t => `<button type="button" class="ap-chip${t.isLink ? ' ap-chip-link' : ''}" data-v="${t.value}">${t.chip || t.label}</button>`).join('');
     box.querySelectorAll('.ap-chip').forEach(btn => {
       btn.addEventListener('mousedown', e => e.preventDefault()); // keep the caret in the field
       btn.addEventListener('click', () => {

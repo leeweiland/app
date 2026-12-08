@@ -1396,7 +1396,25 @@ window.BlockEditor = (function () {
         sel.removeAllRanges();
         sel.addRange(pzRange);
       }
+      const opt = pzOptions.find(o => o.value === value);
       if (ADD_TO_CALENDAR_BUTTONS[value]) insertAddToCalendarButton(value);
+      else if (opt && opt.linkText) {
+        // Only into the email's own text -- never wherever else the page
+        // selection happens to be.
+        const r0 = sel.rangeCount ? sel.getRangeAt(0) : null;
+        const host = r0 && (r0.startContainer.nodeType === 1 ? r0.startContainer : r0.startContainer.parentElement);
+        if (!host || !canvas.contains(host) || !host.closest('[contenteditable="true"]')) return;
+        // Chat-app: an option with linkText goes in as a clickable link (e.g.
+        // the App Store / Google Play links), built as a node -- see
+        // addToCalendarButtonNode for why not execCommand('insertHTML').
+        const a = document.createElement('a');
+        a.href = value; a.textContent = opt.linkText;
+        a.setAttribute('style', 'color:#009bff;text-decoration:underline');
+        const range = sel.getRangeAt(0);
+        range.deleteContents(); range.insertNode(a);
+        range.setStartAfter(a); range.collapse(true);
+        sel.removeAllRanges(); sel.addRange(range);
+      }
       else document.execCommand('insertText', false, value);
       syncSelectedText();
     }
