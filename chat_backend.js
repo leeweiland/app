@@ -2580,13 +2580,10 @@ async function checkDay1Messages() {
 }
 setInterval(() => { checkDay1Messages().catch(e => console.error("[day1 message]", e.message)); }, 5 * 60 * 1000);
 
-// The student a staff member's chat is about (their DM, or the student's own group).
+// Only the student's own GROUP glows, never their one-on-one row (Lee, 2026-12-08).
 function futureStartForConvo(convo, viewer, fs) {
-  if (!fs || !isStaff(viewer)) return null;
-  let sid = null;
-  if (convo.type === "dm") sid = convo.participantIds.find(id => id !== viewer.id);
-  else if (convo.autoGroupType === "student") sid = convo.autoGroupUserId;
-  return (sid && fs.byStudent.get(sid)) || null;
+  if (!fs || !isStaff(viewer) || convo.autoGroupType !== "student") return null;
+  return fs.byStudent.get(convo.autoGroupUserId) || null;
 }
 
 // Auto-promotes any plain "user" whose name is now sheet-eligible to
@@ -8140,14 +8137,10 @@ export async function handleChatRequest(req, res, url) {
       if (isStaff(user)) { try { renewalEligibility = await fetchStudentEligibility(); } catch { renewalEligibility = null; } }
       let holds = null;
       if (isStaff(user)) { try { holds = await crmOnHoldContacts(); } catch { holds = null; } }
-      let futureStarts = null;
-      if (isStaff(user)) { try { futureStarts = await computeFutureStarts(); } catch { futureStarts = null; } }
       return sendJson(res, 200, { contacts: users.map(u => {
         const rn = renewalForStudent(u, user, renewalEligibility);
         const hd = holdForStudent(u, user, holds);
-        let base = rn ? { ...publicUser(u), renewal: { level: rn.level, endDate: rn.endDate, unhandled: rn.unhandled } } : publicUser(u);
-        const fs = futureStarts && futureStarts.byStudent.get(u.id);
-        if (fs) base = { ...base, futureStart: fs };
+        const base = rn ? { ...publicUser(u), renewal: { level: rn.level, endDate: rn.endDate, unhandled: rn.unhandled } } : publicUser(u);
         return hd ? { ...base, hold: hd } : base;
       }) });
     }
