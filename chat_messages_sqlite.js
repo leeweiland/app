@@ -319,6 +319,15 @@ export function getLastMessages(conversationIds) {
   return map;
 }
 
+// Future Starts: who has posted in these conversations since a time, and
+// when each first did -- [{ senderId, firstAt }].
+export function getFirstMessageBySenderSince(conversationIds, sinceISO) {
+  if (!conversationIds.length) return [];
+  const placeholders = conversationIds.map(() => "?").join(", ");
+  return db.prepare(`SELECT senderId, MIN(createdAt) AS firstAt FROM messages WHERE conversationId IN (${placeholders}) AND createdAt >= ? GROUP BY senderId`)
+    .all(...conversationIds, sinceISO);
+}
+
 const unreadCountStmt = db.prepare(
   "SELECT COUNT(*) AS n FROM messages WHERE conversationId = :conversationId AND senderId != :viewerId AND createdAt > :sinceISO"
 );

@@ -276,6 +276,11 @@
   .um-link-btn { background: none; border: none; color: var(--pra-dim); font-size: .72rem; text-decoration: underline; cursor: pointer; padding: 0; }
   .um-access-wrap { overflow-x: auto; }
   .um-access { width: 100%; border-collapse: collapse; }
+  .um-fs { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: .78rem; }
+  .um-fs th { font-family: var(--font-secondary); font-size: .64rem; letter-spacing: .06em; text-transform: uppercase; color: var(--pra-dim); padding: 6px 8px; text-align: left; }
+  .um-fs td { padding: 7px 8px; border-top: 1px solid rgba(255,255,255,0.06); color: #cfd6dd; vertical-align: middle; }
+  .um-fs tr.fs-on td:first-child { color: #39ff14; font-weight: 700; text-shadow: 0 0 6px rgba(57,255,20,.6); }
+  .um-fs .fs-state { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: .66rem; font-weight: 700; white-space: nowrap; border: 1px solid currentColor; }
   .um-access th { font-family: var(--font-secondary); font-size: .66rem; letter-spacing: .06em; text-transform: uppercase; color: var(--pra-dim); padding: 6px 8px; text-align: center; }
   .um-access td { padding: 8px; border-top: 1px solid rgba(255,255,255,0.06); text-align: center; vertical-align: middle; }
   .um-access td:first-child { text-align: left; }
@@ -2568,7 +2573,14 @@ window.addEventListener('pageshow', () => {
         row('BLACKLIST in the CRM', 'A contact set to BLACKLIST in the CRM.', toggle('crmBlacklistArchive', s.crmBlacklistArchive), '',
           ['blacklisted here too.', 'left alone.']))}
 
-      ${card(10, '10. Renewals',
+      ${card(13, '10. Future Starts',
+        row('Start-date glow for coaches', 'From the <b>Start Date</b> (column C) on their ONLINE/GYM BUYERS row. Their chat and group glow neon green with an <b>S</b> badge and jump to the top, like a new message. Opening the chat does <b>not</b> clear it: it stays until a coach and the student have <b>both</b> sent a message (in any chat they share) since it came on, or a meeting is booked with them.', toggle('futureStartGlow', s.futureStartGlow), `<div>${umPill('#39ff14', 'Starts Jan 1')}</div>
+           <div class="um-sub">Start glowing ${num('futureStartDaysBefore', s.futureStartDaysBefore)} days before their start date ${savedMsg('umMsg-futureStartDaysBefore')}</div>
+           <div class="um-sub">Stop ${num('futureStartMaxDays', s.futureStartMaxDays)} days after the start date if nobody engaged ${savedMsg('umMsg-futureStartMaxDays')}</div>`,
+          ['shown to coaches.', 'hidden (still listed below).']) +
+        `<div class="um-row" style="display:block"><div class="um-name">Coming up <button type="button" class="um-link-btn" id="umFsRefresh">Refresh</button></div><div class="um-desc">Everyone whose start date is ahead, or still inside the glow window. Needs an app account to glow (matched by first + last name).</div><div id="umFutureStarts">Loading…</div></div>`)}
+
+      ${card(10, '11. Renewals',
         row('Renewal pills for coaches', 'Orange within 2 months of their end date, pink within 1. Goes away on its own once a later End Date is on their ONLINE/GYM BUYERS row (a renewal or a hold moving it out). The "R" badge clears once a coach opens their chat; the color stays until the date moves.', toggle('renewalPillsStaff', s.renewalPillsStaff), `<div>${umPill('#ff9f1c', 'Renew by Jan 22 &middot; within 2 months')}${umPill('#ff4fa3', 'Renew by Dec 22 &middot; within 1 month')}</div>`,
           ['shown to coaches.', 'hidden.']) +
         row('Renewal notice for students', 'Their own notice at the top of the app. Use {{firstName}} and {{endDate}}.', toggle('renewalStudentNotice', s.renewalStudentNotice),
@@ -2579,12 +2591,12 @@ window.addEventListener('pageshow', () => {
            <div class="um-sub" style="display:block"><textarea class="pra-input" id="umRenewText" data-linktool rows="3" style="width:100%;max-width:none">${esc(s.renewalMessageText)}</textarea><button class="pra-btn um-save" type="button" id="umRenewSave">Save message</button>${savedMsg('umRenewMsg')}</div>`,
           ['sent once per end date.', 'not sent.']))}
 
-      ${card(12, '11. On Hold',
+      ${card(12, '12. On Hold',
         row('How a hold works', 'Put a student on hold from the CRM (status ON HOLD) or here (long-press their chat &rarr; Put on hold). A resume date is required, or a reconnect date when there is no clear one. Their end date moves out by the length of the hold, a task lands on that date, and the CRM flows &quot;9 ON HOLD&quot; / &quot;10 OFF HOLD&quot; update the buyers sheet and CALLS TRACKING. To end a hold, pick Enrolled in the CRM &rarr; Resume.', '') +
         row('On-hold pills for coaches', 'Yellow "Resumes" / "Reconnect" pill from 2 weeks before the resume or reconnect date set when they were put On Hold (CRM status or the chat long-press). Stays until they are taken off hold (no longer ON HOLD in the CRM).', toggle('holdPillsStaff', s.holdPillsStaff), `<div>${umPill('#ffd60a', 'Resumes Dec 6')}${umPill('#ffd60a', 'Reconnect Dec 6')}</div>`,
           ['shown to coaches.', 'hidden.']))}
 
-      ${card(11, '12. Problems Banner',
+      ${card(11, '13. Problems Banner',
         row('Red banner for coaches &amp; admins', 'Missing program pages or videos, name mismatches, phones that can\'t be rung.', toggle('staffAlertsEnabled', s.staffAlertsEnabled), '<div id="umAlerts"></div>',
           ['shown.', 'hidden (still listed here).']))}
     `;
@@ -2592,6 +2604,7 @@ window.addEventListener('pageshow', () => {
     setupAccordions();
     fillSheetNames();
     loadAlerts();
+    loadFutureStarts();
     loadStudents();
     loadProducts();
   }
@@ -2815,6 +2828,27 @@ window.addEventListener('pageshow', () => {
       if (sel) sel.insertAdjacentHTML('beforeend', d.students.map(u => `<option value="${esc(u.id)}">${esc(u.first + ' ' + u.last)}</option>`).join(''));
     }
   }
+  // Future Starts list: who's coming up and whether they're glowing yet.
+  async function loadFutureStarts(fresh) {
+    const el = document.getElementById('umFutureStarts'); if (!el) return;
+    if (fresh) el.textContent = 'Loading…';
+    const d = await fetch('/api/admin/future-starts' + (fresh ? '?fresh=1' : '')).then(r => r.json()).catch(() => null);
+    if (!d || !d.list) { el.innerHTML = `<span style="color:#ff8a8a">Couldn't read the buyers sheet${d?.error ? ' (' + esc(d.error) + ')' : ''}</span>`; return; }
+    if (!d.list.length) { el.innerHTML = '<div class="um-desc">No start dates coming up.</div>'; return; }
+    const fmt = (iso) => { if (!iso) return ''; const [y, m, dd] = String(iso).slice(0, 10).split('-').map(Number); return new Date(y, m - 1, dd).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }); };
+    const when = (iso) => new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    const glowOff = !state.settings.futureStartGlow;
+    const stateHtml = (x) => {
+      if (x.state === 'glowing') return `<span class="fs-state" style="color:#39ff14;box-shadow:0 0 8px rgba(57,255,20,.5)">${glowOff ? 'Would glow (switch off)' : 'Glowing now'}</span>`;
+      if (x.state === 'engaged') return `<span class="fs-state" style="color:#7fd1ff">Engaged</span> <span class="um-desc">${x.engaged.how === 'meeting' ? 'meeting booked' + (x.engaged.meetingAt ? ' for ' + when(x.engaged.meetingAt) : '') : 'messages both ways'} &middot; ${when(x.engaged.at)}</span>`;
+      if (x.state === 'no-account') return `<span class="fs-state" style="color:#ffb84d">No app account</span>`;
+      return `<span class="fs-state" style="color:var(--pra-dim)">Glows ${fmt(x.glowFrom)}</span>`;
+    };
+    el.innerHTML = `<div class="um-access-wrap"><table class="um-fs"><thead><tr><th>Student</th><th>Program</th><th>Start</th><th>End</th><th>App</th><th>Glow</th></tr></thead><tbody>${d.list.map(x => `<tr class="${x.state === 'glowing' && !glowOff ? 'fs-on' : ''}">
+      <td>${esc(x.name)}</td><td>${x.program === 'gym' ? 'Gym' : 'Online'}</td><td style="white-space:nowrap">${fmt(x.startDate)}</td><td style="white-space:nowrap">${esc(x.endDate)}</td>
+      <td>${x.user ? esc(x.user.role === 'user' ? 'User' : x.user.role === 'gym' ? 'Gym' : x.user.role === 'online' ? 'Online' : x.user.role) : '<span style="color:var(--pra-dim)">Not on the app</span>'}</td><td>${stateHtml(x)}</td></tr>`).join('')}</tbody></table></div>`;
+  }
+  document.addEventListener('click', (e) => { if (e.target && e.target.id === 'umFsRefresh') loadFutureStarts(true); });
   async function loadAlerts() {
     const el = document.getElementById('umAlerts');
     if (!el) return;

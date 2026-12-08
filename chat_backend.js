@@ -743,6 +743,9 @@ export function getConfig() {
   if (cfg.crmBlacklistArchive === undefined) cfg.crmBlacklistArchive = true;
   if (cfg.renewalPillsStaff === undefined) cfg.renewalPillsStaff = true;
   if (cfg.holdPillsStaff === undefined) cfg.holdPillsStaff = true;
+  if (cfg.futureStartGlow === undefined) cfg.futureStartGlow = true;
+  if (!cfg.futureStartDaysBefore) cfg.futureStartDaysBefore = 3;
+  if (!cfg.futureStartMaxDays) cfg.futureStartMaxDays = 30;
   if (cfg.renewalStudentNotice === undefined) cfg.renewalStudentNotice = false;
   if (!cfg.renewalStudentText) cfg.renewalStudentText = "Your training wraps up on {{endDate}}. Message your coach to keep going.";
   cfg.access = mergeAccessDefaults(cfg.access);
@@ -2233,7 +2236,21 @@ async function fetchStudentEligibilityUncached() {
   });
   addNames(onlineRows, 6, 5);
   addNames(gymRows, 5, 6);
-  studentEligibilityCache = { at: Date.now(), online: toEligibleSet(onlineRows), gym: toEligibleSet(gymRows), endDates: { online: toEndDateMap(onlineRows), gym: toEndDateMap(gymRows) }, namesByEmail, namesByPhone };
+  // Column C is "Start Date" -- each person's LATEST start (a renewal row
+  // starts later), for Future Starts.
+  function toStartList(rows, program) {
+    const best = new Map();
+    rows.forEach(([first, last, startDate, endDate, status]) => {
+      if (!first && !last) return;
+      const key = nameKey(first, last);
+      if (blacklisted.has(key) || String(status || "").toUpperCase().includes("BLACKLIST")) return;
+      const ms = parseSheetDateMs(startDate);
+      if (ms == null || (best.has(key) && best.get(key).startMs >= ms)) return;
+      best.set(key, { key, first: String(first || "").trim(), last: String(last || "").trim(), program, startMs: ms, endDate: String(endDate || "").trim(), status: String(status || "").trim().toUpperCase() });
+    });
+    return [...best.values()];
+  }
+  studentEligibilityCache = { at: Date.now(), online: toEligibleSet(onlineRows), gym: toEligibleSet(gymRows), endDates: { online: toEndDateMap(onlineRows), gym: toEndDateMap(gymRows) }, starts: [...toStartList(onlineRows, "online"), ...toStartList(gymRows, "gym")], namesByEmail, namesByPhone };
   return studentEligibilityCache;
 }
 // Pre-warms the above cache at boot (every deploy restarts the process,
@@ -2346,6 +2363,76 @@ function renewalForStudent(student, viewer, eligibility) {
   if (!level) return null;
   return { level: level === 2 ? "pink" : "orange", levelNum: level, studentId: student.id, endDate: new Date(endMs).toISOString().slice(0, 10), unhandled: ((viewer.renewAck || {})[student.id] || 0) < level };
 }
+// ── Future Starts (2026-12-08) ───────────────────────────────────────────
+// A student's START DATE (column C of ONLINE/GYM BUYERS) puts a neon-green
+// glow on their chats for coaches from N days before it (default 3). It
+// stays until they're engaged: a message BOTH ways (a coach/admin and the
+// student, in any chat they share) since the glow came on, or a meeting
+// booked with them (made since then, or set for any time after). Opening the
+// chat does NOT clear it. Gives up N days after the start (default 30).
+// Settings + list: Admin Panel > User Management > Future Starts.
+const FS_DAY = 86400000;
+let futureStartsCache = null; // { at, byStudent: Map<userId, {startDate, since}>, list }
+function futureStartCfg() {
+  const c = getConfig();
+  return { on: c.futureStartGlow !== false, before: Number(c.futureStartDaysBefore) || 3, after: Number(c.futureStartMaxDays) || 30 };
+}
+// The earliest moment they count as engaged since `openISO`, or null.
+function futureStartEngagement(student, openISO, staffIds, convos, appointments) {
+  const convoIds = convos.filter(c => c.participantIds.includes(student.id) && c.participantIds.some(id => staffIds.has(id))).map(c => c.id);
+  const firsts = MessagesDB.getFirstMessageBySenderSince(convoIds, openISO);
+  const fromStudent = firsts.find(f => f.senderId === student.id)?.firstAt || null;
+  const fromStaff = firsts.filter(f => staffIds.has(f.senderId)).map(f => f.firstAt).sort()[0] || null;
+  const hits = [];
+  if (fromStudent && fromStaff) hits.push({ at: fromStudent > fromStaff ? fromStudent : fromStaff, how: "messages" });
+  const appt = appointments.filter(a => (a.clientIds || []).includes(student.id) && ((a.createdAt || "") >= openISO || (a.startISO || "") >= openISO))
+    .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))[0];
+  if (appt) hits.push({ at: (appt.createdAt || "") > openISO ? appt.createdAt : openISO, how: "meeting", meetingAt: appt.startISO });
+  return hits.sort((a, b) => a.at.localeCompare(b.at))[0] || null;
+}
+async function computeFutureStarts() {
+  if (futureStartsCache && Date.now() - futureStartsCache.at < 15000) return futureStartsCache;
+  const elig = await fetchStudentEligibility();
+  const cfg = futureStartCfg();
+  const today = alaskaTodayMs();
+  const allUsers = readJson(USERS_FILE, []);
+  const users = allUsers.filter(u => !u.archived);
+  const staffIds = new Set(allUsers.filter(u => isStaff(u)).map(u => u.id));
+  const convos = readJson(CONVOS_FILE, []);
+  const appointments = readJson("chat_appointments.json", []);
+  // One entry per person: their latest start across both tabs.
+  const byKey = new Map();
+  for (const s of elig.starts || []) if (!byKey.has(s.key) || byKey.get(s.key).startMs < s.startMs) byKey.set(s.key, s);
+  const list = [], byStudent = new Map();
+  for (const s of byKey.values()) {
+    const openMs = s.startMs - cfg.before * FS_DAY, closeMs = s.startMs + cfg.after * FS_DAY;
+    if (closeMs < today) continue; // long since started
+    const matches = users.filter(u => (isClientRole(u.role) || u.role === "user") && nameKey(u.first, u.last) === s.key);
+    const user = matches.find(u => u.role === s.program) || matches.find(u => isClientRole(u.role)) || matches[0] || null;
+    const openISO = new Date(openMs).toISOString();
+    let state, engaged = null;
+    if (today < openMs) state = "upcoming";
+    else if (!user) state = "no-account";
+    else if ((engaged = futureStartEngagement(user, openISO, staffIds, convos, appointments))) state = "engaged";
+    else state = "glowing";
+    const startDate = new Date(s.startMs).toISOString().slice(0, 10);
+    list.push({ name: `${s.first} ${s.last}`.trim(), program: s.program, startDate, endDate: s.endDate, status: s.status, glowFrom: new Date(openMs).toISOString().slice(0, 10),
+      user: user ? { id: user.id, name: `${user.first} ${user.last}`, role: user.role } : null, state, engaged });
+    if (state === "glowing" && cfg.on) byStudent.set(user.id, { startDate, since: openISO.slice(0, 10) });
+  }
+  list.sort((a, b) => a.startDate.localeCompare(b.startDate) || a.name.localeCompare(b.name));
+  futureStartsCache = { at: Date.now(), byStudent, list };
+  return futureStartsCache;
+}
+// The student a staff member's chat is about (their DM, or the student's own group).
+function futureStartForConvo(convo, viewer, fs) {
+  if (!fs || !isStaff(viewer)) return null;
+  let sid = null;
+  if (convo.type === "dm") sid = convo.participantIds.find(id => id !== viewer.id);
+  else if (convo.autoGroupType === "student") sid = convo.autoGroupUserId;
+  return (sid && fs.byStudent.get(sid)) || null;
+}
+
 // Auto-promotes any plain "user" whose name is now sheet-eligible to
 // "online" or "gym" (gym takes priority if somehow eligible for both) — a
 // manual admin override to any other role always takes precedence going
@@ -7422,9 +7509,9 @@ export async function handleChatRequest(req, res, url) {
       if (!isAdmin(user)) return sendJson(res, 403, { error: "Admins only" });
       const BOOL_KEYS = ["signupEnabled", "forgotPasswordEnabled", "studentCrosscheckEnabled", "studentCrosscheckCrm", "studentGroupEnabled", "autoBuildProtocolEnabled",
         "levelsRowOnNewStudent", "appSheetTypeEnabled", "staffAlertsEnabled", "defaultProtocolEnabled", "welcomeMessageEnabled", "movesPublicDefault",
-        "renewalMessageEnabled", "renewalPillsStaff", "holdPillsStaff", "renewalStudentNotice", "crmFinishedSync", "crmBlacklistArchive",
+        "renewalMessageEnabled", "renewalPillsStaff", "holdPillsStaff", "renewalStudentNotice", "crmFinishedSync", "crmBlacklistArchive", "futureStartGlow",
         "traineeWelcomeEnabled", "traineeRefundMakeUser", "traineeCrosscheckEnabled", "startProtocolEnabled"];
-      const NUM_KEYS = { loginSessionDays: [1, 365, 30], resetLinkMinutes: [5, 1440, 60], minPasswordLength: [4, 64, 8], renewalMessageDaysBefore: [1, 90, 14] };
+      const NUM_KEYS = { loginSessionDays: [1, 365, 30], resetLinkMinutes: [5, 1440, 60], minPasswordLength: [4, 64, 8], renewalMessageDaysBefore: [1, 90, 14], futureStartDaysBefore: [1, 30, 3], futureStartMaxDays: [1, 120, 30] };
       const STR_KEYS = ["welcomeMessageText", "renewalMessageText", "renewalMessageSenderId", "renewalStudentText", "traineeWelcomeText",
         "appSheetId", "appSheetTab", "levelsSheetId", "crosscheckOnlineTab", "crosscheckGymTab", "crosscheckBlacklistTab",
         "startProtocolOnlineFallbackId", "startProtocolGymId"];
@@ -7444,6 +7531,7 @@ export async function handleChatRequest(req, res, url) {
         }
         if (body.access && typeof body.access === "object") cfg.access = mergeAccessDefaults({ ...cfg.access, ...Object.fromEntries(Object.entries(body.access).map(([r, v]) => [r, { ...(cfg.access?.[r] || {}), ...v }])) });
         writeJson(CONFIG_FILE, cfg);
+        futureStartsCache = null;
         // Sheet changes take effect on the next read, not after a 10-minute cache.
         if (["appSheetId", "appSheetTab", "levelsSheetId", "crosscheckOnlineTab", "crosscheckGymTab", "crosscheckBlacklistTab"].some(k => body[k] !== undefined)) {
           levelsCache = null; studentEligibilityCache = null;
@@ -7479,6 +7567,16 @@ export async function handleChatRequest(req, res, url) {
       };
       return sendJson(res, 200, { settings, staff, counts, defaultProtocol, startProtocol, sheets, noMedia, noMediaPending, accessFeatures: ACCESS_FEATURES, accessRoles: ACCESS_ROLES,
         defaultRenewalMessage: DEFAULT_RENEWAL_MESSAGE, defaultTraineeWelcome: DEFAULT_TRAINEE_WELCOME });
+    }
+    // Future Starts list for User Management (everyone whose start date is
+    // coming up or still in its glow period, and where each one stands).
+    if (p === "/api/admin/future-starts" && req.method === "GET") {
+      if (!isAdmin(user)) return sendJson(res, 403, { error: "Admins only" });
+      try {
+        if (url.searchParams.get("fresh")) { studentEligibilityCache = null; futureStartsCache = null; }
+        const fs = await computeFutureStarts();
+        return sendJson(res, 200, { list: fs.list });
+      } catch (e) { return sendJson(res, 502, { error: e.message }); }
     }
     // Products sold in the CRM (Products tab), what a purchase does there, and
     // which app program each one gives the buyer.
@@ -7851,10 +7949,14 @@ export async function handleChatRequest(req, res, url) {
       if (isStaff(user)) { try { renewalEligibility = await fetchStudentEligibility(); } catch { renewalEligibility = null; } }
       let holds = null;
       if (isStaff(user)) { try { holds = await crmOnHoldContacts(); } catch { holds = null; } }
+      let futureStarts = null;
+      if (isStaff(user)) { try { futureStarts = await computeFutureStarts(); } catch { futureStarts = null; } }
       return sendJson(res, 200, { contacts: users.map(u => {
         const rn = renewalForStudent(u, user, renewalEligibility);
         const hd = holdForStudent(u, user, holds);
-        const base = rn ? { ...publicUser(u), renewal: { level: rn.level, endDate: rn.endDate, unhandled: rn.unhandled } } : publicUser(u);
+        let base = rn ? { ...publicUser(u), renewal: { level: rn.level, endDate: rn.endDate, unhandled: rn.unhandled } } : publicUser(u);
+        const fs = futureStarts && futureStarts.byStudent.get(u.id);
+        if (fs) base = { ...base, futureStart: fs };
         return hd ? { ...base, hold: hd } : base;
       }) });
     }
@@ -9549,6 +9651,8 @@ export async function handleChatRequest(req, res, url) {
       if (isStaff(user)) { try { renewalEligibility = await fetchStudentEligibility(); } catch { renewalEligibility = null; } }
       let holds = null;
       if (isStaff(user)) { try { holds = await crmOnHoldContacts(); } catch { holds = null; } }
+      let futureStarts = null;
+      if (isStaff(user)) { try { futureStarts = await computeFutureStarts(); } catch { futureStarts = null; } }
       const enriched = convos.map(c => {
         const last = lastByConvo.get(c.id) || null;
         const lastReadAt = readState[c.id];
@@ -9568,6 +9672,7 @@ export async function handleChatRequest(req, res, url) {
           unread: unreadCount > 0,
           renewal: (() => { const r = renewalForConvo(c, users, user, renewalEligibility); return r ? { level: r.level, endDate: r.endDate, unhandled: r.unhandled } : null; })(),
           hold: isStaff(user) ? holdForStudent(renewalStudentFor(c, users, user.id), user, holds) : null,
+          futureStart: futureStartForConvo(c, user, futureStarts),
         };
       }).sort((a, b) => {
         if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
