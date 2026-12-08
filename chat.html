@@ -302,8 +302,7 @@
   /* Future Starts (staff only): neon-green glow from 3 days before a student's start date
      until a coach and the student have both messaged (or a meeting is booked). Opening the
      chat doesn't clear it. Badge shows "S" until there's an unread count. */
-  @keyframes fsGlow { 0%, 100% { box-shadow: 0 0 0 2px rgba(57,255,20,.4), 0 0 10px 2px rgba(57,255,20,.65); } 50% { box-shadow: 0 0 0 2px rgba(57,255,20,.55), 0 0 18px 5px rgba(57,255,20,.9); } }
-  .pra-avatar[class*="role-"].fs-start, .pra-avatar.fs-start { border-color: #39ff14; animation: fsGlow 2.2s ease-in-out infinite; }
+  .pra-avatar[class*="role-"].fs-start, .pra-avatar.fs-start { border-color: #39ff14; box-shadow: 0 0 0 2px rgba(57,255,20,.45), 0 0 14px 3px rgba(57,255,20,.8); }
   .convo-unread-badge.fs-start { background: #39ff14; box-shadow: 0 0 8px 2px rgba(57,255,20,.8); }
   .fs-tag { color: #39ff14; font-weight: 700; white-space: nowrap; text-shadow: 0 0 6px rgba(57,255,20,.7); }
   .renew-pill.fs-start { color: #39ff14; background: rgba(57,255,20,.13); box-shadow: 0 0 8px rgba(57,255,20,.5); }
