@@ -660,12 +660,15 @@ export function getConfig() {
     defaultProtocolEnabled: false,
     appointments: { ...DEFAULT_APPOINTMENTS_CONFIG },
   });
-  ["profilePhotosFolderId", "chatImagesFolderId", "chatVideosFolderId", "trainingProtocolFolderId", "trainingProtocolVideoLibraryFolderId", "powerbaticsVideosFolderId", "favoritesFolderId", "intakeFormsFolderId", "clientNotesFolderId", "callRecordingsFolderId", "bodyScanPhotosFolderId", "nutritionPhotosFolderId", "gymTrainingFolderId", "gymLevelTestFolderId", "physiqueMontageFolderId"].forEach(k => {
+  ["profilePhotosFolderId", "chatImagesFolderId", "chatVideosFolderId", "trainingProtocolFolderId", "trainingProtocolVideoLibraryFolderId", "powerbaticsVideosFolderId", "favoritesFolderId", "intakeFormsFolderId", "clientNotesFolderId", "callRecordingsFolderId", "bodyScanPhotosFolderId", "nutritionPhotosFolderId", "gymTrainingFolderId", "gymLevelTestFolderId", "physiqueMontageFolderId", "certificatesFolderId"].forEach(k => {
     if (cfg[k]) cfg[k] = extractDriveFolderId(cfg[k]);
   });
   if (!cfg.trainingProtocolVideoLibraryFolderId) cfg.trainingProtocolVideoLibraryFolderId = "15dt68-wgb_BVoUw0dmlimBQFcwVf6KTX";
   if (!cfg.powerbaticsVideosFolderId) cfg.powerbaticsVideosFolderId = "1Es9fbvFRx7EuFiZu9t-X8pmZXGigf_wX";
   if (!cfg.intakeFormsFolderId) cfg.intakeFormsFolderId = "1He6NLZU0g9YNiG87C8Vhn2AKfrT6Cz-j";
+  // Level-up certificates + discount cards: "STUDENT CERTIFICATES" inside
+  // _ STANDARDS (sh EVERYONE) > 2. CERTIFICATES (Lee, 2026-12-08).
+  if (!cfg.certificatesFolderId) cfg.certificatesFolderId = "116nOtedqRpF4hHqXmjNguC8oMRDNB7AL";
   if (!cfg.clientNotesFolderId) cfg.clientNotesFolderId = "1fOczxxstyKr9oaBnDvo4cDRhpgl_CWxG";
   if (!cfg.bodyScanPhotosFolderId) cfg.bodyScanPhotosFolderId = "1Da9BVFV5N8vRAEJiPHOSyabGkNPnUhqw";
   if (!cfg.gymTrainingFolderId) cfg.gymTrainingFolderId = "1sxSvzkKarlK3QxrnGQufKwKrJ7yd1800";
@@ -1958,7 +1961,6 @@ async function fetchAllLevels() {
 // back), then gets the certificate from /api/bridge/certificate (posted into
 // the student's app group) and texts/emails its link.
 const LEVEL_EVENTS_FILE = "chat_level_events.json"; // { snapshot: { "Gym|first|last": {CAT: value} }, events: [...] }
-const CERT_DIR = join(DATA_DIR, "certificates");
 const APP_PUBLIC_URL = process.env.APP_PUBLIC_URL || "https://app-production-3c6a1.up.railway.app";
 const levelNum = (v) => { const n = parseInt(String(v ?? "").trim(), 10); return Number.isFinite(n) ? n : null; };
 const foundationDone = (v) => /^(x|yes|done|complete|completed|✓)$/i.test(String(v ?? "").trim());
@@ -2033,73 +2035,64 @@ function markLevelEvent(id, patch) {
   if (ev) { Object.assign(ev, patch); writeJson(LEVEL_EVENTS_FILE, d); }
   return ev;
 }
-// Makes the PNG once per event (same file on every retry), and posts it into
-// the student's own group with the congrats text.
+// Certificates + discount cards live on Drive, not the Railway volume
+// (Lee, 2026-12-08: the volume hit 97%, 246MB of certificates). Each image
+// is uploaded once per event; the event keeps its Drive id, the app post
+// reuses that same file, and the public /cert/<token>.jpg link (texts,
+// emails) streams it from Drive.
+async function uploadCertImage(buf, name) {
+  const accessToken = await getDriveAccessToken();
+  const up = await uploadStreamToDrive(Readable.from(buf), { name, mimeType: "image/jpeg", folderId: getConfig().certificatesFolderId, accessToken });
+  return up.id;
+}
+function postImageToStudentGroup(ev, { driveFileId, name, message, offsetMs, pushBody }) {
+  if (!ev.userId) return false;
+  const convo = readJson(CONVOS_FILE, []).find(c => c.autoGroupType === "student" && c.autoGroupUserId === ev.userId);
+  if (!convo) return false;
+  const users = readJson(USERS_FILE, []);
+  const staffIds = users.filter(u => isStaff(u) && !u.archived).map(u => u.id);
+  const lee = users.find(u => isAdmin(u) && /^lee$/i.test(u.first || "") && /weiland/i.test(u.last || ""));
+  const senderId = (lee && convo.participantIds.includes(lee.id) ? lee.id : null) || convo.participantIds.find(id => staffIds.includes(id));
+  if (!senderId) return false;
+  const now = Date.now() + offsetMs;
+  MessagesDB.insertMessage({ id: randomUUID(), conversationId: convo.id, senderId, type: "image", driveFileId, mimeType: "image/jpeg", name, createdAt: new Date(now).toISOString() });
+  if (message) MessagesDB.insertMessage({ id: randomUUID(), conversationId: convo.id, senderId, type: "text", text: message, createdAt: new Date(now + 1).toISOString() });
+  notifyParticipants(convo.id, senderId, { title: "New message", body: message ? message.slice(0, 120) : pushBody, conversationId: convo.id }).catch(() => {});
+  return true;
+}
+// Makes the certificate once per event (same file on every retry), and
+// posts it into the student's own group with the congrats text.
 async function issueCertificate(ev, { postToApp = true, message = "" } = {}) {
-  if (!ev.certToken) {
-    mkdirSync(CERT_DIR, { recursive: true });
-    const token = randomBytes(12).toString("hex");
+  const name = `${ev.first} ${ev.last} CERTIFICATE ${ev.category} ${ev.to}.jpg`;
+  if (!ev.certDriveId) {
+    const token = ev.certToken || randomBytes(12).toString("hex");
     // Lee's own Certificate of Advancement template, blanks filled in (JPEG).
     const jpg = renderCertificate({ name: `${ev.first} ${ev.last}`.trim(), category: ev.category, level: ev.to });
-    writeFileSync(join(CERT_DIR, token + ".jpg"), jpg);
-    ev = markLevelEvent(ev.id, { certToken: token, certExt: "jpg", certIssuedAt: new Date().toISOString() }) || { ...ev, certToken: token, certExt: "jpg" };
+    const certDriveId = await uploadCertImage(jpg, name);
+    ev = markLevelEvent(ev.id, { certToken: token, certExt: "jpg", certDriveId, certIssuedAt: new Date().toISOString() }) || { ...ev, certToken: token, certExt: "jpg", certDriveId };
   }
-  const ext = ev.certExt || "png";
-  const url = `${APP_PUBLIC_URL}/cert/${ev.certToken}.${ext}`;
+  const url = `${APP_PUBLIC_URL}/cert/${ev.certToken}.${ev.certExt || "jpg"}`;
   let posted = !!ev.appPostedAt;
-  if (postToApp && !posted && ev.userId) {
-    const convo = readJson(CONVOS_FILE, []).find(c => c.autoGroupType === "student" && c.autoGroupUserId === ev.userId);
-    if (convo) {
-      const users = readJson(USERS_FILE, []);
-      const staffIds = users.filter(u => isStaff(u) && !u.archived).map(u => u.id);
-      const lee = users.find(u => isAdmin(u) && /^lee$/i.test(u.first || "") && /weiland/i.test(u.last || ""));
-      const senderId = (lee && convo.participantIds.includes(lee.id) ? lee.id : null) || convo.participantIds.find(id => staffIds.includes(id));
-      if (senderId) {
-        const accessToken = await getDriveAccessToken();
-        const name = `${ev.first} ${ev.last} CERTIFICATE ${ev.category} ${ev.to}.${ext}`;
-        const mime = ext === "jpg" ? "image/jpeg" : "image/png";
-        const uploaded = await uploadStreamToDrive(createReadStream(join(CERT_DIR, ev.certToken + "." + ext)), { name, mimeType: mime, folderId: getConfig().profilePhotosFolderId, accessToken });
-        const now = Date.now();
-        MessagesDB.insertMessage({ id: randomUUID(), conversationId: convo.id, senderId, type: "image", driveFileId: uploaded.id, mimeType: mime, name, createdAt: new Date(now).toISOString() });
-        if (message) MessagesDB.insertMessage({ id: randomUUID(), conversationId: convo.id, senderId, type: "text", text: message, createdAt: new Date(now + 1).toISOString() });
-        notifyParticipants(convo.id, senderId, { title: "New message", body: message ? message.slice(0, 120) : "Your certificate", conversationId: convo.id }).catch(() => {});
-        markLevelEvent(ev.id, { appPostedAt: new Date().toISOString() });
-        posted = true;
-      }
-    }
+  if (postToApp && !posted && postImageToStudentGroup(ev, { driveFileId: ev.certDriveId, name, message, offsetMs: 0, pushBody: "Your certificate" })) {
+    markLevelEvent(ev.id, { appPostedAt: new Date().toISOString() });
+    posted = true;
   }
   return { url, posted, appUser: !!ev.userId };
 }
 // Level-up clothing discount card (CRM "Level-Up Discount" step): made once
 // per event, posted into their group right under the certificate.
 async function issueDiscountCard(ev, { code, percent, storeUrl, postToApp = true, message = "" }) {
-  if (!ev.discToken) {
-    mkdirSync(CERT_DIR, { recursive: true });
-    const token = randomBytes(12).toString("hex");
-    writeFileSync(join(CERT_DIR, token + ".jpg"), renderDiscountCard({ first: ev.first, code, percent, storeUrl }));
-    ev = markLevelEvent(ev.id, { discToken: token, discCode: code }) || { ...ev, discToken: token };
+  const name = `${ev.first} ${ev.last} LEVEL UP DISCOUNT ${code}.jpg`;
+  if (!ev.discDriveId) {
+    const token = ev.discToken || randomBytes(12).toString("hex");
+    const discDriveId = await uploadCertImage(renderDiscountCard({ first: ev.first, code, percent, storeUrl }), name);
+    ev = markLevelEvent(ev.id, { discToken: token, discCode: code, discDriveId }) || { ...ev, discToken: token, discDriveId };
   }
   const url = `${APP_PUBLIC_URL}/cert/${ev.discToken}.jpg`;
   let posted = !!ev.discPostedAt;
-  if (postToApp && !posted && ev.userId) {
-    const convo = readJson(CONVOS_FILE, []).find(c => c.autoGroupType === "student" && c.autoGroupUserId === ev.userId);
-    if (convo) {
-      const users = readJson(USERS_FILE, []);
-      const staffIds = users.filter(u => isStaff(u) && !u.archived).map(u => u.id);
-      const lee = users.find(u => isAdmin(u) && /^lee$/i.test(u.first || "") && /weiland/i.test(u.last || ""));
-      const senderId = (lee && convo.participantIds.includes(lee.id) ? lee.id : null) || convo.participantIds.find(id => staffIds.includes(id));
-      if (senderId) {
-        const accessToken = await getDriveAccessToken();
-        const name = `${ev.first} ${ev.last} LEVEL UP DISCOUNT ${code}.jpg`;
-        const uploaded = await uploadStreamToDrive(createReadStream(join(CERT_DIR, ev.discToken + ".jpg")), { name, mimeType: "image/jpeg", folderId: getConfig().profilePhotosFolderId, accessToken });
-        const now = Date.now() + 5; // lands just after the certificate
-        MessagesDB.insertMessage({ id: randomUUID(), conversationId: convo.id, senderId, type: "image", driveFileId: uploaded.id, mimeType: "image/jpeg", name, createdAt: new Date(now).toISOString() });
-        if (message) MessagesDB.insertMessage({ id: randomUUID(), conversationId: convo.id, senderId, type: "text", text: message, createdAt: new Date(now + 1).toISOString() });
-        notifyParticipants(convo.id, senderId, { title: "New message", body: message ? message.slice(0, 120) : "Your level-up reward", conversationId: convo.id }).catch(() => {});
-        markLevelEvent(ev.id, { discPostedAt: new Date().toISOString() });
-        posted = true;
-      }
-    }
+  if (postToApp && !posted && postImageToStudentGroup(ev, { driveFileId: ev.discDriveId, name, message, offsetMs: 5, pushBody: "Your level-up reward" })) {
+    markLevelEvent(ev.id, { discPostedAt: new Date().toISOString() });
+    posted = true;
   }
   return { url, posted, appUser: !!ev.userId };
 }
@@ -6320,11 +6313,14 @@ export async function handleChatRequest(req, res, url) {
   // Public certificate image (unguessable link, for SMS/email/sharing).
   const certMatch = p.match(/^\/cert\/([a-f0-9]{24})\.(png|jpg)$/);
   if (certMatch && (req.method === "GET" || req.method === "HEAD")) {
-    const file = join(CERT_DIR, certMatch[1] + "." + certMatch[2]);
-    if (!existsSync(file)) { res.writeHead(404); res.end(); return true; }
-    res.writeHead(200, { "Content-Type": certMatch[2] === "jpg" ? "image/jpeg" : "image/png", "Cache-Control": "public, max-age=31536000, immutable" });
-    if (req.method === "HEAD") { res.end(); return true; }
-    createReadStream(file).pipe(res); return true;
+    const tok = certMatch[1];
+    const ev = readLevelEvents().events.find(e => e.certToken === tok || e.discToken === tok);
+    const driveId = ev && (ev.certToken === tok ? ev.certDriveId : ev.discDriveId);
+    if (!driveId) { res.writeHead(404); res.end(); return true; }
+    const accessToken = await getDriveAccessToken();
+    if (req.method === "HEAD") await streamDriveMediaHead(res, driveId, accessToken);
+    else await streamDriveMedia(req, res, driveId, accessToken);
+    return true;
   }
   // Resumable chat upload chunks (key-auth, see handleChunkUploadRequest).
   if (await handleChunkUploadRequest(req, res, url)) return true;
