@@ -51,6 +51,7 @@ const APPLE_TEAM_ID = "4Q47PY6Q8Q";
 const ANDROID_CERT_SHA256 = ["14:7C:3E:D1:2C:54:8F:6E:10:76:2D:17:64:06:63:38:DF:B0:6D:3B:37:D7:CA:30:92:40:23:06:02:FA:6E:83", "2D:77:E4:39:17:0C:EF:76:00:95:D4:00:71:29:88:96:AD:10:BD:CF:38:7A:5B:C9:B9:D8:3A:CB:AD:CF:E3:61"];
 // /go/<name> targets: the page inside the app, and the website page for
 // anyone opening the link without the app. The link's ?query is kept.
+const CRM_CLICK_URL = "https://crm-app-production-eb8f.up.railway.app/api/email/click";
 const GO_LINKS = {
   shop: { app: "/chat-app/shop.html", web: "https://www.pacificrimathletics.com/shop" },
   levels: { app: "/chat-app/levels.html", web: "https://www.pacificrimathletics.com" },
@@ -85,10 +86,16 @@ createServer(async (req, res) => {
   const go = /^\/go\/([a-z-]+)\/?$/.exec(url.pathname);
   if (go && GO_LINKS[go[1]]) {
     const t = GO_LINKS[go[1]];
-    const q = url.search || "";
+    // pm = the CRM email row id. CRM emails leave /go links unwrapped (iOS
+    // won't open the app after a redirect), so this page reports the click
+    // to the CRM itself and passes the contact id on to the website.
+    const sp = new URLSearchParams(url.search);
+    const pm = sp.get("pm") || ""; sp.delete("pm");
+    const q = sp.toString() ? `?${sp}` : "";
     const app = JSON.stringify(t.app + q), web = JSON.stringify(t.web + q);
+    const beacon = JSON.stringify(pm ? `${CRM_CLICK_URL}?beacon=1&m=${encodeURIComponent(pm)}&u=${encodeURIComponent(`https://${req.headers.host}${url.pathname}${q}`)}` : "");
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
-    res.end(`<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pacific Rim Athletics</title><style>body{background:#000;margin:0}</style></head><body><script>var n=window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform();location.replace(n?${app}:${web});</script></body></html>`);
+    res.end(`<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pacific Rim Athletics</title><style>body{background:#000;margin:0}</style></head><body><script>var n=window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform(),b=${beacon},done=false;function go(cid){if(done)return;done=true;var w=${web};if(cid)w+=(w.indexOf("?")<0?"?":"&")+"crm_cid="+encodeURIComponent(cid);location.replace(n?${app}:w);}if(b){setTimeout(go,1500);fetch(b).then(function(r){return r.json()}).then(function(j){go(j&&j.cid)}).catch(function(){go()});}else go();</script></body></html>`);
     return;
   }
 
