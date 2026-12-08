@@ -1240,8 +1240,6 @@ async function init() {
   document.getElementById('apptConfigSection').addEventListener('focusout', (e) => { if (!e.target.closest('.ap-editor')) scheduleApptSave(); });
   document.getElementById('apptConfigSection').addEventListener('input', updateApptSummaries);
   document.getElementById('apptConfigSection').addEventListener('input', updateApptCharCounts);
-  // Boxes inside a closed accordion have no height yet: size them on open.
-  document.getElementById('apptConfigSection').addEventListener('toggle', () => requestAnimationFrame(updateApptCharCounts), true);
   // The on/off toggles sit in the accordion headers: flipping one must not
   // also open/close the accordion.
   document.querySelectorAll('#apptConfigSection .ap-acc > summary .pra-toggle').forEach(t => t.addEventListener('click', e => e.stopPropagation()));
@@ -1984,10 +1982,7 @@ function maskAppLinks(text) {
 // has emoji or other non-GSM characters). {{tokens}} count as typed.
 function updateApptCharCounts() {
   document.querySelectorAll('#apptConfigSection .ap-count').forEach(el => {
-    const ta = document.getElementById(el.dataset.for);
-    const v = ta?.value || '';
-    // The box grows to fit the whole message (up to ~600px, then scrolls).
-    if (ta && ta.offsetParent) { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight + 4, 600) + 'px'; }
+    const v = document.getElementById(el.dataset.for)?.value || '';
     const n = [...v].length;
     let txt = `${n.toLocaleString()} character${n === 1 ? '' : 's'}`;
     if (el.dataset.for !== 'apptMessengerReminderTemplate' && n) {
