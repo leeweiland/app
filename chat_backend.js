@@ -10760,6 +10760,7 @@ export async function handleChatRequest(req, res, url) {
           // person. Gym slots are always shown as Anchorage time instead,
           // same as the dedicated Gym slot picker.
           timezone: isGymBooking ? ANCHORAGE : null,
+          ...(pickedClientTz && !isGymBooking ? { clientTimezone: pickedClientTz } : {}),
           isGym: isGymBooking,
           clientIds: recipients.map(r => r.id),
           googleEventId: googleEventIds[0] || null, googleEventLink: googleEventLinks[0] || null,

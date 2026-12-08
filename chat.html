@@ -5085,6 +5085,36 @@ function pingTyping() {
 }
 document.getElementById('textInput').addEventListener('input', pingTyping);
 
+// The student's own timezone for a session (Lee 2026-12-08): the zone the
+// scheduler picked, else the zone their phone reported. Gym slots are
+// already shown as Anchorage time for everyone, so they get nothing extra.
+function apptTheirTz(appt, convo) {
+  if (!appt || appt.isGym) return '';
+  if (appt.clientTimezone) return appt.clientTimezone;
+  const parts = convo?.participants || [];
+  const client = parts.find(p => appt.clientIds?.includes(p.id) && p.timezone) || parts.find(p => isClientRole(p.role) && p.timezone);
+  return client?.timezone || '';
+}
+// Staff only: " PST" when the student's clock matches the viewer's, else
+// " · PST 12:30 PM" (with their date too when it lands on another day).
+function apptTheirTimeHtml(appt, convo, start, viewerTz) {
+  if (!isStaffMe()) return '';
+  const tz = apptTheirTz(appt, convo);
+  if (!tz) return '';
+  try {
+    const abbr = scheduleTzAbbr(tz, start);
+    const day = (z) => start.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: z });
+    const time = (z) => start.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: z });
+    if (day(tz) === day(viewerTz) && time(tz) === time(viewerTz)) return '';
+    return ` · ${escapeHtml(abbr)} ${day(tz) !== day(viewerTz) ? escapeHtml(day(tz)) + ' ' : ''}${escapeHtml(time(tz))}`;
+  } catch { return ''; }
+}
+// "Calendar": staff go to the in-app calendar; students get the Google event.
+function apptCalLinkHtml(googleLink, cls) {
+  if (isStaffMe()) return `<a class="${cls}" href="/chat-app/calendar.html">Calendar</a>`;
+  return googleLink ? `<a class="${cls}" href="${googleLink}" target="_blank">Calendar</a>` : '';
+}
+
 function updateThreadApptHeader(messages, convo) {
   const el = document.getElementById('threadApptInfo');
   if (!el) return;
@@ -5102,9 +5132,8 @@ function updateThreadApptHeader(messages, convo) {
   const dateStr = start.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: tz });
   const timeStr = start.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: tz });
   const sender = convo?.participants.find(p => p.id === upcoming.senderId);
-  const calLink = upcoming.googleEventLink
-    ? `<a class="thread-appt-link" href="${upcoming.googleEventLink}" target="_blank">View on Google Calendar</a>`
-    : '';
+  const calLink = apptCalLinkHtml(upcoming.googleEventLink, 'thread-appt-link');
+  const theirTime = apptTheirTimeHtml(upcoming, convo, start, tz);
   // Sessions run on the in-app video call; Zoom is the backup (Lee 2026-12-05).
   // Gym sessions are in-person — no video-call line.
   const zoomLink = !upcoming.isGym
@@ -5114,7 +5143,7 @@ function updateThreadApptHeader(messages, convo) {
   const cancelLink = canCancel
     ? `<span class="thread-appt-cancel" data-mid="${upcoming.id}">Cancel</span>`
     : '';
-  el.innerHTML = `<span>Upcoming Session</span><span>${dateStr} at ${timeStr}</span>${calLink}${zoomLink}${cancelLink}`;
+  el.innerHTML = `<span>Upcoming Session</span><span>${dateStr} at ${timeStr}${theirTime}</span>${calLink}${zoomLink}${cancelLink}`;
   el.style.display = 'flex';
 }
 
@@ -5446,7 +5475,8 @@ function renderApptBubble(m, senderLabel, sender) {
   const tz = m.timezone || undefined;
   const dateStr = start.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: tz });
   const timeStr = start.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: tz });
-  const calLink = m.googleEventLink ? `<a class="appt-link" href="${m.googleEventLink}" target="_blank">View on Google Calendar</a>` : '';
+  const calLink = apptCalLinkHtml(m.googleEventLink, 'appt-link');
+  const theirTime = apptTheirTimeHtml(m, conversations.find(c => c.id === m.conversationId), start, tz);
   // Sessions run on the in-app video call; Zoom is the backup (Lee 2026-12-05).
   // Gym sessions are in-person — no video-call line.
   const zoomLink = !m.isGym
@@ -5461,7 +5491,7 @@ function renderApptBubble(m, senderLabel, sender) {
     <div class="appt-icon">${svgCalendar()}</div>
     <div>
       <div class="appt-title">Upcoming Session</div>
-      <div class="appt-when">${dateStr} at ${timeStr} · ${m.durationMinutes} min</div>
+      <div class="appt-when">${dateStr} at ${timeStr}${theirTime} · ${m.durationMinutes} min</div>
       ${calLink}
       ${zoomLink}
     </div>
