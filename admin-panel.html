@@ -286,6 +286,11 @@
   .d1-tab .d1-dot { width: 8px; height: 8px; border-radius: 50%; background: #555; }
   .d1-tab .d1-dot.live { background: #39ff14; box-shadow: 0 0 6px #39ff14; }
   .d1-pane { display: none; } .d1-pane.on { display: block; }
+  .d1-status { display: inline-block; margin-left: 8px; padding: 2px 9px; border-radius: 10px; font-size: .66rem; font-weight: 800; letter-spacing: .04em; vertical-align: 1px; border: 1px solid currentColor; }
+  .d1-status.off { color: #8a9099; } .d1-status.on { color: #39ff14; box-shadow: 0 0 8px rgba(57,255,20,.45); }
+  .d1-bar { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
+  .d1-bar .pra-select, .d1-bar select { width: auto; min-width: 150px; }
+  .d1-bubble a, .d1-bubble a:visited { color: #fff !important; text-decoration: underline; font-weight: 800; }
   .d1-bubble { max-width: 340px; margin-top: 8px; padding: 9px 12px; border-radius: 14px; background: #1f6feb; color: #fff; font-size: .8rem; white-space: pre-wrap; line-height: 1.35; }
   .d1-bubble.sms { background: #2b2b30; }
   .um-fs .fs-state { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: .66rem; font-weight: 700; white-space: nowrap; border: 1px solid currentColor; }
@@ -2587,7 +2592,7 @@ window.addEventListener('pageshow', () => {
            <div class="um-sub">If nobody engages, Online students stop glowing ${num('futureStartMaxDays', s.futureStartMaxDays)} days after their start date ${savedMsg('umMsg-futureStartMaxDays')}</div>
            <div class="um-sub">Gym students stop glowing ${num('futureStartMaxDaysGym', s.futureStartMaxDaysGym)} day(s) after their start date ${savedMsg('umMsg-futureStartMaxDaysGym')}</div>`,
           ['shown to coaches.', 'hidden (still listed below).']) +
-        `<div class="um-row" style="display:block"><div class="um-name">Coming up <button type="button" class="um-link-btn" id="umFsRefresh">Refresh</button></div><div class="um-desc">Everyone whose start date is ahead, or still inside the glow window. Needs an app account to glow (matched by first + last name).</div><div id="umFutureStarts">Loading…</div></div>
+        `<div class="um-row" style="display:block"><div class="um-name">Coming up <button type="button" class="um-link-btn" id="umFsRefresh">Refresh</button></div><div class="um-desc">Everyone whose start date is today or later. Needs an app account to glow (matched by first + last name).</div><div id="umFutureStarts">Loading…</div></div>
         <div class="um-row" style="display:block" id="umDay1">Loading Day 1 message…</div>`)}
 
       ${card(10, '11. Renewals',
@@ -2845,6 +2850,9 @@ window.addEventListener('pageshow', () => {
     if (fresh) el.textContent = 'Loading…';
     const d = await fetch('/api/admin/future-starts' + (fresh ? '?fresh=1' : '')).then(r => r.json()).catch(() => null);
     if (!d || !d.list) { el.innerHTML = `<span style="color:#ff8a8a">Couldn't read the buyers sheet${d?.error ? ' (' + esc(d.error) + ')' : ''}</span>`; return; }
+    // Upcoming only: start date today or later (Lee, 2026-12-08).
+    const todayAk = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Anchorage' });
+    d.list = d.list.filter(x => x.startDate >= todayAk);
     if (!d.list.length) { el.innerHTML = '<div class="um-desc">No start dates coming up.</div>'; return; }
     const fmt = (iso) => { if (!iso) return ''; const [y, m, dd] = String(iso).slice(0, 10).split('-').map(Number); return new Date(y, m - 1, dd).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }); };
     const when = (iso) => new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -2885,6 +2893,20 @@ window.addEventListener('pageshow', () => {
   });
 
   // ── Day 1 message ──
+  const D1_APPLE = 'https://apps.apple.com/us/app/pacific-rim-athletics-app/id6799860403';
+  const D1_ANDROID = 'https://play.google.com/store/apps/details?id=com.pacificrimathleticsapp.app';
+  // What each Personalize pick drops in: chat shows [name](url) as a tappable
+  // name, texts need the plain URLs, subjects get names only.
+  const D1_TOKENS = [
+    { k: 'first', label: 'First name', chat: '{{firstName}}', sms: '{{firstName}}', subject: '{{firstName}}' },
+    { k: 'last', label: 'Last name', chat: '{{lastName}}', sms: '{{lastName}}', subject: '{{lastName}}' },
+    { k: 'apps', label: 'App links (Apple | Android)', chat: `[Apple](${D1_APPLE}) | [Android](${D1_ANDROID})`, sms: `Apple: ${D1_APPLE} | Android: ${D1_ANDROID}` },
+  ];
+  const D1_EMAIL_TOKENS = [
+    { value: '{{firstName}}', label: 'First name' }, { value: '{{lastName}}', label: 'Last name' },
+    { value: '__appLinks__', label: 'App links (Apple | Android)', joiner: ' | ', links: [{ href: D1_APPLE, text: 'Apple' }, { href: D1_ANDROID, text: 'Android' }] },
+  ];
+  const d1Personalize = (fieldId, kind) => `<select class="pra-select" data-d1tok="${fieldId}" data-kind="${kind}"><option value="">Personalize…</option>${D1_TOKENS.filter(t => t[kind]).map(t => `<option value="${t.k}">${t.label}</option>`).join('')}</select>`;
   let day1State = null, day1Footers = [], day1Editor = null, day1Timer = null, day1Tab = 'chat';
   async function loadDay1() {
     const box = document.getElementById('umDay1'); if (!box) return;
@@ -2910,10 +2932,11 @@ window.addEventListener('pageshow', () => {
     const d1 = day1State.day1, box = document.getElementById('umDay1');
     const senderId = d1.senderId || day1State.senderDefaultId;
     const staffOpts = state.staff.map(u => `<option value="${esc(u.id)}" ${senderId === u.id ? 'selected' : ''}>${esc(u.name)}</option>`).join('');
-    const tab = (k, label, on) => `<button type="button" class="d1-tab ${day1Tab === k ? 'on' : ''}" data-d1tab="${k}"><span class="d1-dot ${on ? 'live' : ''}"></span>${label}</button>`;
+    // A channel's dot is green only when it will really go out (main switch on too).
+    const tab = (k, label, on) => `<button type="button" class="d1-tab ${day1Tab === k ? 'on' : ''}" data-d1tab="${k}" title="${on ? (d1.enabled ? 'Sends on Day 1' : 'Channel on, but the Day 1 message is off') : 'Channel off'}"><span class="d1-dot ${on && d1.enabled ? 'live' : ''}"></span>${label}</button>`;
     const sw = (k, on) => `<input type="checkbox" class="pra-toggle" data-d1="${k}" ${on ? 'checked' : ''}/>`;
     box.innerHTML = `
-      <div class="um-row" style="padding:0;border:0"><div class="um-txt"><div class="um-name">Day 1 message</div>
+      <div class="um-row" style="padding:0;border:0"><div class="um-txt"><div class="um-name">Day 1 message <span class="d1-status ${d1.enabled ? 'on' : 'off'}" id="d1Status">${d1.enabled ? 'ON' : 'OFF &middot; nothing sends'}</span></div>
         <div class="um-desc">On their start date, one message from you to get their first session set up. Texts and emails go out through the CRM, so they land on the student&rsquo;s CRM thread. Use {{firstName}} and {{lastName}}. Goes once per person per start date.</div>
         <div class="um-onoff"><span><b>On:</b> sent on Day 1.</span><span><b>Off:</b> nothing is sent.</span></div></div><div>${sw('enabled', d1.enabled)}</div></div>
       <div class="um-sub">Send at <input class="pra-input" type="time" id="d1Time" value="${esc(d1.time)}" style="width:120px"/> Alaska time, from <select class="pra-select" id="d1Sender">${staffOpts}</select> <span class="um-saved" id="d1Msg"></span></div>
@@ -2924,18 +2947,21 @@ window.addEventListener('pageshow', () => {
       <div class="d1-tabs">${tab('chat', 'App chat', d1.chatEnabled)}${tab('sms', 'Text', d1.smsEnabled)}${tab('email', 'Email', d1.emailEnabled)}</div>
       <div class="d1-pane ${day1Tab === 'chat' ? 'on' : ''}" data-d1pane="chat">
         <label style="display:flex;gap:10px;align-items:center;margin-bottom:8px">${sw('chatEnabled', d1.chatEnabled)}<span>Post it in their group chat in the app</span></label>
+        <div class="d1-bar">${d1Personalize('d1ChatText', 'chat')}</div>
         <textarea class="pra-input" id="d1ChatText" data-linktool rows="3" style="width:100%;max-width:none">${esc(d1.chatText)}</textarea>
         <div class="d1-bubble" id="d1ChatPreview"></div>
       </div>
       <div class="d1-pane ${day1Tab === 'sms' ? 'on' : ''}" data-d1pane="sms">
         <label style="display:flex;gap:10px;align-items:center;margin-bottom:8px">${sw('smsEnabled', d1.smsEnabled)}<span>Text it to them</span></label>
+        <div class="d1-bar">${d1Personalize('d1SmsText', 'sms')}</div>
         <textarea class="pra-input" id="d1SmsText" rows="3" style="width:100%;max-width:none">${esc(d1.smsText)}</textarea>
         <div class="um-desc" id="d1SmsCount"></div>
         <div class="d1-bubble sms" id="d1SmsPreview"></div>
       </div>
       <div class="d1-pane ${day1Tab === 'email' ? 'on' : ''}" data-d1pane="email">
         <label style="display:flex;gap:10px;align-items:center;margin-bottom:8px">${sw('emailEnabled', d1.emailEnabled)}<span>Email it to them</span></label>
-        <div class="um-sub">Subject <input class="pra-input" id="d1Subject" value="${esc(d1.emailSubject)}" style="max-width:420px"/></div>
+        <div class="um-sub">Subject <input class="pra-input" id="d1Subject" value="${esc(d1.emailSubject)}" style="max-width:420px"/> ${d1Personalize('d1Subject', 'subject')}</div>
+        <div class="um-desc" style="margin:6px 0">In the email, click the text and use <b>Personalize</b> in its toolbar for first name, last name and the Apple | Android links.</div>
         <div class="um-sub">Footer for Online students ${footerSelect('d1FooterOnline', d1.emailFooterOnline, 'online')}</div>
         <div class="um-sub">Footer for Gym students ${footerSelect('d1FooterGym', d1.emailFooterGym, 'gym')}</div>
         <div class="um-desc" style="margin:6px 0">Preview shows the Online footer.</div>
@@ -2944,7 +2970,7 @@ window.addEventListener('pageshow', () => {
     const name = (state.staff.find(u => u.id === senderId) || {}).name || 'Lee';
     const fill = (t) => String(t || '').replace(/\{\{firstName\}\}/g, 'Adit').replace(/\{\{lastName\}\}/g, 'Mehta');
     const previews = () => {
-      document.getElementById('d1ChatPreview').textContent = fill(document.getElementById('d1ChatText').value);
+      document.getElementById('d1ChatPreview').innerHTML = esc(fill(document.getElementById('d1ChatText').value)).replace(/\[([^\]\n]{1,80})\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
       document.getElementById('d1SmsPreview').textContent = fill(document.getElementById('d1SmsText').value);
       const n = fill(document.getElementById('d1SmsText').value).length;
       document.getElementById('d1SmsCount').textContent = `${n} characters${n > 160 ? ` (${Math.ceil(n / 153)} texts)` : ''} · preview for Adit · from ${name}`;
@@ -2953,10 +2979,21 @@ window.addEventListener('pageshow', () => {
     box.querySelectorAll('[data-d1tab]').forEach(b => b.onclick = () => { day1Tab = b.dataset.d1tab; box.querySelectorAll('.d1-tab').forEach(x => x.classList.toggle('on', x === b)); box.querySelectorAll('[data-d1pane]').forEach(p => p.classList.toggle('on', p.dataset.d1pane === day1Tab)); });
     box.querySelectorAll('[data-d1]').forEach(el => el.onchange = () => {
       saveDay1({ [el.dataset.d1]: el.checked });
-      const dot = { chatEnabled: 'chat', smsEnabled: 'sms', emailEnabled: 'email' }[el.dataset.d1];
-      if (dot) box.querySelector(`[data-d1tab="${dot}"] .d1-dot`).classList.toggle('live', el.checked);
+      d1[el.dataset.d1] = el.checked;
+      const st = document.getElementById('d1Status');
+      st.className = 'd1-status ' + (d1.enabled ? 'on' : 'off'); st.innerHTML = d1.enabled ? 'ON' : 'OFF &middot; nothing sends';
+      for (const [k, t] of [['chatEnabled', 'chat'], ['smsEnabled', 'sms'], ['emailEnabled', 'email']]) box.querySelector(`[data-d1tab="${t}"] .d1-dot`).classList.toggle('live', !!(d1[k] && d1.enabled));
       if (el.dataset.d1 === 'enabled') setTimeout(loadFutureStarts, 400);
     });
+    box.querySelectorAll('[data-d1tok]').forEach(sel => sel.addEventListener('change', () => {
+      const t = D1_TOKENS.find(x => x.k === sel.value); if (!t) return;
+      const v = t[sel.dataset.kind], field = document.getElementById(sel.dataset.d1tok);
+      const a = field.selectionStart ?? field.value.length, b = field.selectionEnd ?? field.value.length;
+      field.value = field.value.slice(0, a) + v + field.value.slice(b);
+      field.focus(); field.setSelectionRange(a + v.length, a + v.length);
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      sel.value = '';
+    }));
     document.getElementById('d1Time').onchange = (e) => { saveDay1({ time: e.target.value }); setTimeout(loadFutureStarts, 400); };
     document.getElementById('d1Sender').onchange = (e) => saveDay1({ senderId: e.target.value });
     document.getElementById('d1FooterOnline').onchange = (e) => { saveDay1({ emailFooterOnline: e.target.value }); applyDay1Footer(); };
@@ -2968,7 +3005,7 @@ window.addEventListener('pageshow', () => {
       const start = Array.isArray(d1.emailBlocks) && d1.emailBlocks.length ? { blocks: d1.emailBlocks, theme: d1.emailTheme || {} }
         : { blocks: [{ type: 'text', html: String(d1.emailHtml || '').trim() || esc(d1.chatText).replace(/\n/g, '<br>'), style: {} }], theme: d1.emailTheme || {} };
       day1Editor = BlockEditor.init(document.getElementById('d1EmailEditor'), start, () => queueDay1Email(), () => queueDay1Email(),
-        { personalizeOptions: [{ value: '{{firstName}}', label: 'First name' }, { value: '{{lastName}}', label: 'Last name' }], basicBlocks: true, noTags: true, uploadUrl: '/api/admin/email-image-upload' });
+        { personalizeOptions: D1_EMAIL_TOKENS, basicBlocks: true, noTags: true, uploadUrl: '/api/admin/email-image-upload' });
       applyDay1Footer();
       if (!(Array.isArray(d1.emailBlocks) && d1.emailBlocks.length)) queueDay1Email();
     }
