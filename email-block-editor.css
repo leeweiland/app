@@ -1,0 +1,140 @@
+/* Email block editor -- copied from crm-app/crm-design-system.css (block-editor-client.js styles). */
+:root { --pra-green: #3fb950; }
+.be-shell { display: grid; grid-template-columns: 1fr 260px; gap: 16px; align-items: start; }
+.be-canvas-wrap { min-width: 0; }
+.be-side-panel { display: flex; flex-direction: column; gap: 12px; position: sticky; top: 20px; }
+.be-palette-panel { background: var(--pra-panel); border: 1px solid var(--pra-border); border-radius: 10px; padding: 14px; }
+.be-palette-panel .be-add-row { margin-top: 0; }
+.be-toolbar { display: none; gap: 6px; align-items: center; background: var(--pra-panel-2); border: 1px solid var(--pra-border); border-radius: 8px 8px 0 0; padding: 8px 10px; flex-wrap: wrap; position: sticky; top: 0; z-index: 5; }
+.be-toolbar button { background: rgba(255,255,255,0.05); border: 1px solid var(--pra-border); color: var(--pra-white); border-radius: 5px; padding: 4px 9px; cursor: pointer; font-size: .8rem; }
+.be-toolbar button:hover { border-color: var(--pra-blue); }
+.be-toolbar select, .be-toolbar input[type="color"] { background: rgba(255,255,255,0.05); border: 1px solid var(--pra-border); color: var(--pra-white); border-radius: 5px; padding: 3px 6px; font-size: .78rem; }
+.be-toolbar select option { background: var(--pra-panel); color: var(--pra-white); }
+/* Compact dropdowns so Font, Size, Spacing and Personalize all fit on the first toolbar row (selects otherwise size to their widest option, e.g. "Century Gothic Bold"). */
+.be-toolbar #beFontFamily { width: 130px; }
+.be-toolbar #beFontSize { width: 62px; }
+.be-toolbar #beSpacing { width: 92px; }
+.be-pz-menu { position: fixed; z-index: 1000; background: var(--pra-panel); border: 1px solid var(--pra-border); border-radius: 8px; padding: 8px; box-shadow: 0 10px 30px rgba(0,0,0,.55); }
+.be-pz-menu[hidden] { display: none; }
+.be-pz-menu input { width: 100%; background: rgba(255,255,255,0.05); border: 1px solid var(--pra-border); color: var(--pra-white); border-radius: 5px; padding: 7px 9px; margin-bottom: 6px; font-size: .85rem; }
+.be-pz-list { overflow-y: auto; }
+.be-toolbar .be-pz-item { display: block; width: 100%; text-align: left; white-space: normal; line-height: 1.35; background: none; border: 0; border-radius: 5px; padding: 8px 9px; font-size: .85rem; }
+.be-toolbar .be-pz-item:hover { background: rgba(255,255,255,0.08); }
+.be-pz-none { padding: 8px 9px; color: var(--pra-dim); font-size: .85rem; }
+/* Student pages menu beside the Link URL box (block-editor-client.js, list in student-pages.js). */
+.be-pages > button { white-space: nowrap; flex-shrink: 0; }
+.be-pz-head { font-size: .66rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--pra-dim); padding: 2px 9px 6px; }
+.be-pages-url { display: block; font-size: .72rem; color: var(--pra-dim); word-break: break-all; }
+/* Hex-first color field -- a text input for typing/pasting a hex value
+   directly (a native <input type="color">'s own picker UI can't be
+   reordered to put hex first), with a small swatch alongside for picking
+   visually; the two stay in sync either way. */
+.be-hex-color { display: inline-flex; align-items: center; gap: 4px; }
+.be-hex-color input[type="text"] { width: 76px; padding: 3px 6px; font-size: .78rem; }
+.be-hex-color input[type="color"] { width: 22px; height: 22px; padding: 1px; flex-shrink: 0; cursor: pointer; }
+/* Hex-first color picker popover (openColorPicker in block-editor-client.js)
+   -- replaces the browser's own picker, which always opens on RGB. */
+.be-cp { position: fixed; z-index: 2000; width: 236px; box-sizing: border-box; padding: 10px; background: var(--pra-panel); border: 1px solid var(--pra-blue); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,0.55); user-select: none; }
+.be-cp-hexrow { display: flex; gap: 6px; margin-bottom: 8px; }
+.be-cp-hex { flex: 1; min-width: 0; background: rgba(255,255,255,0.05); border: 1px solid var(--pra-border); color: var(--pra-white); border-radius: 5px; padding: 6px 8px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .9rem; user-select: text; }
+.be-cp-hex:focus { outline: none; border-color: var(--pra-blue); }
+.be-cp-eye { display: flex; align-items: center; justify-content: center; width: 32px; background: rgba(255,255,255,0.05); border: 1px solid var(--pra-border); color: var(--pra-white); border-radius: 5px; cursor: pointer; padding: 0; }
+.be-cp-eye:hover { border-color: var(--pra-blue); }
+.be-cp-sv { position: relative; height: 130px; border-radius: 5px; cursor: crosshair; touch-action: none; }
+.be-cp-hue { position: relative; height: 14px; margin-top: 10px; border-radius: 7px; cursor: pointer; touch-action: none; background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+.be-cp-knob { position: absolute; width: 14px; height: 14px; box-sizing: border-box; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0,0,0,0.6); transform: translate(-50%, -50%); pointer-events: none; }
+.be-cp-hue .be-cp-knob { top: 50%; }
+/* Keeps the edited text visibly highlighted while the Link popover is open
+   -- the browser's native selection highlight disappears once focus moves
+   to the popover's own URL input, so this paints an independent highlight
+   over the same Range instead (see setLinkEditHighlight in
+   block-editor-client.js). No-op in a browser without Custom Highlight API
+   support -- CSS.highlights.set() there is simply never called. */
+::highlight(be-link-edit) { background-color: rgba(0,155,255,0.35); }
+/* Full toolbar width on its own row under the formatting buttons (basis 100%
+   can't share a row with anything), with the URL field taking all the space
+   the color field and buttons leave -- a long link used to be cut off at 180px. */
+.be-link-popover { display: flex; flex: 1 1 100%; box-sizing: border-box; align-items: center; gap: 6px; background: var(--pra-panel); border: 1px solid var(--pra-blue); border-radius: 6px; padding: 3px 5px; }
+.be-link-popover input { background: rgba(255,255,255,0.05); border: 1px solid var(--pra-border); color: var(--pra-white); border-radius: 4px; padding: 3px 6px; font-size: .78rem; width: 180px; }
+.be-link-popover #beLinkUrl { flex: 1 1 auto; width: auto; min-width: 0; }
+.be-canvas-toprow { display: flex; justify-content: flex-end; align-items: center; margin-bottom: 6px; }
+/* Outer themed strip + inner white content card -- mirrors
+   block_editor_shared.js's actual send-time render exactly, so picking a
+   dark Email Settings background never makes block text invisible in the
+   editor (there's always a white card under it, same as the real email). */
+.be-canvas { background: #f4f4f4; border: 1px solid var(--pra-border); border-radius: 0 0 8px 8px; overflow: hidden; transition: background .15s; padding: 24px 16px; }
+/* Matches block_editor_shared.js's actual send-time wrapper
+   (font-family:Arial,Helvetica,sans-serif) and resets the font-weight:700
+   .pra-root sets globally for the CRM's own UI chrome -- without this,
+   every block of text rendered bold regardless of whether Bold was
+   actually applied, since normal weight was never asserted anywhere
+   inside the canvas. */
+.be-canvas-inner { margin: 0 auto; background: #ffffff; border-radius: 4px; box-shadow: 0 1px 4px rgba(0,0,0,0.15); overflow: hidden; font-family: Arial, Helvetica, sans-serif; font-weight: 400; }
+/* Matches applyDefaultLinkColor's send-time behavior -- only a link with no
+   explicit color of its own picks this up, since an inline style always
+   outranks this rule regardless of selector specificity. */
+.be-canvas-inner a { color: var(--be-link-color, #009bff); }
+.be-shell:has(.be-toolbar[style*="flex"]) .be-canvas { border-radius: 0 0 8px 8px; }
+.be-block { position: relative; border: 2px dashed transparent; cursor: pointer; }
+.be-block:hover { border-color: rgba(0,155,255,0.3); }
+.be-block.selected { border-color: var(--pra-blue); }
+.be-block.drag-over { border-color: var(--pra-green); border-style: solid; }
+.be-block-actions { display: none; position: absolute; top: -1px; right: 0; max-width: 100%; background: var(--pra-blue); border-radius: 0 0 0 6px; z-index: 2; padding: 4px 6px; align-items: center; gap: 6px; box-sizing: border-box; }
+.be-block:hover .be-block-actions, .be-block.selected .be-block-actions { display: flex; }
+.be-block-actions button { background: none; border: none; color: #fff; cursor: pointer; padding: 2px; display: inline-flex; align-items: center; justify-content: center; line-height: 1; flex-shrink: 0; }
+.be-block-actions button:disabled { opacity: .4; cursor: default; }
+.be-block-actions button:hover:not(:disabled) { opacity: .75; }
+.be-drag-handle { cursor: grab; color: #fff; padding: 0 2px; display: inline-flex; align-items: center; flex-shrink: 0; }
+.be-drag-handle:active { cursor: grabbing; }
+.be-block-body { color: #111; }
+/* .be-block sets cursor:pointer for clicking anywhere to select the block,
+   but text content that's actually being typed into should show the normal
+   text-insertion I-beam, not a hand -- only overrides on the contenteditable
+   text itself, not image/button blocks, which stay a pointer. */
+.be-block-body[contenteditable="true"] { cursor: text; }
+.be-block-body img { max-width: 100%; }
+.be-image-upload-placeholder { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 36px 16px; margin: 10px; border: 2px dashed #cfcfcf; border-radius: 6px; color: #888; cursor: pointer; }
+.be-image-upload-placeholder:hover { border-color: var(--pra-blue); color: var(--pra-blue); }
+.be-image-upload-placeholder span { font-size: .82rem; }
+/* An image file being dragged over an image block / the sidebar's image area */
+.be-block.be-file-over, .be-img-drop-area.be-file-over { outline: 2px dashed var(--pra-blue); outline-offset: 2px; background: rgba(0,155,255,0.08); }
+.be-img-drop-area { border-radius: 6px; }
+.be-image-replace-wrap { cursor: pointer; position: relative; }
+.be-image-replace-wrap:hover::after { content: 'Click to replace'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.45); color: #fff; font-size: .8rem; font-family: Arial, Helvetica, sans-serif; }
+.be-footer-section { border-top: 1px dashed #ddd; }
+.be-footer-preview-label { font-size: 10px; text-transform: uppercase; letter-spacing: .04em; color: #b0b0b0; text-align: center; padding: 6px 0; background: #fafafa; }
+.be-footer-empty { padding: 20px; text-align: center; color: #999; font-size: .82rem; }
+.be-footer-add-row { display: flex; gap: 8px; justify-content: center; padding: 12px; background: #fafafa; }
+.be-footer-add-btn { display: inline-flex; align-items: center; gap: 5px; background: #fff; border: 1px solid #ddd; color: #555; border-radius: 6px; padding: 5px 10px; font-size: .78rem; cursor: pointer; font-family: Arial, Helvetica, sans-serif; }
+.be-footer-add-btn:hover { border-color: var(--pra-blue); color: var(--pra-blue); }
+.be-add-row { display: flex; gap: 8px; margin-top: 10px; align-items: center; flex-wrap: wrap; }
+/* Fixed height always -- never changes on hover/drag-over, so hovering
+   never reflows sibling blocks and shoves the target out from under the
+   cursor (that was the cause of the "bounces around" drag jank). Only
+   background/border change to signal hover state. */
+.be-dropzone { height: 18px; margin: -9px 0; position: relative; z-index: 1; border-radius: 4px; transition: background .1s, border-color .1s; border: 1px dashed transparent; box-sizing: border-box; }
+.be-canvas.dragging .be-dropzone { border-color: rgba(0,155,255,0.35); }
+.be-dropzone:hover:not(.drag-over) { background: rgba(255,255,255,0.04); }
+.be-dropzone.drag-over { background: rgba(0,155,255,0.18); border-color: var(--pra-blue); }
+.be-dropzone-empty { height: auto; padding: 30px; text-align: center; color: var(--pra-dim); font-size: .85rem; border: 2px dashed var(--pra-border); border-radius: 8px; margin: 10px; }
+.be-dropzone-empty.drag-over { border-color: var(--pra-blue); color: var(--pra-blue); background: rgba(0,155,255,0.08); }
+/* Hover-reveal insert buttons on each dropzone -- click-to-insert-at-position,
+   matching AC's "+" affordance, as an alternative to drag-and-drop. */
+.be-dropzone-add { display: flex; gap: 4px; justify-content: center; align-items: center; opacity: 0; transition: opacity .12s; position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); white-space: nowrap; }
+.be-dropzone:hover:not(.drag-over) .be-dropzone-add { opacity: 1; }
+.be-canvas.dragging .be-dropzone-add { display: none; }
+.be-dropzone-add button { width: 24px; height: 24px; border-radius: 50%; background: var(--pra-blue); color: #fff; border: 2px solid var(--pra-panel-bg, #fff); line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; }
+.be-dropzone-add button:hover { background: #0086e0; }
+.be-palette-item { cursor: grab; }
+.be-palette-item:active { cursor: grabbing; }
+.be-style-panel { background: var(--pra-panel); border: 1px solid var(--pra-border); border-radius: 10px; padding: 16px; }
+@media (max-width: 900px) {
+  .be-shell { grid-template-columns: 1fr; }
+  .be-side-panel { position: static; }
+}
+:has(> .be-shell) { container-type: inline-size; }
+@container (max-width: 700px) {
+  .be-shell { grid-template-columns: 1fr; }
+  .be-shell > .be-side-panel { position: static; max-height: none; overflow: visible; }
+}
+.pra-btn-sm { padding: 6px 12px; font-size: .76rem; border-radius: 6px; }

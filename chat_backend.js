@@ -6939,6 +6939,36 @@ export async function handleChatRequest(req, res, url) {
     }
   }
 
+  // Images placed in the Appointments emails' visual editor (admin panel,
+  // email-block-editor.js). Stored under DATA_DIR so they survive deploys and
+  // served publicly at /email-images/<name> -- the emails link to them.
+  if (p === "/api/admin/email-image-upload" && req.method === "POST") {
+    const user = getSessionUser(req);
+    if (!user || !isAdmin(user)) return sendJson(res, 403, { error: "Admins only" });
+    try {
+      const { filename, dataUrl } = await readJsonBody(req);
+      const m = /^data:image\/(png|jpeg|gif|webp);base64,(.+)$/.exec(dataUrl || "");
+      if (!m) return sendJson(res, 400, { error: "Expected a PNG, JPG, GIF or WebP image" });
+      const base = String(filename || "image").replace(/\.[^.]*$/, "").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 40) || "image";
+      const name = `${Date.now()}-${base}.${m[1] === "jpeg" ? "jpg" : m[1]}`;
+      const dest = join(DATA_DIR, "email-images", name);
+      mkdirSync(dirname(dest), { recursive: true });
+      writeFileSync(dest, Buffer.from(m[2], "base64"));
+      return sendJson(res, 200, { ok: true, url: `/email-images/${name}` });
+    } catch (e) {
+      return sendJson(res, 400, { error: e.message });
+    }
+  }
+  const emailImageMatch = p.match(/^\/email-images\/([a-zA-Z0-9._-]+)$/);
+  if (emailImageMatch && req.method === "GET") {
+    const filePath = join(DATA_DIR, "email-images", emailImageMatch[1]);
+    if (!existsSync(filePath)) { res.writeHead(404); return res.end("Not found"); }
+    const ext = filePath.split(".").pop().toLowerCase();
+    const type = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" }[ext] || "application/octet-stream";
+    res.writeHead(200, { "Content-Type": type, "Cache-Control": "public, max-age=31536000" });
+    return res.end(readFileSync(filePath));
+  }
+
   // Archetype images uploaded from the admin editor — same
   // filename-sanitizing + data-URL-decode approach as the original,
   // just written under DATA_DIR (see writeJson above) so an uploaded
