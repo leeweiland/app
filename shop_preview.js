@@ -28,7 +28,7 @@ export async function shopPreview(params) {
     // Plain shop / tab link: a store card, never the site's discount card.
     const cat = String(params.get("cat") || "").toLowerCase();
     if (cat === "equipment") return { title: "PRA Shop · Equipment", description: "Rings, Parallettes, Handstand Canes, Aerial Silks, Straps and Hoops, Vault Boxes and the Powerbatics Dojo bundles.", image: DOJOS.elite.image };
-    return { title: cat === "supplements" ? "PRA Shop · Supplements" : cat === "clothing" ? "PRA Shop · Clothing" : "PRA Shop", description: "Clothing, equipment and supplements from Pacific Rim Athletics.", image: "" };
+    return { title: cat === "supplements" ? "PRA Shop · Supplements" : cat === "clothing" ? "PRA Shop · Clothing" : "PRA Shop", description: "Clothing, equipment and supplements from Pacific Rim Athletics.", image: DOJOS.elite.image }; // same as the website's /shop preview
   }
   if (!/^[a-z0-9-]{1,200}$/.test(handle)) return null;
   const hit = CACHE.get(handle);
