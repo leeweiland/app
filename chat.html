@@ -8180,6 +8180,46 @@ document.addEventListener('play', (e) => {
 }, true);
 
 let videoReplyTargetId = null;
+// Desktop scrubbing (Lee 2026-12-08): every scrub over the network waited on
+// a fresh range request, so the frame lagged the mouse. On desktop the whole
+// clip downloads once in the background and the player switches to that
+// local copy (same spot, same play/pause), after which scrubbing is instant.
+// Phones keep streaming (no 30-100 MB downloads on cellular).
+let vrLocal = { url: null, ctrl: null };
+function vrLocalRelease() {
+  if (vrLocal.ctrl) { try { vrLocal.ctrl.abort(); } catch {} }
+  if (vrLocal.url) URL.revokeObjectURL(vrLocal.url);
+  vrLocal = { url: null, ctrl: null };
+}
+function vrLocalCopy(player, src) {
+  if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+  const ctrl = new AbortController();
+  vrLocal.ctrl = ctrl;
+  fetch(src + (src.includes('?') ? '&' : '?') + 'dl=1', { signal: ctrl.signal }).then(async (r) => {
+    if (!r.ok) return;
+    const len = Number(r.headers.get('content-length')) || 0;
+    if (len > 400 * 1024 * 1024) { ctrl.abort(); return; }
+    const blob = await r.blob();
+    if (vrLocal.ctrl !== ctrl || !document.getElementById('videoReplyModal').classList.contains('show')) return;
+    const url = URL.createObjectURL(blob);
+    vrLocal.url = url;
+    const swap = () => {
+      if (vrLocal.url !== url) return;
+      const stage = document.getElementById('videoReplyStage');
+      const dragging = stage.querySelector('.vc')?.classList.contains('dragging');
+      if (stage.classList.contains('drawing') || dragging || player.seeking) { setTimeout(swap, 400); return; }
+      const t = player.currentTime, playing = !player.paused && !player.ended, muted = player.muted;
+      player.src = url;
+      player.muted = muted;
+      player.addEventListener('loadedmetadata', () => {
+        try { player.currentTime = t; } catch {}
+        if (playing) player.play().catch(() => {});
+        if (player._vnShown) vnShowDrawing(player, player._vnShown);
+      }, { once: true });
+    };
+    swap();
+  }).catch(() => {});
+}
 // The running list in the expanded panel: timestamped notes and drawings
 // ({ time, text, strokes?, thumb?, ar? }), sorted by time, untimed last.
 let vrItems = [];
@@ -8211,10 +8251,12 @@ function startVideoReply(mid) {
   // something shows right away; then it plays as soon as it opens.
   player.poster = target.posterFileId ? `/api/chat/media/${target.posterFileId}` : '';
   player.preload = 'auto';
+  vrLocalRelease();
   player.src = vMediaSrc(target);
   player.load();
   player._seekTo = null;
   player._vnPrev = null;
+  vrLocalCopy(player, vMediaSrc(target));
   player.muted = false; // a muted fallback from a previous open doesn't stick
   const tryPlay = () => player.play().catch(() => { player.muted = true; return player.play().catch(() => {}); });
   if (resumeAt) {
@@ -8300,6 +8342,7 @@ document.getElementById('videoReplyCancelBtn').onclick = () => {
   stopVideoMarkup();
   const player = document.getElementById('videoReplyPlayer');
   player.pause();
+  vrLocalRelease();
   vnHideDrawing(player);
   closeModal('videoReplyModal');
 };
@@ -8391,7 +8434,7 @@ function vrSyncSendBtn() {
 // stays open and paused on that frame.
 function vrAddDrawing() {
   const v = document.getElementById('videoReplyPlayer');
-  if (!vrStrokes.length || !v.videoWidth) { stopVideoMarkup(); vrSyncSendBtn(); return false; }
+  if (!vrStrokes.length || !v.videoWidth) { stopVideoMarkup(); vrSyncSendBtn(); return Promise.resolve(false); }
   const strokes = vrStrokes.filter(st => st.length).map(st => ({ c: st.color || vrPenColor, p: st.map(([x, y]) => [Math.round(x * 10000) / 10000, Math.round(y * 10000) / 10000]) }));
   let thumb = '';
   try {
@@ -8403,13 +8446,28 @@ function vrAddDrawing() {
     vnPaintStrokes(ctx, strokes, w, h, w / 400);
     thumb = out.toDataURL('image/jpeg', 0.72);
   } catch (e) { console.error('[vrAddDrawing] thumb', e); }
-  vrItems.push({ time: v.currentTime || 0, text: '', strokes, thumb, ar: v.videoWidth / v.videoHeight });
+  const item = { time: v.currentTime || 0, text: '', strokes, thumb, ar: v.videoWidth / v.videoHeight };
+  // Full-size frame + marks, kept only on this device: a reply of exactly
+  // one drawing and one note goes out as that picture with the note under it.
+  let full = null;
+  try {
+    const r = vrFrameRect();
+    const k = Math.min(1, 1920 / Math.max(v.videoWidth, v.videoHeight));
+    const w = Math.round(v.videoWidth * k), h = Math.round(v.videoHeight * k);
+    const out = document.createElement('canvas');
+    out.width = w; out.height = h;
+    const ctx = out.getContext('2d');
+    ctx.drawImage(v, 0, 0, w, h);
+    vnPaintStrokes(ctx, strokes, w, h, r ? w / r.width : 1);
+    full = new Promise(res => out.toBlob(b => res(b), 'image/jpeg', 0.9));
+  } catch (e) { console.error('[vrAddDrawing] full', e); }
+  vrItems.push(item);
   vnSort(vrItems);
   vrDirty = true;
   stopVideoMarkup();
   renderVideoReplyNotes();
   vrSyncSendBtn();
-  return true;
+  return (full || Promise.resolve(null)).then(b => { if (b) Object.defineProperty(item, '_blob', { value: b, enumerable: false, writable: true }); return true; });
 }
 // The popup tracks the visible area (keyboard up = shorter), so the note box
 // and Cancel/Send stay on screen while typing.
@@ -8498,7 +8556,7 @@ function vrAddDrawing() {
   // Top Send: a drawing still on screen goes in first, then the whole unit.
   document.getElementById('videoReplyTopSend').onclick = async () => {
     if (stage.classList.contains('sending')) return;
-    if (vrStrokes.length) vrAddDrawing();
+    if (vrStrokes.length) await vrAddDrawing();
     stage.classList.add('sending');
     try { await sendVideoReply(); } finally { stage.classList.remove('sending'); }
   };
@@ -8506,6 +8564,14 @@ function vrAddDrawing() {
   c.addEventListener('pointerdown', (e) => { e.preventDefault(); c.setPointerCapture(e.pointerId); vrDrawing = [pt(e)]; vrDrawing.color = vrPenColor; vrStrokes.push(vrDrawing); vrRedo = []; vrLayoutCanvas(); vrSyncSendBtn(); vrSyncHist(); });
   document.getElementById('videoReplyUndo').onclick = () => { if (!vrStrokes.length) return; vrRedo.push(vrStrokes.pop()); vrLayoutCanvas(); vrSyncSendBtn(); vrSyncHist(); };
   document.getElementById('videoReplyRedo').onclick = () => { if (!vrRedo.length) return; vrStrokes.push(vrRedo.pop()); vrLayoutCanvas(); vrSyncSendBtn(); vrSyncHist(); };
+  // Ctrl/Cmd+Z undo, Ctrl/Cmd+Shift+Z (or Ctrl+Y) redo while drawing.
+  document.addEventListener('keydown', (e) => {
+    if (!stage.classList.contains('drawing') || !(e.ctrlKey || e.metaKey)) return;
+    if (e.target.closest && e.target.closest('textarea, input, [contenteditable="true"]')) return;
+    const k = e.key.toLowerCase();
+    if (k === 'z' && !e.shiftKey) { e.preventDefault(); document.getElementById('videoReplyUndo').click(); }
+    else if ((k === 'z' && e.shiftKey) || k === 'y') { e.preventDefault(); document.getElementById('videoReplyRedo').click(); }
+  });
   c.addEventListener('pointermove', (e) => { if (!vrDrawing) return; e.preventDefault(); vrDrawing.push(pt(e)); vrLayoutCanvas(); });
   const end = () => { vrDrawing = null; };
   c.addEventListener('pointerup', end);
@@ -8537,6 +8603,23 @@ async function sendVideoReply() {
   if (!notes.length || !videoReplyTargetId) return;
   const status = document.getElementById('videoReplyStatus');
   const btn = document.getElementById('videoReplySendBtn');
+  // Exactly one drawing and one note (Lee 2026-12-08): the drawing goes out
+  // as a picture with the note under it, in the same bubble.
+  const draws = notes.filter(n => n.strokes), texts = notes.filter(n => !n.strokes);
+  if (draws.length === 1 && texts.length === 1 && draws[0]._blob && window.PRAUploads) {
+    const file = new File([draws[0]._blob], `drawing-${formatVideoTime(draws[0].time).replace(':', 'm')}s.jpg`, { type: 'image/jpeg' });
+    window.PRAUploads.enqueue(activeConvoId, [file], { caption: texts[0].text, replyToId: videoReplyTargetId });
+    input.value = '';
+    vrItems = []; vrDirty = false;
+    renderVideoReplyNotes();
+    stopVideoMarkup();
+    const pl = document.getElementById('videoReplyPlayer');
+    pl.pause();
+    vnHideDrawing(pl);
+    vrLocalRelease();
+    closeModal('videoReplyModal');
+    return;
+  }
   btn.disabled = true;
   status.textContent = 'Sending…';
   // Plain-text version for push notifications, the sidebar and search.
@@ -8552,6 +8635,7 @@ async function sendVideoReply() {
   stopVideoMarkup();
   const player = document.getElementById('videoReplyPlayer');
   player.pause();
+  vrLocalRelease();
   vnHideDrawing(player);
   closeModal('videoReplyModal');
   refreshThread(true);
