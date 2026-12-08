@@ -7828,9 +7828,9 @@ document.addEventListener('click', (e) => {
 function startReply(mid) {
   const m = currentThreadMessages.find(x => x.id === mid);
   if (!m) return;
-  // Replying to a video gets the whole timestamped-notes flow instead of
-  // the plain text-reply box — see startVideoReply/videoReplyModal.
-  if (m.type === 'video') { startVideoReply(mid); return; }
+  // Reply = a plain WhatsApp-style text reply for every type, videos
+  // included; the expand button opens drawing + timestamps (Lee 2026-12-08).
+  document.querySelectorAll('#threadBody video').forEach(v => { try { v.pause(); } catch {} });
   replyingToId = mid;
   const convo = conversations.find(c => c.id === activeConvoId);
   const sender = convo?.participants.find(p => p.id === m.senderId);
@@ -8054,6 +8054,11 @@ function startVideoReply(mid) {
   clearVrShots();
   const player = document.getElementById('videoReplyPlayer');
   player.pause();
+  // Pick up where the inline bubble was, and silence every other video on
+  // the page (it kept playing behind the panel).
+  const inline = document.querySelector(`#threadBody .bubble-row[data-mid="${CSS.escape(mid)}"] video`);
+  const resumeAt = inline && inline.currentTime > 0.6 ? inline.currentTime : 0;
+  document.querySelectorAll('video').forEach(v => { if (v !== player) { try { v.pause(); } catch {} } });
   // Poster = the clip's own preview frame (when the server made one), so
   // something shows right away; then it plays as soon as it opens.
   player.poster = m.posterFileId ? `/api/chat/media/${m.posterFileId}` : '';
@@ -8063,7 +8068,10 @@ function startVideoReply(mid) {
   player._seekTo = null;
   player.muted = false; // a muted fallback from a previous open doesn't stick
   const tryPlay = () => player.play().catch(() => { player.muted = true; return player.play().catch(() => {}); });
-  tryPlay();
+  if (resumeAt) {
+    const go = () => { try { player.currentTime = resumeAt; } catch {} tryPlay(); };
+    if (player.readyState >= 1) go(); else player.addEventListener('loadedmetadata', go, { once: true });
+  } else tryPlay();
   renderVideoReplyNotes();
   document.getElementById('videoReplyNoteInput').value = '';
   document.getElementById('videoReplyStatus').textContent = '';
