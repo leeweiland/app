@@ -39,7 +39,7 @@
       // that tab or product inside the app's shop, e.g. from a /go/shop email link.
       (function () {
         var q = new URLSearchParams(location.search), f = document.getElementById('shopFrame'), u = new URL(f.src);
-        ['cat', 'p', 'size'].forEach(function (k) { if (q.get(k)) u.searchParams.set(k, q.get(k)); });
+        ['cat', 'p', 'size', 'dojo'].forEach(function (k) { if (q.get(k)) u.searchParams.set(k, q.get(k)); });
         if (u.toString() !== f.src) f.src = u.toString();
       })();
     </script>

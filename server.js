@@ -4,6 +4,7 @@ import { join, dirname, extname } from "path";
 import { fileURLToPath } from "url";
 import dotenv from "dotenv";
 import { handleChatRequest, getSessionUser } from "./chat_backend.js";
+import { shopPreview } from "./shop_preview.js";
 import { handleBodyAnalysisRequest } from "./body_analysis_backend.js";
 import { handleBodyStatsRequest } from "./body_stats_backend.js";
 import { handleFoodLogRequest } from "./food_log_backend.js";
@@ -94,8 +95,15 @@ createServer(async (req, res) => {
     const q = sp.toString() ? `?${sp}` : "";
     const app = JSON.stringify(t.app + q), web = JSON.stringify(t.web + q);
     const beacon = JSON.stringify(pm ? `${CRM_CLICK_URL}?beacon=1&m=${encodeURIComponent(pm)}&u=${encodeURIComponent(`https://${req.headers.host}${url.pathname}${q}`)}` : "");
+    // Link-preview tags: a shared /go/shop?p=<handle> or ?dojo=elite shows that item's photo.
+    const esc = (s) => String(s || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+    const card = go[1] === "shop" ? await shopPreview(sp).catch(() => null) : null;
+    const ogTitle = card ? card.title : "Pacific Rim Athletics";
+    const og = `<meta property="og:site_name" content="Pacific Rim Athletics"><meta property="og:type" content="website"><meta property="og:title" content="${esc(ogTitle)}">`
+      + (card && card.description ? `<meta property="og:description" content="${esc(card.description)}"><meta name="description" content="${esc(card.description)}">` : "")
+      + (card && card.image ? `<meta property="og:image" content="${esc(card.image)}"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${esc(card.image)}">` : "");
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
-    res.end(`<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pacific Rim Athletics</title><style>body{background:#000;margin:0}</style></head><body><script>var n=window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform(),b=${beacon},done=false;function go(cid){if(done)return;done=true;var w=${web};if(cid)w+=(w.indexOf("?")<0?"?":"&")+"crm_cid="+encodeURIComponent(cid);location.replace(n?${app}:w);}if(b){setTimeout(go,1500);fetch(b).then(function(r){return r.json()}).then(function(j){go(j&&j.cid)}).catch(function(){go()});}else go();</script></body></html>`);
+    res.end(`<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(ogTitle)}</title>${og}<style>body{background:#000;margin:0}</style></head><body><script>var n=window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform(),b=${beacon},done=false;function go(cid){if(done)return;done=true;var w=${web};if(cid)w+=(w.indexOf("?")<0?"?":"&")+"crm_cid="+encodeURIComponent(cid);location.replace(n?${app}:w);}if(b){setTimeout(go,1500);fetch(b).then(function(r){return r.json()}).then(function(j){go(j&&j.cid)}).catch(function(){go()});}else go();</script></body></html>`);
     return;
   }
 

@@ -6,6 +6,7 @@
 // to probe its own network.
 import { lookup } from "dns/promises";
 import { isIP } from "net";
+import { shopPreview, isShopUrl } from "./shop_preview.js";
 
 const CACHE = new Map(); // url -> { at, data }
 const TTL_MS = 12 * 60 * 60 * 1000;
@@ -103,7 +104,11 @@ export async function getLinkPreview(rawUrl) {
   let data;
   try {
     const yt = url.match(YT_RE);
+    const u = new URL(url);
+    // Shop links: the item's own photo, not the /shop page's fixed card.
+    const card = isShopUrl(u) || (/^\/go\/shop\/?$/.test(u.pathname) && /\.up\.railway\.app$/.test(u.hostname)) ? await shopPreview(u.searchParams) : null;
     if (yt) data = await youtubePreview(url, yt[1], ctrl.signal);
+    else if (card) data = { url, siteName: "Pacific Rim Athletics", title: card.title, description: card.description, image: card.image };
     else {
       const { finalUrl, html, image: directImage } = await fetchText(url, ctrl.signal);
       const host = new URL(finalUrl).hostname.replace(/^www\./, "");
