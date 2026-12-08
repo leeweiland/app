@@ -173,6 +173,7 @@
   .vn-thumb { height: 50px; width: auto; max-width: 120px; border-radius: 6px; background: #000; display: block; object-fit: contain; }
   .vn-draw-label { font-weight: 700; opacity: .8; }
   canvas.vn-overlay { position: absolute; z-index: 2; display: none; cursor: pointer; }
+  .vc-sb { position: absolute; z-index: 1; display: none; pointer-events: none; background-repeat: no-repeat; image-rendering: auto; }
   #videoReplyNotesList { flex-shrink: 0; border-top: 1px solid var(--pra-border); padding-top: 6px; }
   @media (min-width: 900px) { #videoReplyNotesList { max-height: 150px; } .video-note-reply .vn-list { max-height: 120px; } }
   /* Video reply popup (Lee, 2026-11-26): 95% of the screen both ways, no
@@ -7898,6 +7899,33 @@ function cancelReply() {
 // as ONE message. The video itself is never re-uploaded — the modal and
 // the eventual sent bubble both just stream the SAME driveFileId again,
 // exactly like the original bubble already does.
+// Spacebar = play/pause (Lee 2026-12-08). Acts on the open notes panel's
+// video, else an open full-screen video, else the last video touched or
+// played in the chat. Never while typing.
+let vcLastVideo = null;
+document.addEventListener('play', (e) => { if (e.target.tagName === 'VIDEO') vcLastVideo = e.target; }, true);
+document.addEventListener('pointerdown', (e) => { const b = e.target.closest && e.target.closest('.vbox, .vr-stage, .lightbox-frame, .media-feed-item'); const v = b && b.querySelector('video'); if (v) vcLastVideo = v; }, true);
+document.addEventListener('keydown', (e) => {
+  if (e.code !== 'Space' && e.key !== ' ') return;
+  if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+  if (e.target.closest && e.target.closest('input, textarea, select, [contenteditable="true"], [contenteditable="plaintext-only"]')) return;
+  const modal = document.getElementById('videoReplyModal');
+  let v = null;
+  if (modal && modal.classList.contains('show')) {
+    if (document.getElementById('videoReplyStage')?.classList.contains('drawing')) return;
+    v = document.getElementById('videoReplyPlayer');
+  } else {
+    v = [...document.querySelectorAll('.lightbox-frame video')].find(x => x.offsetParent) || (vcLastVideo && vcLastVideo.isConnected && vcLastVideo.offsetParent ? vcLastVideo : null);
+  }
+  if (!v) return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (document.activeElement && document.activeElement.tagName === 'BUTTON') document.activeElement.blur();
+  const willPlay = v.paused;
+  toggleTapVideo(v, v.closest('#threadBody') ? '#threadBody video' : null);
+  if (typeof vcFlashFor === 'function') vcFlashFor(v, willPlay);
+}, true);
+
 // Tap-to-play for videos without native controls: plays (pausing any other
 // video in the same scope) or pauses.
 function toggleTapVideo(v, others) {
@@ -7940,7 +7968,78 @@ document.addEventListener('seeked', (e) => {
   if (v.tagName !== 'VIDEO' || v._seekTo == null) return;
   if (Math.abs(v.currentTime - v._seekTo) > 0.04) v.currentTime = v._seekTo; else v._seekTo = null;
 }, true);
-function vcWarm() {} // (client-side clip download removed: swapping the source mid-play glitched)
+function vcWarm(v) { vsbGet(v); } // (client-side clip download removed: swapping the source mid-play glitched)
+// Scrub previews (Lee 2026-12-08: "super laggy on desktop", "jumping all
+// over the place" on mobile). The server makes small preview frames for each
+// video once (?sb=meta / ?sb=<sheet>); while a finger or mouse drags, those
+// show instantly over the video and the real video is NOT seeked on every
+// move. It seeks once: when the drag rests ~200ms or ends. Until a video's
+// previews exist, dragging seeks the video like before.
+const vsbCache = new Map();
+function vsbId(v) { const m = /\/api\/chat\/media\/([^?#/]+)/.exec(v.currentSrc || v.src || v.dataset.src || ''); return m ? m[1] : null; }
+function vsbGet(v) {
+  const id = v && vsbId(v);
+  if (!id || !(v.duration > 0) || !isFinite(v.duration)) return null;
+  let e = vsbCache.get(id);
+  if (!e) { e = { state: 'loading' }; vsbCache.set(id, e); vsbLoad(id, e, v.duration, 0); }
+  return e.state === 'ready' ? e : null;
+}
+async function vsbLoad(id, e, dur, tries) {
+  try {
+    const r = await fetch(`/api/chat/media/${encodeURIComponent(id)}?sb=meta&d=${dur.toFixed(2)}`);
+    const j = r.ok ? await r.json() : { failed: true };
+    if (j.ready) {
+      e.meta = j;
+      e.imgs = [];
+      for (let i = 1; i <= j.sheets; i++) { const im = new Image(); im.decoding = 'async'; im.src = `/api/chat/media/${encodeURIComponent(id)}?sb=${i}`; e.imgs.push(im); }
+      e.state = 'ready';
+      return;
+    }
+    if (j.failed || tries > 60) { e.state = 'none'; return; }
+    setTimeout(() => vsbLoad(id, e, dur, tries + 1), 3000);
+  } catch { e.state = 'none'; }
+}
+function vsbShow(v, t) {
+  const e = vsbGet(v);
+  if (!e) return false;
+  const { fps, cols, rows, sheets } = e.meta, per = cols * rows;
+  const i = Math.max(0, Math.min(Math.floor(t * fps), sheets * per - 1, Math.floor(Math.max(0, v.duration - 0.05) * fps)));
+  const im = e.imgs[Math.floor(i / per)], k = i % per;
+  if (!im || !im.complete || !im.naturalWidth) return false;
+  const host = v.parentElement;
+  if (!host) return false;
+  const cw = v.clientWidth, ch = v.clientHeight, vw = v.videoWidth, vh = v.videoHeight;
+  if (!cw || !ch || !vw || !vh) return false;
+  const z = Math.min(cw / vw, ch / vh), w = vw * z, h = vh * z;
+  let el = host.querySelector(':scope > .vc-sb');
+  if (!el) { el = document.createElement('div'); el.className = 'vc-sb'; v.insertAdjacentElement('afterend', el); }
+  Object.assign(el.style, {
+    left: (v.offsetLeft + (cw - w) / 2) + 'px', top: (v.offsetTop + (ch - h) / 2) + 'px', width: w + 'px', height: h + 'px',
+    backgroundImage: `url("${im.src}")`, backgroundSize: `${cols * w}px ${rows * h}px`,
+    backgroundPosition: `${-(k % cols) * w}px ${-Math.floor(k / cols) * h}px`, display: 'block',
+  });
+  return true;
+}
+function vsbHide(v) { const el = v && v.parentElement && v.parentElement.querySelector(':scope > .vc-sb'); if (el) el.style.display = 'none'; }
+// One spot while dragging: preview if we have it, otherwise a real seek.
+// The real seek happens when the drag rests, and the preview comes off once
+// that frame is on screen.
+function vcScrubTo(v, t) {
+  clearTimeout(v._sbRest);
+  if (!vsbShow(v, t)) { v._sbT = null; vcSeek(v, t); return; }
+  v._sbT = t;
+  v._sbRest = setTimeout(() => vcSettle(v), 200);
+}
+function vcSettle(v) {
+  clearTimeout(v._sbRest);
+  if (v._sbT == null) return;
+  const t = v._sbT;
+  v._sbT = null;
+  vcSeek(v, t);
+  const off = () => { if (v._sbT == null && !v.seeking) vsbHide(v); };
+  v.addEventListener('seeked', function h() { if (v._seekTo == null) { v.removeEventListener('seeked', h); off(); } });
+  setTimeout(off, 2500);
+}
 
 (function setupVideoControls() {
   ['timeupdate', 'play', 'pause', 'ended', 'loadedmetadata', 'seeked', 'emptied'].forEach(ev =>
@@ -8008,7 +8107,7 @@ function vcWarm() {} // (client-side clip download removed: swapping the source 
   const seekTo = (clientX) => {
     const r = drag.track.getBoundingClientRect();
     const f = Math.min(1, Math.max(0, (clientX - r.left) / r.width));
-    if (drag.video.duration) vcSeek(drag.video, f * drag.video.duration);
+    if (drag.video.duration) vcScrubTo(drag.video, f * drag.video.duration);
     showAt(drag.vc, drag.video, f);
   };
   // Slide-to-scrub on the video picture: once a finger/mouse moves sideways
@@ -8018,6 +8117,7 @@ function vcWarm() {} // (client-side clip download removed: swapping the source 
   document.addEventListener('pointerdown', (e) => {
     if (e.target.tagName !== 'VIDEO' || !vcFor(e.target) || (e.pointerType === 'mouse' && e.button !== 0)) return;
     const v = e.target;
+    vsbGet(v);
     slide = { video: v, vc: vcFor(v), id: e.pointerId, x0: e.clientX, y0: e.clientY, t0: v.currentTime || 0, on: false, wasPlaying: !v.paused };
   }, true);
   document.addEventListener('pointermove', (e) => {
@@ -8037,7 +8137,7 @@ function vcWarm() {} // (client-side clip download removed: swapping the source 
     if (!dur) return;
     const w = v.getBoundingClientRect().width || 1;
     const t = Math.min(dur, Math.max(0, slide.t0 + dx / w * dur));
-    vcSeek(v, t);
+    vcScrubTo(v, t);
     showAt(slide.vc, v, t / dur);
   }, true);
   const endSlide = (e) => {
@@ -8047,6 +8147,7 @@ function vcWarm() {} // (client-side clip download removed: swapping the source 
     swallowClick = true;
     setTimeout(() => { swallowClick = false; }, 400);
     sl.vc.classList.remove('dragging');
+    vcSettle(sl.video);
     if (sl.video._pendingSwap) { const f = sl.video._pendingSwap; sl.video._pendingSwap = null; f(); }
     if (sl.wasPlaying) sl.video.play().catch(() => {});
     vcShow(sl.video);
@@ -8067,7 +8168,7 @@ function vcWarm() {} // (client-side clip download removed: swapping the source 
     seekTo(e.clientX);
   }, true);
   document.addEventListener('pointermove', (e) => { if (drag && e.pointerId === drag.id) { e.preventDefault(); seekTo(e.clientX); } }, true);
-  const end = (e) => { if (drag && e.pointerId === drag.id) { drag.vc.classList.remove('dragging'); const v = drag.video; drag = null; vcShow(v); if (v._pendingSwap) { const f = v._pendingSwap; v._pendingSwap = null; f(); } } };
+  const end = (e) => { if (drag && e.pointerId === drag.id) { drag.vc.classList.remove('dragging'); const v = drag.video; drag = null; vcSettle(v); vcShow(v); if (v._pendingSwap) { const f = v._pendingSwap; v._pendingSwap = null; f(); } } };
   document.addEventListener('pointerup', end, true);
   document.addEventListener('pointercancel', end, true);
   // A drag that started on the timeline shouldn't also count as a long-press
@@ -8182,46 +8283,6 @@ document.addEventListener('play', (e) => {
 }, true);
 
 let videoReplyTargetId = null;
-// Desktop scrubbing (Lee 2026-12-08): every scrub over the network waited on
-// a fresh range request, so the frame lagged the mouse. On desktop the whole
-// clip downloads once in the background and the player switches to that
-// local copy (same spot, same play/pause), after which scrubbing is instant.
-// Phones keep streaming (no 30-100 MB downloads on cellular).
-let vrLocal = { url: null, ctrl: null };
-function vrLocalRelease() {
-  if (vrLocal.ctrl) { try { vrLocal.ctrl.abort(); } catch {} }
-  if (vrLocal.url) URL.revokeObjectURL(vrLocal.url);
-  vrLocal = { url: null, ctrl: null };
-}
-function vrLocalCopy(player, src) {
-  if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
-  const ctrl = new AbortController();
-  vrLocal.ctrl = ctrl;
-  fetch(src + (src.includes('?') ? '&' : '?') + 'dl=1', { signal: ctrl.signal }).then(async (r) => {
-    if (!r.ok) return;
-    const len = Number(r.headers.get('content-length')) || 0;
-    if (len > 400 * 1024 * 1024) { ctrl.abort(); return; }
-    const blob = await r.blob();
-    if (vrLocal.ctrl !== ctrl || !document.getElementById('videoReplyModal').classList.contains('show')) return;
-    const url = URL.createObjectURL(blob);
-    vrLocal.url = url;
-    const swap = () => {
-      if (vrLocal.url !== url) return;
-      const stage = document.getElementById('videoReplyStage');
-      const dragging = stage.querySelector('.vc')?.classList.contains('dragging');
-      if (stage.classList.contains('drawing') || dragging || player.seeking) { setTimeout(swap, 400); return; }
-      const t = player.currentTime, playing = !player.paused && !player.ended, muted = player.muted;
-      player.src = url;
-      player.muted = muted;
-      player.addEventListener('loadedmetadata', () => {
-        try { player.currentTime = t; } catch {}
-        if (playing) player.play().catch(() => {});
-        if (player._vnShown) vnShowDrawing(player, player._vnShown);
-      }, { once: true });
-    };
-    swap();
-  }).catch(() => {});
-}
 // The running list in the expanded panel: timestamped notes and drawings
 // ({ time, text, strokes?, thumb?, ar? }), sorted by time, untimed last.
 let vrItems = [];
@@ -8253,12 +8314,11 @@ function startVideoReply(mid) {
   // something shows right away; then it plays as soon as it opens.
   player.poster = target.posterFileId ? `/api/chat/media/${target.posterFileId}` : '';
   player.preload = 'auto';
-  vrLocalRelease();
   player.src = vMediaSrc(target);
   player.load();
   player._seekTo = null;
   player._vnPrev = null;
-  vrLocalCopy(player, vMediaSrc(target));
+  player.addEventListener('loadedmetadata', () => vsbGet(player), { once: true });
   player.muted = false; // a muted fallback from a previous open doesn't stick
   const tryPlay = () => player.play().catch(() => { player.muted = true; return player.play().catch(() => {}); });
   if (resumeAt) {
@@ -8344,7 +8404,6 @@ document.getElementById('videoReplyCancelBtn').onclick = () => {
   stopVideoMarkup();
   const player = document.getElementById('videoReplyPlayer');
   player.pause();
-  vrLocalRelease();
   vnHideDrawing(player);
   closeModal('videoReplyModal');
 };
@@ -8594,7 +8653,10 @@ function vrAddDrawing() {
     if (v._vnShown) vnShowDrawing(v, v._vnShown);
   }).observe(stage);
 })();
-document.getElementById('videoReplySendBtn').onclick = () => sendVideoReply();
+// Both Send buttons do the same thing: a drawing still on the video (not
+// yet added with +) goes out with everything else -- the bottom one used to
+// drop it (Lee 2026-12-08).
+document.getElementById('videoReplySendBtn').onclick = () => document.getElementById('videoReplyTopSend').onclick();
 async function sendVideoReply() {
   const input = document.getElementById('videoReplyNoteInput');
   const pending = input.value.trim();
@@ -8618,8 +8680,7 @@ async function sendVideoReply() {
     const pl = document.getElementById('videoReplyPlayer');
     pl.pause();
     vnHideDrawing(pl);
-    vrLocalRelease();
-    closeModal('videoReplyModal');
+      closeModal('videoReplyModal');
     return;
   }
   btn.disabled = true;
@@ -8637,7 +8698,6 @@ async function sendVideoReply() {
   stopVideoMarkup();
   const player = document.getElementById('videoReplyPlayer');
   player.pause();
-  vrLocalRelease();
   vnHideDrawing(player);
   closeModal('videoReplyModal');
   refreshThread(true);

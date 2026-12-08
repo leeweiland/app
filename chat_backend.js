@@ -3,7 +3,7 @@
 // Mounted from server.js: handleChatRequest(req, res, url) returns true if it
 // handled the request, false to let server.js's existing routing continue.
 
-import { readFileSync, writeFileSync, existsSync, createReadStream, createWriteStream, unlinkSync, mkdirSync, statSync, renameSync, readdirSync } from "fs";
+import { readFileSync, writeFileSync, existsSync, createReadStream, createWriteStream, unlinkSync, mkdirSync, statSync, renameSync, readdirSync, rmSync } from "fs";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 import { tmpdir } from "os";
@@ -1062,6 +1062,82 @@ function serveCachedMedia(req, res, fileId, meta) {
     rs.on("end", resolve);
     rs.pipe(res);
   });
+}
+
+// ── Scrub storyboards (Lee 2026-12-08: "super laggy on desktop") ──
+// Dragging across a video used to seek the real video on every move, and
+// every seek waits on a fetch + decode, so the picture trailed the finger.
+// Now each video gets small preview frames (longest side 240px, 8x8 per
+// JPEG sheet, up to ~360 frames) made once with ffmpeg and kept on the
+// volume; the app shows those while dragging and seeks the real video once.
+const SB_DIR = join(DATA_DIR, "storyboards");
+const SB_COLS = 8, SB_ROWS = 8;
+const sbQueue = [];
+const sbPending = new Set();
+let sbRunning = false;
+const sbBase = (id) => join(SB_DIR, String(id).replace(/[^\w-]/g, ""));
+function sbMeta(id) { try { return JSON.parse(readFileSync(sbBase(id) + ".json", "utf8")); } catch { return null; } }
+function queueStoryboard(id, dur) {
+  if (sbPending.has(id) || sbMeta(id) || sbQueue.length > 50) return;
+  sbPending.add(id);
+  sbQueue.push({ id, dur });
+  runStoryboardQueue();
+}
+async function runStoryboardQueue() {
+  if (sbRunning) return;
+  const job = sbQueue.shift();
+  if (!job) return;
+  sbRunning = true;
+  const t0 = Date.now();
+  try { await makeStoryboard(job.id, job.dur); console.log("[storyboard] made", job.id, Date.now() - t0, "ms"); }
+  catch (e) {
+    console.error("[storyboard] failed", job.id, e.message);
+    try { mkdirSync(SB_DIR, { recursive: true }); writeFileSync(sbBase(job.id) + ".json", JSON.stringify({ failed: true, at: Date.now() })); } catch {}
+  }
+  sbPending.delete(job.id);
+  sbRunning = false;
+  runStoryboardQueue();
+}
+async function makeStoryboard(id, dur) {
+  mkdirSync(SB_DIR, { recursive: true });
+  const d = dur > 0 && dur < 6 * 3600 ? dur : 60;
+  const fps = Math.max(0.1, Math.min(10, 360 / d));
+  const pre = d > 180 ? ["-skip_frame", "nokey"] : []; // long recordings: keyframes only (fast)
+  let input;
+  if (readMediaCacheMeta(id)) input = mediaCachePath(id);
+  else {
+    const tok = await getDriveAccessToken();
+    pre.push("-headers", `Authorization: Bearer ${tok}\r\n`);
+    input = `https://www.googleapis.com/drive/v3/files/${id}?alt=media`;
+  }
+  const tmp = sbBase(id) + "_tmp";
+  try { rmSync(tmp, { recursive: true, force: true }); } catch {}
+  mkdirSync(tmp, { recursive: true });
+  try {
+    await new Promise((resolve, reject) => execFile(FFMPEG_EXE, ["-y", ...pre, "-i", input, "-an", "-sn",
+      "-vf", `fps=${fps.toFixed(4)},scale=240:240:force_original_aspect_ratio=decrease:force_divisible_by=2,tile=${SB_COLS}x${SB_ROWS}`,
+      "-q:v", "6", join(tmp, "%d.jpg")], { timeout: 10 * 60 * 1000, maxBuffer: 4 * 1024 * 1024 }, (e) => e ? reject(e) : resolve()));
+    const sheets = readdirSync(tmp).filter(f => /^\d+\.jpg$/.test(f)).length;
+    if (!sheets) throw new Error("no frames");
+    for (let i = 1; i <= sheets; i++) renameSync(join(tmp, i + ".jpg"), sbBase(id) + "_" + i + ".jpg");
+    writeFileSync(sbBase(id) + ".json", JSON.stringify({ ready: true, fps, cols: SB_COLS, rows: SB_ROWS, sheets, at: Date.now() }));
+  } finally { try { rmSync(tmp, { recursive: true, force: true }); } catch {} }
+}
+function serveStoryboard(req, res, fileId, q, dur) {
+  if (q === "meta") {
+    const m = sbMeta(fileId);
+    if (m && m.failed && Date.now() - m.at > 6 * 3600 * 1000) { try { unlinkSync(sbBase(fileId) + ".json"); } catch {} }
+    else if (m) { res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" }); res.end(JSON.stringify(m.ready ? m : { ready: false, failed: true })); return; }
+    queueStoryboard(fileId, dur);
+    res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+    res.end(JSON.stringify({ ready: false }));
+    return;
+  }
+  const n = Number(q);
+  const f = sbBase(fileId) + "_" + n + ".jpg";
+  if (!Number.isInteger(n) || n < 1 || !existsSync(f)) { res.writeHead(404); res.end(); return; }
+  res.writeHead(200, { "Content-Type": "image/jpeg", "Content-Length": statSync(f).size, "Cache-Control": "private, max-age=31536000, immutable" });
+  createReadStream(f).pipe(res);
 }
 
 export async function streamDriveMedia(req, res, fileId, accessToken) {
@@ -7181,6 +7257,12 @@ export async function handleChatRequest(req, res, url) {
           res.writeHead(attachedAnywhere ? 403 : 404); res.end(); return true;
         }
       }
+    }
+    const sbq = new URL(req.url, "http://x").searchParams;
+    if (sbq.has("sb") && req.method === "GET") {
+      try { serveStoryboard(req, res, fileId, sbq.get("sb"), Number(sbq.get("d")) || 0); }
+      catch (e) { if (!res.headersSent) { res.writeHead(500); res.end(); } }
+      return true;
     }
     try {
       const accessToken = await getDriveAccessToken();
