@@ -3545,16 +3545,19 @@ async function checkAppointmentReminders() {
           // its Calendar/Zoom links) the original booking confirmation
           // used, by looking up that link off the original message
           // (appt.id === the original message's id).
-          const reminderMsg = apptCfg.messengerReminderUseDefault
-            ? { id: randomUUID(), conversationId: appt.conversationId, senderId: appt.coachId, type: "appointment",
-                startISO: appt.startISO, durationMinutes: appt.durationMinutes, timezone: appt.isGym ? "America/Anchorage" : null,
-                isGym: !!appt.isGym, clientIds: appt.clientIds || [],
-                googleEventId: appt.googleEventId, googleEventLink: MessagesDB.getMessageById(appt.id)?.googleEventLink || null,
-                createdAt: new Date().toISOString() }
-            : { id: randomUUID(), conversationId: appt.conversationId, senderId: appt.coachId, type: "text",
-                text: fillTemplate(apptCfg.messengerReminderTemplate, vars), createdAt: new Date().toISOString() };
-          MessagesDB.insertMessage(reminderMsg);
-          const pushBody = apptCfg.messengerReminderUseDefault ? `📅 Reminder: session ${dateStr} at ${timeStr}` : fillTemplate(apptCfg.messengerReminderTemplate, vars);
+          // The typed message always goes out (Lee, 2026-12-07: "need to be
+          // able to type the message"); the session card is posted right
+          // after it when that switch is on.
+          const typed = String(fillTemplate(apptCfg.messengerReminderTemplate, vars) || "").trim();
+          if (typed) MessagesDB.insertMessage({ id: randomUUID(), conversationId: appt.conversationId, senderId: appt.coachId, type: "text",
+            text: typed, createdAt: new Date().toISOString() });
+          if (apptCfg.messengerReminderUseDefault) MessagesDB.insertMessage({ id: randomUUID(), conversationId: appt.conversationId, senderId: appt.coachId, type: "appointment",
+            startISO: appt.startISO, durationMinutes: appt.durationMinutes, timezone: appt.isGym ? "America/Anchorage" : null,
+            isGym: !!appt.isGym, clientIds: appt.clientIds || [],
+            googleEventId: appt.googleEventId, googleEventLink: MessagesDB.getMessageById(appt.id)?.googleEventLink || null,
+            createdAt: new Date(Date.now() + 1).toISOString() });
+          if (!typed && !apptCfg.messengerReminderUseDefault) { appt.remindersSent.push(key); changed = true; continue; }
+          const pushBody = typed || `📅 Reminder: session ${dateStr} at ${timeStr}`;
           await notifyParticipants(appt.conversationId, appt.coachId, { title: coachName, body: pushBody, conversationId: appt.conversationId }).catch(() => {});
           appt.remindersSent.push(key);
           changed = true;

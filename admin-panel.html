@@ -744,11 +744,12 @@
             <div id="apptMessengerReminderRows" data-defaults="60,1440,15,180,30,5"></div>
             <button type="button" class="pra-btn pra-btn-ghost pra-btn-sm ap-add-rem" data-rows="apptMessengerReminderRows">+ Add reminder</button>
           </div>
-          <label class="ap-switch"><input type="checkbox" class="pra-toggle" id="apptMessengerReminderUseDefault"/> Use the session card (date, time, Add to Calendar and Zoom links)</label>
-          <div id="apptMessengerReminderTemplateFields" style="margin-top:12px">
-            <div class="ap-phone"><textarea class="pra-input" id="apptMessengerReminderTemplate" rows="3" placeholder="Reminder message"></textarea></div>
+          <label class="pra-label">Message</label>
+          <div id="apptMessengerReminderTemplateFields">
+            <div class="ap-phone"><textarea class="pra-input" id="apptMessengerReminderTemplate" rows="4" placeholder="Type the reminder message"></textarea></div>
             <div class="ap-chips" data-for="apptMessengerReminderTemplate"></div>
           </div>
+          <label class="ap-switch" style="margin-top:14px"><input type="checkbox" class="pra-toggle" id="apptMessengerReminderUseDefault"/> Also post the session card under it (date, time, Add to Calendar and Zoom links)</label>
         </div>
       </details>
 
@@ -1862,7 +1863,7 @@ async function loadConfig() {
   renderReminderRows('apptMessengerReminderRows', messengerMinutes);
   document.getElementById('apptMessengerReminderTemplate').value = a.messengerReminderTemplate || '';
   document.getElementById('apptMessengerReminderUseDefault').checked = a.messengerReminderUseDefault !== false;
-  toggleReminderTemplateFields('apptMessengerReminderUseDefault', 'apptMessengerReminderTemplateFields');
+
 
   initApptEditors(a);
   updateApptSummaries();
@@ -2023,7 +2024,7 @@ function toggleReminderTemplateFields(checkboxId, fieldsId) {
 }
 document.getElementById('apptEmailReminderUsesInitial').addEventListener('change', () => toggleReminderTemplateFields('apptEmailReminderUsesInitial', 'apptEmailReminderTemplateFields'));
 document.getElementById('apptSmsReminderUsesInitial').addEventListener('change', () => toggleReminderTemplateFields('apptSmsReminderUsesInitial', 'apptSmsReminderTemplateFields'));
-document.getElementById('apptMessengerReminderUseDefault').addEventListener('change', () => toggleReminderTemplateFields('apptMessengerReminderUseDefault', 'apptMessengerReminderTemplateFields'));
+
 
 // Reminders are stored as flat minutesBefore arrays, but edited as a
 // value + unit pair per row (e.g. "24" + "Hours") since raw minutes ("1440")
