@@ -7287,7 +7287,7 @@ function mkMarkPicked() {
       };
       window.addEventListener('message', onMsg);
       let seekT = null;
-      player = { dur: () => d, now: () => t, seek: (x) => { seekT = x; t = x; cmd('seekTo', [x, false]); }, done: () => { if (seekT != null) cmd('seekTo', [seekT, true]); seekT = null; cmd('playVideo'); } };
+      player = { dur: () => d, now: () => t, seek: (x) => { seekT = x; t = x; cmd('seekTo', [x, false]); }, done: () => { if (seekT != null) cmd('seekTo', [seekT, true]); seekT = null; } }; // no playVideo: it flashes YouTube's big play/pause icon
     } else return;
     box.insertAdjacentHTML('beforeend', '<div class="mk-scrub"><div class="mk-scrub-fill"></div></div>');
     const bar = box.querySelector('.mk-scrub'), fill = bar.firstElementChild;
