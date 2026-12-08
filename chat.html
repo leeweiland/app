@@ -1277,6 +1277,7 @@
   /* Bar only (Lee, 2026-11-26): no round button -- tapping the video plays/
      pauses and flashes a small glowing play/pause in the middle. */
   .vc-play { display: none !important; }
+  .vbox.auto-muted::after { content: ''; position: absolute; left: 8px; top: 8px; width: 28px; height: 28px; border-radius: 50%; background: rgba(0,0,0,.55) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11 5 6 9H3v6h3l5 4z' fill='white'/%3E%3Cpath d='m22 9-6 6M16 9l6 6'/%3E%3C/svg%3E") center/16px no-repeat; pointer-events: none; z-index: 3; }
   .vc-flash { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: rgba(0,0,0,.3); display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 4; filter: drop-shadow(0 0 6px rgba(255,255,255,.85)); animation: vcFlash .65s ease-out forwards; }
   .vc-flash svg { width: 20px; height: 20px; display: block; }
   @keyframes vcFlash { 0% { opacity: 0; transform: scale(.7); } 20% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(1.18); } }
@@ -4859,6 +4860,25 @@ const chatMediaLazyObserver = new IntersectionObserver((entries) => {
   });
 }, { root: document.getElementById('threadBody'), rootMargin: '400px' });
 
+// Chat videos autoplay on scroll (Lee, 12/08): muted + looping while most
+// of one is on screen, paused once it scrolls away. Tapping one turns its
+// sound on (above); one someone paused stays paused; nothing autoplays
+// while a video is playing with sound.
+const CHAT_AUTOPLAY_SEL = '.bubble.video-wrap .vbox > video';
+const chatAutoplayObserver = new IntersectionObserver((entries) => {
+  entries.forEach(({ target: v, intersectionRatio: r, isIntersecting }) => {
+    if (isIntersecting && r >= 0.6) chatAutoplay(v);
+    else if (!v.paused && (!isIntersecting || v._praAuto)) { v._praAutoPause = true; v.pause(); }
+  });
+}, { root: document.getElementById('threadBody'), threshold: [0, 0.6] });
+function chatAutoplay(v) {
+  if (!v.isConnected || !v.paused || v._userPaused) return;
+  if ([...document.querySelectorAll('#threadBody video')].some(o => !o.paused && !o.muted)) return;
+  if (!v.getAttribute('src') && v.dataset.src) vReload(v);
+  v._praAuto = true; v.muted = true; v.loop = true;
+  v.play().catch(() => {});
+}
+
 // Updates just the reaction chips and read-receipt tick on an existing,
 // reused bubble row — the two bits of a message that legitimately change
 // on their own after the bubble first renders, without touching the
@@ -4999,6 +5019,7 @@ function renderMessages(messages, forceScrollDown) {
   if (rowsChanged) {
     body.replaceChildren(...finalRows);
     body.querySelectorAll('video[data-src], img[data-src]').forEach(v => chatMediaLazyObserver.observe(v));
+    body.querySelectorAll(CHAT_AUTOPLAY_SEL).forEach(v => chatAutoplayObserver.observe(v));
   }
   // Photos/videos still uploading (upload-queue.js) stay at the bottom.
   if (window.PRAUploads) PRAUploads.reattach();
@@ -8075,11 +8096,25 @@ document.addEventListener('error', (e) => {
 function toggleTapVideo(v, others) {
   if (!v.getAttribute('src') && v.dataset.src) vReload(v);
   else if (v.error) { v._retries = 0; vReload(v); }
-  if (v.paused) {
-    if (others) document.querySelectorAll(others).forEach(o => { if (o !== v) o.pause(); });
+  // A chat video that's autoplaying muted: the tap turns the sound on and
+  // starts it from the beginning instead of pausing it.
+  const wasAuto = v._praAuto && !v.paused;
+  if (v._praAuto) { v._praAuto = false; v.muted = false; v.loop = false; }
+  if (v.paused || wasAuto) {
+    if (others) document.querySelectorAll(others).forEach(o => { if (o !== v && !o.paused) { o._praAutoPause = true; o.pause(); } });
+    v._userPaused = false;
+    if (wasAuto) v.currentTime = 0;
     v.play().catch(() => {});
-  } else v.pause();
+  } else { v._userPaused = true; v.pause(); }
 }
+
+['play', 'pause', 'volumechange', 'emptied'].forEach(ev => document.addEventListener(ev, (e) => {
+  const v = e.target;
+  if (v.tagName !== 'VIDEO' || !v.closest('#threadBody')) return;
+  if (ev === 'pause' && v._praAutoPause) v._praAutoPause = false;
+  const box = v.parentElement;
+  if (box && box.classList.contains('vbox')) box.classList.toggle('auto-muted', !!v._praAuto && v.muted && !v.paused);
+}, true));
 
 // ── App video control (.vc): play circle + timeline on every video ──
 // Document-level listeners, so bubbles re-rendered on every poll need no
