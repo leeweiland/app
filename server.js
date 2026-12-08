@@ -43,12 +43,52 @@ const MIME = {
   ".ico":  "image/x-icon",
 };
 
+// App links (see the /go/ handler): the Apple Team ID and the SHA-256 of
+// the certificate Google Play signs the Android app with (Play Console >
+// App integrity > App signing), plus the upload key for builds installed
+// straight from Android Studio/adb.
+const APPLE_TEAM_ID = "4Q47PY6Q8Q";
+const ANDROID_CERT_SHA256 = ["14:7C:3E:D1:2C:54:8F:6E:10:76:2D:17:64:06:63:38:DF:B0:6D:3B:37:D7:CA:30:92:40:23:06:02:FA:6E:83", "2D:77:E4:39:17:0C:EF:76:00:95:D4:00:71:29:88:96:AD:10:BD:CF:38:7A:5B:C9:B9:D8:3A:CB:AD:CF:E3:61"];
+// /go/<name> targets: the page inside the app, and the website page for
+// anyone opening the link without the app. The link's ?query is kept.
+const GO_LINKS = {
+  shop: { app: "/chat-app/shop.html", web: "https://www.pacificrimathletics.com/shop" },
+  levels: { app: "/chat-app/levels.html", web: "https://www.pacificrimathletics.com" },
+  chat: { app: "/", web: "https://www.pacificrimathletics.com" },
+};
+
 createServer(async (req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`);
 
   if (url.pathname === "/api/app-boot-id") {
     res.writeHead(200, { "Content-Type": "application/json" });
     res.end(JSON.stringify({ bootId: BOOT_ID }));
+    return;
+  }
+
+  // App links. A link like https://<this host>/go/shop?cat=equipment opens
+  // the installed app (iOS universal link / Android App Link, verified by the
+  // two /.well-known files below) and lands on that page inside it. Without
+  // the app, the same link opens the matching website page in the browser.
+  // Only /go/* is claimed, so every other link on this host stays in the
+  // browser as before.
+  if (url.pathname === "/.well-known/apple-app-site-association") {
+    res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "max-age=3600" });
+    res.end(JSON.stringify({ applinks: { apps: [], details: [{ appIDs: [`${APPLE_TEAM_ID}.com.pacificrimathleticsapp.app`], appID: `${APPLE_TEAM_ID}.com.pacificrimathleticsapp.app`, paths: ["/go/*"], components: [{ "/": "/go/*" }] }] } }));
+    return;
+  }
+  if (url.pathname === "/.well-known/assetlinks.json") {
+    res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "max-age=3600" });
+    res.end(JSON.stringify([{ relation: ["delegate_permission/common.handle_all_urls"], target: { namespace: "android_app", package_name: "com.pacificrimathleticsapp.app", sha256_cert_fingerprints: ANDROID_CERT_SHA256 } }]));
+    return;
+  }
+  const go = /^\/go\/([a-z-]+)\/?$/.exec(url.pathname);
+  if (go && GO_LINKS[go[1]]) {
+    const t = GO_LINKS[go[1]];
+    const q = url.search || "";
+    const app = JSON.stringify(t.app + q), web = JSON.stringify(t.web + q);
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+    res.end(`<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pacific Rim Athletics</title><style>body{background:#000;margin:0}</style></head><body><script>var n=window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform();location.replace(n?${app}:${web});</script></body></html>`);
     return;
   }
 

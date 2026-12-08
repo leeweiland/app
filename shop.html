@@ -34,6 +34,15 @@
   <div class="frame-wrap">
     <!-- ?app=1 = the website's app mode: no site logo, menu, promo bar or footer. -->
     <iframe class="pending" id="shopFrame" src="https://www.pacificrimathletics.com/shop?app=1" title="Pacific Rim Athletics Shop" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen></iframe>
+    <script>
+      // /chat-app/shop.html?cat=equipment (or ?p=<product handle>, &size=) opens
+      // that tab or product inside the app's shop, e.g. from a /go/shop email link.
+      (function () {
+        var q = new URLSearchParams(location.search), f = document.getElementById('shopFrame'), u = new URL(f.src);
+        ['cat', 'p', 'size'].forEach(function (k) { if (q.get(k)) u.searchParams.set(k, q.get(k)); });
+        if (u.toString() !== f.src) f.src = u.toString();
+      })();
+    </script>
     <div class="frame-cover" id="frameCover"><span>Loading</span><i></i><i></i><i></i></div>
     <div class="fallback" id="fallback">
       <div class="pra-muted" style="font-size:.8rem">Still loading…</div>

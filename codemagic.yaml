@@ -147,6 +147,12 @@ workflows:
             echo "=== END KEY ==="
             CREATE_FLAG="--create"
           fi
+          # App links (https://app-production-3c6a1.up.railway.app/go/...) need
+          # the Associated Domains capability on the App ID (SZAJSMUL78);
+          # ios-config/App.entitlements carries the matching applinks
+          # entitlement. A no-op once it's on; when it first flips on, the old
+          # profile stops matching and --create below makes a new one.
+          app-store-connect bundle-ids enable-capabilities SZAJSMUL78 --capability ASSOCIATED_DOMAINS || echo "enable-capabilities failed (may already be on)"
           app-store-connect fetch-signing-files com.pacificrimathleticsapp.app \
             --type IOS_APP_STORE \
             --certificate-key @file:/tmp/cert_key.pem \
