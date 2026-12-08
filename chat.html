@@ -8056,7 +8056,25 @@ document.addEventListener('keydown', (e) => {
 
 // Tap-to-play for videos without native controls: plays (pausing any other
 // video in the same scope) or pauses.
+// A video whose load failed (e.g. the server restarting for a deploy right
+// then) stays dead until the page reloads; it retries on its own a couple
+// of times, and a tap on one reloads it.
+function vReload(v) {
+  const src = v.getAttribute('src') || v.dataset.src;
+  if (!src) return;
+  v.removeAttribute('data-src');
+  v.src = src;
+  v.load();
+}
+document.addEventListener('error', (e) => {
+  const v = e.target;
+  if (!v || v.tagName !== 'VIDEO' || !v.closest('#threadBody, .lightbox-frame, #videoReplyModal')) return;
+  v._retries = (v._retries || 0) + 1;
+  if (v._retries <= 3) setTimeout(() => { if (v.isConnected) vReload(v); }, 1500 * v._retries);
+}, true);
 function toggleTapVideo(v, others) {
+  if (!v.getAttribute('src') && v.dataset.src) vReload(v);
+  else if (v.error) { v._retries = 0; vReload(v); }
   if (v.paused) {
     if (others) document.querySelectorAll(others).forEach(o => { if (o !== v) o.pause(); });
     v.play().catch(() => {});
