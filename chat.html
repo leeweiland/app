@@ -2701,6 +2701,7 @@ async function init() {
   setupComposer();
   setupPublishModal();
   setupPush();
+  setupCallKit();
   if (!isStaffMe() || (window.PRA_QS && window.PRA_QS.tester)) checkMediaPermissions();
   setupSearchClearButtons();
   setupSidebarResize();
@@ -9110,6 +9111,8 @@ async function setupNativePush() {
       return true; // don't also fall back to the web flow
     }
     PushNotifications.addListener('registration', (token) => {
+      window.__praApnsToken = token.value;
+      window.__praSendVoip?.();
       pushDebugToast('Registered, token len ' + (token.value?.length || 0) + ' — posting to server…');
       fetch('/api/chat/push-subscribe-native', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -9259,6 +9262,55 @@ function wireComposerMenu() {
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeComposerMenu(); });
 }
 wireComposerMenu();
+
+// ── CallKit (iPhone): calls ring on the native call screen ───────────────
+// Even with the app closed or notifications off (PushKit VoIP push, see
+// ios-config/PraCallManager.swift). Answering there lands here: join the
+// Daily call, then end the native call so the web view gets the mic.
+function nativeCalls() {
+  const P = window.Capacitor && Capacitor.getPlatform && Capacitor.getPlatform() === 'ios' ? Capacitor.Plugins.PraSteps : null;
+  return P && P.getVoipToken ? P : null;
+}
+function endNativeCall(callId) { try { nativeCalls()?.endNativeCall({ callId }).catch(() => {}); } catch {} }
+async function setupCallKit() {
+  const P = nativeCalls();
+  if (!P) return;
+  let sentKey = '';
+  const send = async (token) => {
+    if (!token) { try { token = (await P.getVoipToken()).token; } catch { return; } }
+    if (!token) return;
+    const key = token + '|' + (window.__praApnsToken || '');
+    if (key === sentKey) return;
+    sentKey = key;
+    fetch('/api/chat/push-voip', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ voipToken: token, apnsToken: window.__praApnsToken || null }) }).catch(() => { sentKey = ''; });
+  };
+  window.__praSendVoip = () => send();
+  const pull = async () => {
+    let a; try { a = await P.getPendingCallAction(); } catch { return; }
+    if (a && a.action === 'answer') answerNativeCall(a);
+  };
+  try {
+    P.addListener('voipToken', (d) => send(d.token));
+    P.addListener('callAction', pull);
+  } catch {}
+  send();
+  pull();
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pull(); });
+}
+async function answerNativeCall(a) {
+  if (!a.callId || !a.conversationId) return;
+  if (currentCall) { endNativeCall(a.callId); if (currentCall.id === a.callId) return; }
+  if (Date.now() / 1000 - Number(a.at || 0) > 10 * 60) { endNativeCall(a.callId); return; }
+  stopRingtone();
+  document.getElementById('incomingCallBanner').classList.remove('show');
+  pendingIncomingCall = null;
+  let r, d = {};
+  try { r = await fetch(`/api/chat/conversations/${a.conversationId}/call/${a.callId}/accept`, { method: 'POST' }); d = await r.json().catch(() => ({})); } catch {}
+  endNativeCall(a.callId);
+  if (!r || !r.ok) { await alertDialog(d.error || 'That call already ended.'); return; }
+  await joinCall(d.call, d.token, a.conversationId, a.callerName || '');
+}
 
 async function setupPush() {
   if (await setupNativePush()) return;
@@ -10197,6 +10249,7 @@ function setupCallUI() {
     if (!pendingIncomingCall) return;
     const call = pendingIncomingCall, convoId = call.conversationId, name = pendingIncomingCallName;
     stopRingtone();
+    endNativeCall(call.id);
     document.getElementById('incomingCallBanner').classList.remove('show');
     pendingIncomingCall = null;
     const r = await fetch(`/api/chat/conversations/${convoId}/call/${call.id}/accept`, { method: 'POST' });
@@ -10208,6 +10261,7 @@ function setupCallUI() {
     if (!pendingIncomingCall) return;
     const call = pendingIncomingCall;
     stopRingtone();
+    endNativeCall(call.id);
     document.getElementById('incomingCallBanner').classList.remove('show');
     pendingIncomingCall = null;
     fetch(`/api/chat/conversations/${call.conversationId}/call/${call.id}/decline`, { method: 'POST' }).catch(() => {});

@@ -205,6 +205,8 @@
   @media (max-width: 640px) { .ap-grid2 { grid-template-columns: 1fr; } }
   .ap-help > summary { cursor: pointer; font-size: .74rem; color: var(--pra-blue); list-style: none; }
   .ap-help > summary::-webkit-details-marker { display: none; }
+  .ap-count { font-size: .74rem; color: var(--pra-muted, #8b949e); margin-top: 6px; }
+  .ap-count.over { color: #f0883e; }
   .ap-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
   .ap-chips .ap-chips-label { font-size: .68rem; color: var(--pra-dim); margin-right: 2px; }
   .ap-chip { font-size: .72rem; padding: 4px 10px; border-radius: 12px; border: 1px solid var(--pra-border); background: transparent; color: var(--pra-dim); cursor: pointer; font-family: inherit; }
@@ -714,7 +716,7 @@
             <div class="ap-sub-head"><div><div class="ap-sub-title">Confirmation</div><div class="ap-sub-desc">Sent the moment a session is booked.</div></div><input type="checkbox" class="pra-toggle" id="apptSmsEnabled" title="On / off"/></div>
             <div class="ap-sub-body">
               <div class="ap-phone"><textarea class="pra-input" id="apptSmsTemplate" rows="3" placeholder="Text message"></textarea></div>
-              <div class="ap-chips" data-for="apptSmsTemplate"></div>
+              <div class="ap-count" data-for="apptSmsTemplate"></div><div class="ap-chips" data-for="apptSmsTemplate"></div>
             </div>
           </div>
           <div class="ap-sub">
@@ -728,7 +730,7 @@
               <label class="ap-switch"><input type="checkbox" class="pra-toggle" id="apptSmsReminderUsesInitial"/> Send the confirmation text again as the reminder</label>
               <div id="apptSmsReminderTemplateFields" style="margin-top:12px">
                 <div class="ap-phone"><textarea class="pra-input" id="apptSmsReminderTemplate" rows="3" placeholder="Reminder text"></textarea></div>
-                <div class="ap-chips" data-for="apptSmsReminderTemplate"></div>
+                <div class="ap-count" data-for="apptSmsReminderTemplate"></div><div class="ap-chips" data-for="apptSmsReminderTemplate"></div>
               </div>
             </div>
           </div>
@@ -747,7 +749,7 @@
           <label class="pra-label">Message</label>
           <div id="apptMessengerReminderTemplateFields">
             <div class="ap-phone"><textarea class="pra-input" id="apptMessengerReminderTemplate" rows="4" placeholder="Type the reminder message"></textarea></div>
-            <div class="ap-chips" data-for="apptMessengerReminderTemplate"></div>
+            <div class="ap-count" data-for="apptMessengerReminderTemplate"></div><div class="ap-chips" data-for="apptMessengerReminderTemplate"></div>
           </div>
           <label class="ap-switch" style="margin-top:14px"><input type="checkbox" class="pra-toggle" id="apptMessengerReminderUseDefault"/> Also post the session card under it (date, time, Add to Calendar and Zoom links)</label>
         </div>
@@ -1237,6 +1239,7 @@ async function init() {
   document.getElementById('apptConfigSection').addEventListener('change', () => { scheduleApptSave(); updateApptSummaries(); });
   document.getElementById('apptConfigSection').addEventListener('focusout', (e) => { if (!e.target.closest('.ap-editor')) scheduleApptSave(); });
   document.getElementById('apptConfigSection').addEventListener('input', updateApptSummaries);
+  document.getElementById('apptConfigSection').addEventListener('input', updateApptCharCounts);
   // The on/off toggles sit in the accordion headers: flipping one must not
   // also open/close the accordion.
   document.querySelectorAll('#apptConfigSection .ap-acc > summary .pra-toggle').forEach(t => t.addEventListener('click', e => e.stopPropagation()));
@@ -1861,12 +1864,13 @@ async function loadConfig() {
   document.getElementById('apptMessengerRemindersEnabled').checked = a.messengerRemindersEnabled !== false;
   const messengerMinutes = (a.messengerReminderMinutesBefore || []).slice();
   renderReminderRows('apptMessengerReminderRows', messengerMinutes);
-  document.getElementById('apptMessengerReminderTemplate').value = a.messengerReminderTemplate || '';
+  document.getElementById('apptMessengerReminderTemplate').value = maskAppLinks(a.messengerReminderTemplate || '');
   document.getElementById('apptMessengerReminderUseDefault').checked = a.messengerReminderUseDefault !== false;
 
 
   initApptEditors(a);
   updateApptSummaries();
+  updateApptCharCounts();
 }
 
 // ── Appointments: visual email editors, token chips, header summaries ──
@@ -1964,12 +1968,43 @@ function initApptEditors(a) {
   apptReminderEditor = mk('apptEmailReminderEditorRoot', apptEditorStart(a.emailReminderBodyBlocks, a.emailReminderBodyTheme, a.emailReminderBodyTemplate));
   loadApptFooters(a);
 }
+// A bare app-store URL in a chat message becomes its masked name.
+function maskAppLinks(text) {
+  let out = String(text || '');
+  for (const t of APPT_TOKENS.filter(x => x.isLink)) {
+    const esc = t.value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    out = out.replace(new RegExp(`(^|[^(\\w/])${esc}`, 'g'), `$1[${t.chip}](${t.value})`);
+  }
+  return out;
+}
+// Characters under each text/chat box. Texts also show how many SMS the
+// message goes out as (160 per text, 153 each once split; 70/67 when it
+// has emoji or other non-GSM characters). {{tokens}} count as typed.
+function updateApptCharCounts() {
+  document.querySelectorAll('#apptConfigSection .ap-count').forEach(el => {
+    const v = document.getElementById(el.dataset.for)?.value || '';
+    const n = [...v].length;
+    let txt = `${n.toLocaleString()} character${n === 1 ? '' : 's'}`;
+    if (el.dataset.for !== 'apptMessengerReminderTemplate' && n) {
+      const gsm = /^[\n\r A-Za-z0-9@£$¥èéùìòÇØøÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ!"#¤%&'()*+,\-./:;<=>?¡ÄÖÑÜ§¿äöñüà^{}\\[~\]|€]*$/.test(v);
+      const one = gsm ? 160 : 70, part = gsm ? 153 : 67;
+      const parts = n <= one ? 1 : Math.ceil(n / part);
+      txt += ` · ${parts} text${parts === 1 ? '' : 's'}${gsm ? '' : ' (has emoji/special characters)'}`;
+      el.classList.toggle('over', parts > 1);
+    }
+    el.textContent = txt;
+  });
+}
 function renderApptChips() {
   document.querySelectorAll('#apptConfigSection .ap-chips').forEach(box => {
     const field = document.getElementById(box.dataset.for);
     // Subjects get no app links (a URL in a subject line is useless).
     const tokens = box.dataset.for.includes('Subject') ? APPT_TOKENS.filter(t => !t.isLink) : APPT_TOKENS;
-    box.innerHTML = '<span class="ap-chips-label">Insert:</span>' + tokens.map(t => `<button type="button" class="ap-chip${t.isLink ? ' ap-chip-link' : ''}" data-v="${t.value}">${t.chip || t.label}</button>`).join('');
+    // Chat messages show [name](url) as a tappable name, so links go in
+    // masked there; texts (SMS) need the plain URL.
+    const masked = box.dataset.for === 'apptMessengerReminderTemplate';
+    const val = t => t.isLink && masked ? `[${t.chip}](${t.value})` : t.value;
+    box.innerHTML = '<span class="ap-chips-label">Insert:</span>' + tokens.map(t => `<button type="button" class="ap-chip${t.isLink ? ' ap-chip-link' : ''}" data-v="${val(t)}">${t.chip || t.label}</button>`).join('');
     box.querySelectorAll('.ap-chip').forEach(btn => {
       btn.addEventListener('mousedown', e => e.preventDefault()); // keep the caret in the field
       btn.addEventListener('click', () => {
@@ -1979,6 +2014,7 @@ function renderApptChips() {
         field.focus();
         field.setSelectionRange(start + v.length, start + v.length);
         field.dispatchEvent(new Event('change', { bubbles: true }));
+        updateApptCharCounts();
       });
     });
   });
@@ -2217,7 +2253,7 @@ async function saveApptConfig() {
         messengerRemindersEnabled: document.getElementById('apptMessengerRemindersEnabled').checked,
         messengerReminderMinutesBefore: readReminderRows('apptMessengerReminderRows'),
         messengerReminderUseDefault: document.getElementById('apptMessengerReminderUseDefault').checked,
-        messengerReminderTemplate: document.getElementById('apptMessengerReminderTemplate').value,
+        messengerReminderTemplate: maskAppLinks(document.getElementById('apptMessengerReminderTemplate').value),
         ...editorFields,
       },
     }),

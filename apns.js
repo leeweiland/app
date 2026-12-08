@@ -47,6 +47,24 @@ function getApnsJwt() {
 }
 
 export function sendApnsPush(deviceToken, { title, body, conversationId, sound } = {}) {
+  return apnsRequest(deviceToken, JSON.stringify({
+    // `sound` names a file bundled in the app (ring.wav for calls); iOS
+    // falls back to the default sound if this build doesn't have it.
+    aps: { alert: { title, body }, sound: sound || "default" },
+    conversationId: String(conversationId || ""),
+  }), { "apns-topic": BUNDLE_ID, "apns-push-type": "alert" });
+}
+
+// PushKit VoIP push (CallKit incoming call, ios-config/PraCallManager.swift).
+// Wakes the app even when it's killed and rings the native call screen --
+// it doesn't depend on notification permission at all. Never stored for
+// later delivery (expiration 0): a ring that's late is worse than none.
+export function sendApnsVoipPush(voipToken, data = {}) {
+  return apnsRequest(voipToken, JSON.stringify({ aps: {}, ...data }),
+    { "apns-topic": `${BUNDLE_ID}.voip`, "apns-push-type": "voip", "apns-expiration": "0" });
+}
+
+function apnsRequest(deviceToken, payload, headers) {
   return new Promise((resolve, reject) => {
     let jwt;
     try { jwt = getApnsJwt(); } catch (e) { reject(e); return; }
@@ -54,21 +72,13 @@ export function sendApnsPush(deviceToken, { title, body, conversationId, sound }
     const client = http2.connect(APNS_HOST);
     client.on("error", reject);
 
-    const payload = JSON.stringify({
-      // `sound` names a file bundled in the app (ring.wav for calls); iOS
-      // falls back to the default sound if this build doesn't have it.
-      aps: { alert: { title, body }, sound: sound || "default" },
-      conversationId: String(conversationId || ""),
-    });
-
     const req = client.request({
       ":method": "POST",
       ":path": `/3/device/${deviceToken}`,
       authorization: `bearer ${jwt}`,
-      "apns-topic": BUNDLE_ID,
-      "apns-push-type": "alert",
       "apns-priority": "10",
       "content-type": "application/json",
+      ...headers,
     });
 
     let responseBody = "";

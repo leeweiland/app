@@ -7,7 +7,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        // Override point for customization after application launch.
+        // CallKit + PushKit: has to start at launch, since iOS launches the
+        // app in the background for an incoming-call VoIP push.
+        PraCallManager.shared.start()
         return true
     }
 

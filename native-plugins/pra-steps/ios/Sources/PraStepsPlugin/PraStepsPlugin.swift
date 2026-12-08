@@ -25,7 +25,10 @@ public class PraStepsPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "getDailyHealth", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openAppSettings", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openNotificationSettings", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "backgroundUploadChunk", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "backgroundUploadChunk", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "getVoipToken", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "getPendingCallAction", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "endNativeCall", returnType: CAPPluginReturnPromise)
     ]
     private let pedometer = CMPedometer()
     // ── Chat uploads (upload-queue.js) ───────────────────────────────────
@@ -34,6 +37,33 @@ public class PraStepsPlugin: CAPPlugin, CAPBridgedPlugin {
     // suspended or the phone locked.
     override public func load() {
         PraBackgroundUploader.shared.restore()
+        // CallKit side (PraCallManager in the App target) -> JS.
+        NotificationCenter.default.addObserver(forName: Notification.Name("PraVoipToken"), object: nil, queue: .main) { [weak self] n in
+            self?.notifyListeners("voipToken", data: ["token": n.userInfo?["token"] as? String ?? ""])
+        }
+        NotificationCenter.default.addObserver(forName: Notification.Name("PraCallAction"), object: nil, queue: .main) { [weak self] _ in
+            self?.notifyListeners("callAction", data: [:])
+        }
+    }
+    // ── Incoming calls (CallKit, ios-config/PraCallManager.swift) ────────
+    @objc func getVoipToken(_ call: CAPPluginCall) {
+        call.resolve(["token": UserDefaults.standard.string(forKey: "praVoipToken") ?? ""])
+    }
+    // A call answered on the native ring screen, waiting for the web app
+    // to join it. Handed out once.
+    @objc func getPendingCallAction(_ call: CAPPluginCall) {
+        let pending = UserDefaults.standard.dictionary(forKey: "praCallPending") ?? [:]
+        UserDefaults.standard.removeObject(forKey: "praCallPending")
+        call.resolve(pending)
+    }
+    // The web app took the call over (or answered/declined it in-app):
+    // stop the native ring screen without declining.
+    @objc func endNativeCall(_ call: CAPPluginCall) {
+        let id = call.getString("callId") ?? ""
+        DispatchQueue.main.async {
+            NotificationCenter.default.post(name: Notification.Name("PraEndNativeCall"), object: nil, userInfo: ["callId": id])
+            call.resolve()
+        }
     }
     @objc func backgroundUploadChunk(_ call: CAPPluginCall) {
         guard let urlStr = call.getString("url"), let url = URL(string: urlStr),

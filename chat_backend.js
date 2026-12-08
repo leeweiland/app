@@ -7,7 +7,7 @@ import { readFileSync, writeFileSync, existsSync, createReadStream, createWriteS
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 import { tmpdir } from "os";
-import { randomUUID, randomBytes, scryptSync, timingSafeEqual, createHash } from "crypto";
+import { randomUUID, randomBytes, scryptSync, timingSafeEqual, createHash, createHmac } from "crypto";
 import { request as httpsRequest } from "https";
 import { execFileSync, execFile, spawn } from "child_process";
 import { Readable } from "stream";
@@ -24,7 +24,7 @@ import { getMessaging } from "firebase-admin/messaging";
 import { JSDOM } from "jsdom";
 import ffmpegPath from "ffmpeg-static";
 import { gzipSync } from "zlib";
-import { sendApnsPush, apnsConfigured } from "./apns.js";
+import { sendApnsPush, sendApnsVoipPush, apnsConfigured } from "./apns.js";
 import { logActivity } from "./activity_log_backend.js";
 import * as MessagesDB from "./chat_messages_sqlite.js";
 import { searchYouTube, contentFilterFromUrl, matchesQuery, searchDriveVideos as searchDriveVideosShared } from "./content_library.js";
@@ -44,6 +44,10 @@ const CONVOS_FILE = "chat_conversations.json";
 // chat_messages.json is left on disk as an inert, point-in-time backup;
 // nothing in this file reads or writes it anymore.
 const PUSH_FILE = "chat_push_subscriptions.json";
+// iPhone PushKit VoIP tokens (CallKit ringing), one row per device:
+// { userId, token, apnsToken } -- apnsToken is that same device's regular
+// alert token (if it has one), so its "X is calling" alert push is skipped.
+const VOIP_FILE = "chat_voip_tokens.json";
 const CONFIG_FILE = "chat_admin_config.json";
 
 // ── Quick Start (gamified walkthrough, tutorial.js) ─────────────────────
@@ -5560,6 +5564,7 @@ function expireRingingCalls() {
   for (const c of expired) { c.status = "ended"; c.endedAt = new Date().toISOString(); }
   writeJson(CALLS_FILE, calls);
   expired.forEach(createCallMessage);
+  expired.forEach(c => cancelVoipRing(c));
 }
 setInterval(() => { try { expireRingingCalls(); } catch (e) { console.error("[call expire]", e.message); } }, 10 * 1000);
 function ringCallees(callId, caller) {
@@ -5571,10 +5576,82 @@ function ringCallees(callId, caller) {
   const convo = readJson(CONVOS_FILE, []).find(c => c.id === call.conversationId);
   const callees = convo?.autoGroupType === "student" ? [convo.autoGroupUserId] : call.participantIds;
   const waiting = new Set(callees.filter(id => !call.joinedIds.includes(id) && !call.declinedIds.includes(id)));
-  const targets = subs.filter(s => waiting.has(s.userId));
+  // iPhones on a CallKit build ring with the native call screen instead
+  // (once per call -- CallKit keeps ringing on its own), so they skip the
+  // repeating alert push.
+  const voip = readJson(VOIP_FILE, []).filter(v => waiting.has(v.userId));
+  const callKitApns = new Set(voip.map(v => v.apnsToken).filter(Boolean));
+  ringVoip(call, caller, voip);
+  const targets = subs.filter(s => waiting.has(s.userId) && !(s.nativeToken?.platform === "ios" && callKitApns.has(s.nativeToken.token)));
   sendPushToTargets(targets, {
     title: `${caller.first} ${caller.last}`.trim() + " is calling", body: "Incoming video call. Open the app to answer.", conversationId: call.conversationId, ring: true,
   }).catch(() => {});
+}
+
+// CallKit rings (in memory; a ring only lasts CALL_RING_MS): callId ->
+// [{ userId, token, cancelled }].
+const voipRings = new Map();
+function voipSig(callId, userId) {
+  return createHmac("sha256", voipSecret()).update(`${callId}:${userId}`).digest("hex");
+}
+function voipSecret() {
+  let s = readJson("chat_voip_secret.json", null)?.secret;
+  if (!s) { s = randomBytes(32).toString("hex"); writeJson("chat_voip_secret.json", { secret: s }); }
+  return s;
+}
+function ringVoip(call, caller, voip) {
+  if (!voip.length || !apnsConfigured()) return;
+  const rung = voipRings.get(call.id) || [];
+  voipRings.set(call.id, rung);
+  const convo = readJson(CONVOS_FILE, []).find(c => c.id === call.conversationId);
+  const callerName = convo?.type === "group" && convo.autoGroupType !== "student" && convo.name ? convo.name : (`${caller.first || ""} ${caller.last || ""}`.trim() || "PRA");
+  for (const v of voip) {
+    if (rung.some(r => r.token === v.token)) continue;
+    rung.push({ userId: v.userId, token: v.token, cancelled: false });
+    sendApnsVoipPush(v.token, {
+      kind: "ring", callId: call.id, conversationId: call.conversationId, callerName,
+      userId: v.userId, sig: voipSig(call.id, v.userId), declineUrl: `${APP_PUBLIC_URL}/api/chat/call-native-decline`,
+    }).catch(e => {
+      if (e.status === 400 || e.status === 410) writeJson(VOIP_FILE, readJson(VOIP_FILE, []).filter(x => x.token !== v.token));
+      else console.error("[voip] ring failed", v.userId, e.status || e.message);
+    });
+  }
+}
+// Stops the CallKit ring on phones that are still ringing for a call that
+// was answered, declined, hung up or timed out. Someone who answered or
+// declined on their only iPhone did it on that phone, so it isn't sent
+// there (CallKit already stopped). onlyUserId: just that person's phones
+// (they answered/declined on one of them, the call itself goes on).
+function cancelVoipRing(call, onlyUserId) {
+  const rung = voipRings.get(call.id);
+  if (!rung) return;
+  for (const r of rung) {
+    if (r.cancelled || (onlyUserId && r.userId !== onlyUserId)) continue;
+    const acted = call.joinedIds.includes(r.userId) || call.declinedIds.includes(r.userId);
+    if (acted && rung.filter(x => x.userId === r.userId).length === 1) { r.cancelled = true; continue; }
+    r.cancelled = true;
+    sendApnsVoipPush(r.token, {
+      kind: "cancel", callId: call.id, conversationId: call.conversationId,
+      reason: call.status === "active" ? "answeredElsewhere" : "remoteEnded",
+    }).catch(() => {});
+  }
+  if (!onlyUserId) setTimeout(() => voipRings.delete(call.id), 5 * 60 * 1000);
+}
+function declineCall(calls, call, userId) {
+  if (!call.declinedIds.includes(userId)) call.declinedIds.push(userId);
+  // Everyone who was ever offered the call (everyone but whoever
+  // started it) has now turned it down -- nobody's left who could
+  // still pick up, so it's over, not just quieter.
+  const targets = call.participantIds.filter(id => id !== call.initiatorId);
+  if (call.status === "ringing" && targets.every(id => call.declinedIds.includes(id))) {
+    call.status = "declined"; call.endedAt = new Date().toISOString();
+    writeJson(CALLS_FILE, calls);
+    createCallMessage(call); // never reached "active" -- always "missed", nothing to record
+    cancelVoipRing(call);
+  } else {
+    writeJson(CALLS_FILE, calls);
+    cancelVoipRing(call, userId);
+  }
 }
 
 function findOpenCall(conversationId) {
@@ -7031,6 +7108,20 @@ export async function handleChatRequest(req, res, url) {
     return true;
   }
 
+  // Decline tapped on the iPhone's native CallKit ring screen. The app's
+  // web view (and its login cookie) may not even be running then, so the
+  // ring push carries a per-call, per-person signature instead.
+  if (p === "/api/chat/call-native-decline" && req.method === "POST") {
+    const { callId, userId, sig } = await readJsonBody(req).catch(() => ({}));
+    const good = typeof sig === "string" && sig.length === 64 && callId && userId
+      && timingSafeEqual(Buffer.from(sig), Buffer.from(voipSig(String(callId), String(userId))));
+    if (!good) return sendJson(res, 403, { error: "Bad signature" });
+    const calls = readJson(CALLS_FILE, []);
+    const call = calls.find(c => c.id === callId);
+    if (call && call.status === "ringing" && call.participantIds.includes(userId)) declineCall(calls, call, userId);
+    return sendJson(res, 200, { ok: true });
+  }
+
   // Everything below requires a logged-in user.
   if (p.startsWith("/api/chat/") || p.startsWith("/api/admin/")) {
     const user = getSessionUser(req);
@@ -7045,7 +7136,7 @@ export async function handleChatRequest(req, res, url) {
         || p === `/api/chat/training-protocol/${own}` || p === "/api/chat/training-protocol/video-error"
         || p === `/api/chat/protocol-program/${own}`
         || p.startsWith("/api/chat/profile/")
-        || ["/api/chat/push-subscribe", "/api/chat/push-subscribe-native", "/api/chat/vapid-public-key", "/api/chat/active-conversation",
+        || ["/api/chat/push-subscribe", "/api/chat/push-subscribe-native", "/api/chat/push-voip", "/api/chat/vapid-public-key", "/api/chat/active-conversation",
           "/api/chat/block", "/api/chat/unblock", "/api/chat/blocked", "/api/chat/report", "/api/chat/gifs"].includes(p);
       // Anything switched on for Trainees in User Management > Access.
       const acc = accessFor(user);
@@ -9192,6 +9283,16 @@ export async function handleChatRequest(req, res, url) {
       return sendJson(res, 200, { ok: true });
     }
 
+    // iPhone PushKit VoIP token (CallKit builds) -- see VOIP_FILE.
+    if (p === "/api/chat/push-voip" && req.method === "POST") {
+      const { voipToken, apnsToken } = await readJsonBody(req);
+      if (!voipToken || !/^[0-9a-f]{32,200}$/i.test(voipToken)) return sendJson(res, 400, { error: "voipToken required" });
+      const rows = readJson(VOIP_FILE, []).filter(v => v.token !== voipToken && !(apnsToken && v.apnsToken === apnsToken));
+      rows.push({ userId: user.id, token: voipToken, apnsToken: apnsToken || null, createdAt: new Date().toISOString() });
+      writeJson(VOIP_FILE, rows);
+      return sendJson(res, 200, { ok: true });
+    }
+
     // Reported by the client whenever the conversation it's actively
     // showing changes (opened, closed, or the app itself backgrounds/
     // foregrounds) — see activeConversations/notifyParticipants above.
@@ -9741,6 +9842,7 @@ export async function handleChatRequest(req, res, url) {
           if (!call.joinedIds.includes(user.id)) call.joinedIds.push(user.id);
           if (call.status === "ringing" && (call.joinedIds.length >= 2 || call.selfTest)) { call.status = "active"; call.startedAt = new Date().toISOString(); }
           writeJson(CALLS_FILE, calls);
+          cancelVoipRing(call, call.status === "active" ? undefined : user.id);
           try {
             const token = await createDailyMeetingToken(call.dailyRoomName, user.id, `${user.first} ${user.last}`, user.id === call.initiatorId);
             return sendJson(res, 200, { call: publicCall(call), token });
@@ -9751,18 +9853,7 @@ export async function handleChatRequest(req, res, url) {
         }
 
         if (action === "decline") {
-          if (!call.declinedIds.includes(user.id)) call.declinedIds.push(user.id);
-          // Everyone who was ever offered the call (everyone but whoever
-          // started it) has now turned it down -- nobody's left who could
-          // still pick up, so it's over, not just quieter.
-          const targets = call.participantIds.filter(id => id !== call.initiatorId);
-          if (call.status === "ringing" && targets.every(id => call.declinedIds.includes(id))) {
-            call.status = "declined"; call.endedAt = new Date().toISOString();
-            writeJson(CALLS_FILE, calls);
-            createCallMessage(call); // never reached "active" -- always "missed", nothing to record
-          } else {
-            writeJson(CALLS_FILE, calls);
-          }
+          declineCall(calls, call, user.id);
           return sendJson(res, 200, { call: publicCall(call) });
         }
 
@@ -9772,6 +9863,7 @@ export async function handleChatRequest(req, res, url) {
             call.status = "ended"; call.endedAt = new Date().toISOString();
             writeJson(CALLS_FILE, calls);
             createCallMessage(call);
+            cancelVoipRing(call);
             if (call.startedAt && !call.selfTest) archiveCallRecording(call); // fire-and-forget, see its own comment
           } else {
             writeJson(CALLS_FILE, calls);
