@@ -7274,7 +7274,7 @@ function mkMarkPicked() {
     } else if (v.source === 'youtube' && v.id) {
       box.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(v.id)}?autoplay=1&mute=1&controls=0&disablekb=1&fs=0&iv_load_policy=3&modestbranding=1&playsinline=1&rel=0&enablejsapi=1&origin=${encodeURIComponent(location.origin)}" allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin"></iframe><div class="mk-yt-shield"></div>`;
       const fr = box.querySelector('iframe');
-      let t = 0, d = v.durationSec || 0;
+      let t = 0, d = v.durationSec || 0, st = -1;
       const cmd = (func, args) => { try { fr.contentWindow.postMessage(JSON.stringify({ event: 'command', func, args: args || [] }), '*'); } catch {} };
       fr.addEventListener('load', () => { try { fr.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1 }), '*'); } catch {} });
       onMsg = (e) => {
@@ -7283,11 +7283,19 @@ function mkMarkPicked() {
         const info = m && m.info;
         if (info && typeof info.currentTime === 'number') t = info.currentTime;
         if (info && info.duration) d = info.duration;
+        if (info && typeof info.playerState === 'number') st = info.playerState;
         paint();
       };
       window.addEventListener('message', onMsg);
       let seekT = null;
-      player = { dur: () => d, now: () => t, seek: (x) => { seekT = x; t = x; cmd('seekTo', [x, false]); }, done: () => { if (seekT != null) cmd('seekTo', [seekT, true]); seekT = null; } }; // no playVideo: it flashes YouTube's big play/pause icon
+      // Dragging only moves the bar; YouTube gets one seek on release, and a
+      // play only if it actually stopped (a play while already playing
+      // flashes its big play/pause icon).
+      player = { dur: () => d, now: () => t, seek: (x) => { seekT = x; t = x; }, done: () => {
+        if (seekT == null) return;
+        cmd('seekTo', [seekT, true]); seekT = null;
+        setTimeout(() => { if (st !== 1 && st !== 3) cmd('playVideo'); }, 900);
+      } };
     } else return;
     box.insertAdjacentHTML('beforeend', '<div class="mk-scrub"><div class="mk-scrub-fill"></div></div>');
     const bar = box.querySelector('.mk-scrub'), fill = bar.firstElementChild;
