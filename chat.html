@@ -743,7 +743,10 @@
   .mk-hover video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
   /* YouTube's own title/buttons sit in the cropped band above and below. */
   .mk-hover iframe { position: absolute; left: 0; width: 100%; top: -60px; height: calc(100% + 120px); border: 0; pointer-events: none; }
-  .mk-yt-shield { position: absolute; inset: 0; z-index: 1; }
+  .mk-yt-shield { position: absolute; inset: 0; z-index: 1; background: #000; }
+  .mk-yt-shield img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .mk-yt-shield.clear { background: transparent; }
+  .mk-yt-shield.clear img { display: none; }
   .mk-hover .vc-sb { z-index: 1; }
   .mk-video-thumb:has(.mk-hover) .mk-video-dur, .mk-video-thumb:has(.mk-hover) .mk-video-badge, .mk-video-thumb:has(.mk-hover) .mk-video-short { display: none; }
   .mk-scrub { position: absolute; left: 0; right: 0; bottom: 0; height: 16px; z-index: 3; cursor: pointer; }
@@ -7273,7 +7276,11 @@ function mkMarkPicked() {
       player = { dur: () => vid.duration || 0, now: () => vid.currentTime, seek: (t) => vcScrubTo(vid, t), done: () => vcSettle(vid) };
     } else if (v.source === 'youtube' && v.id) {
       const ytSrc = (from) => `https://www.youtube-nocookie.com/embed/${encodeURIComponent(v.id)}?autoplay=1&mute=1&controls=0&disablekb=1&fs=0&iv_load_policy=3&modestbranding=1&playsinline=1&rel=0&enablejsapi=1&start=${Math.floor(from || 0)}&origin=${encodeURIComponent(location.origin)}`;
-      box.innerHTML = `<iframe src="${ytSrc(0)}" allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin"></iframe><div class="mk-yt-shield"></div>`;
+      // The card's own thumbnail covers YouTube's player until it reports
+      // playing, so its start-up spinner and play/pause icon never show.
+      box.innerHTML = `<iframe src="${ytSrc(0)}" allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin"></iframe><div class="mk-yt-shield">${v.thumb ? `<img src="${escapeHtml(v.thumb)}" referrerpolicy="no-referrer" alt=""/>` : ''}</div>`;
+      const cover = box.querySelector('.mk-yt-shield');
+      let uncover = null;
       const fr = box.querySelector('iframe');
       let t = 0, d = v.durationSec || 0, st = -1;
       const cmd = (func, args) => { try { fr.contentWindow.postMessage(JSON.stringify({ event: 'command', func, args: args || [] }), '*'); } catch {} };
@@ -7284,7 +7291,11 @@ function mkMarkPicked() {
         const info = m && m.info;
         if (info && typeof info.currentTime === 'number') t = info.currentTime;
         if (info && info.duration) d = info.duration;
-        if (info && typeof info.playerState === 'number') st = info.playerState;
+        if (info && typeof info.playerState === 'number') {
+          st = info.playerState;
+          if (st === 1 && !cover.classList.contains('clear') && !uncover) uncover = setTimeout(() => { cover.classList.add('clear'); uncover = null; }, 700);
+          if (st !== 1 && uncover) { clearTimeout(uncover); uncover = null; }
+        }
         paint();
       };
       window.addEventListener('message', onMsg);
@@ -7294,7 +7305,7 @@ function mkMarkPicked() {
       // flashed its big play/pause icon).
       player = { dur: () => d, now: () => t, seek: (x) => { seekT = x; t = x; }, done: () => {
         if (seekT == null) return;
-        t = seekT; fr.src = ytSrc(seekT); seekT = null;
+        t = seekT; cover.classList.remove('clear'); fr.src = ytSrc(seekT); seekT = null;
       } };
     } else return;
     box.insertAdjacentHTML('beforeend', '<div class="mk-scrub"><div class="mk-scrub-fill"></div></div>');
