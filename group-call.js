@@ -32,6 +32,7 @@
     share: '<rect x="2.5" y="4" width="19" height="13" rx="2" stroke="currentColor" stroke-width="1.7"/><path d="M8 21h8M12 17v4M12 13.5V7.5m-3 3 3-3 3 3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>',
     lock: '<rect x="5" y="10.5" width="14" height="10" rx="2" stroke="currentColor" stroke-width="1.7"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" stroke="currentColor" stroke-width="1.7"/>',
     unlock: '<rect x="5" y="10.5" width="14" height="10" rx="2" stroke="currentColor" stroke-width="1.7"/><path d="M8 10.5V8a4 4 0 0 1 7.6-1.7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>',
+    switchCam: '<path d="M4 8a8 8 0 0 1 13.5-4.5L20 6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M20 3v4h-4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 16a8 8 0 0 1-13.5 4.5L4 18" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M4 21v-4h4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>',
     min: '<path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     end: '<path d="M4 14c5.5-4.7 10.5-4.7 16 0" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><path d="M9 14.3l-1.4 3.4a1 1 0 0 0 .5 1.3c1 .4 2.6.8 3.9.8s2.9-.4 3.9-.8a1 1 0 0 0 .5-1.3L15 14.3" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/>',
     gallery: '<rect x="3" y="3.5" width="8" height="7" rx="1.5" stroke="currentColor" stroke-width="1.7"/><rect x="13" y="3.5" width="8" height="7" rx="1.5" stroke="currentColor" stroke-width="1.7"/><rect x="3" y="13.5" width="8" height="7" rx="1.5" stroke="currentColor" stroke-width="1.7"/><rect x="13" y="13.5" width="8" height="7" rx="1.5" stroke="currentColor" stroke-width="1.7"/>',
@@ -498,6 +499,7 @@
     const b = [];
     b.push(btn('mic', micOn ? 'mic' : 'micOff', micLocked() ? 'Muted by host' : (micOn ? 'Mute' : 'Unmute'), micOn ? '' : 'off', micLocked() ? 'disabled' : ''));
     b.push(btn('cam', camOn ? 'cam' : 'camOff', camLocked() ? 'Camera off' : (camOn ? 'Stop video' : 'Start video'), camOn ? '' : 'off', camLocked() ? 'disabled' : ''));
+    b.push(btn('devices', 'switchCam', 'Camera'));
     if (!amHost()) b.push(btn('hand', 'hand', myHand ? 'Lower hand' : 'Raise hand', myHand ? 'handup' : ''));
     if (amHost() && navigator.mediaDevices?.getDisplayMedia) b.push(btn('share', 'share', sharing ? 'Stop share' : 'Share screen', sharing ? 'on' : ''));
     if (chatVisible()) b.push(btn('chat', 'chat', 'Chat', sideOpen && sideTab === 'chat' ? 'on' : '').replace('</button>', `<i class="gc-badge${unreadChat ? ' show' : ''}">${unreadChat > 99 ? '99+' : unreadChat}</i></button>`));
@@ -522,6 +524,7 @@
     else if (k === 'share') {
       try { if (sharing) daily.stopScreenShare(); else daily.startScreenShare(); } catch {}
     }
+    else if (k === 'devices') deviceMenu(b);
     else if (k === 'chat') openSide('chat');
     else if (k === 'people') openSide('people');
     else if (k === 'lock') {
@@ -559,6 +562,47 @@
   $('gcNext').onclick = () => { page += 1; layout(); };
   $('gcStripRow').addEventListener('scroll', () => { clearTimeout(layout._s); layout._s = setTimeout(layout, 250); }, { passive: true });
   window.addEventListener('resize', () => { if (joined) { clearTimeout(layout._r); layout._r = setTimeout(layout, 150); } });
+
+  // ── Camera / mic picker (remembered for the next call) ──
+  const DEV_KEY = 'pra_gc_devices';
+  async function deviceMenu(anchor) {
+    if (!daily) return;
+    let devices = [], cur = {};
+    try {
+      const [{ devices: d }, inputs] = await Promise.all([daily.enumerateDevices(), daily.getInputDevices()]);
+      devices = d || []; cur = inputs || {};
+    } catch {}
+    const cams = devices.filter(d => d.kind === 'videoinput');
+    const mics = devices.filter(d => d.kind === 'audioinput' && d.deviceId !== 'default' && d.deviceId !== 'communications');
+    const items = [
+      ...cams.map((d, i) => ({ group: 'Camera', value: 'v:' + d.deviceId, label: d.label || `Camera ${i + 1}`, selected: d.deviceId === cur.camera?.deviceId })),
+      ...mics.map((d, i) => ({ group: 'Microphone', value: 'a:' + d.deviceId, label: d.label || `Microphone ${i + 1}`, selected: d.deviceId === cur.mic?.deviceId })),
+    ];
+    if (!items.length) { toast('No cameras found. Check camera permission.'); return; }
+    window.PRAMenu?.open(anchor, { items, onPick: async (it) => {
+      const kind = it.value.slice(0, 1), id = it.value.slice(2);
+      try {
+        await daily.setInputDevicesAsync(kind === 'v' ? { videoDeviceId: id } : { audioDeviceId: id });
+        let saved = {}; try { saved = JSON.parse(localStorage.getItem(DEV_KEY) || '{}'); } catch {}
+        saved[kind === 'v' ? 'videoDeviceId' : 'audioDeviceId'] = id;
+        try { localStorage.setItem(DEV_KEY, JSON.stringify(saved)); } catch {}
+        if (kind === 'v' && !camOn && !camLocked()) setCam(true);
+        toast(`Using ${it.label}`);
+      } catch (e) { console.error('[gc] switch device', e); toast('Could not switch to that device'); }
+    } });
+  }
+  async function applySavedDevices() {
+    let saved = {}; try { saved = JSON.parse(localStorage.getItem(DEV_KEY) || '{}'); } catch {}
+    if (!saved.videoDeviceId && !saved.audioDeviceId) return;
+    try {
+      const { devices } = await daily.enumerateDevices();
+      const has = (id) => id && devices.some(d => d.deviceId === id);
+      const patch = {};
+      if (has(saved.videoDeviceId)) patch.videoDeviceId = saved.videoDeviceId;
+      if (has(saved.audioDeviceId)) patch.audioDeviceId = saved.audioDeviceId;
+      if (Object.keys(patch).length) await daily.setInputDevicesAsync(patch);
+    } catch {}
+  }
 
   // ── Per-person host menu (tiles + People list) ──
   function personMenu(anchor, sid) {
@@ -764,6 +808,7 @@
     }
     joined = true;
     micOn = !startMuted;
+    applySavedDevices();
     $('gcSub').textContent = gcStaff ? 'You are a host' : '';
     let sess = readSession();
     if (!sess || !Object.keys(sess).length) {
