@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PRA Teleprompter</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Aldrich&family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+  :root {
+    --black: #000; --panel: #101014; --panel-2: #16161c; --border: #26262e;
+    --white: #fff; --dim: #9a9aa5; --blue: #009bff; --blue-glow: rgba(0,155,255,.55); --blue-dim: rgba(0,155,255,.12);
+    --red: #ff3b4a;
+    --font: 'Century Gothic', 'Poppins', 'Trebuchet MS', sans-serif;
+    --font2: 'Aldrich', 'Century Gothic', 'Poppins', sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--black); color: var(--white); font-family: var(--font); font-weight: 600; }
+  .bg { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+  .bg span { position: absolute; border-radius: 50%; filter: blur(90px); opacity: .35; background: var(--blue); animation: drift 22s ease-in-out infinite alternate; }
+  .bg span:nth-child(1) { width: 520px; height: 520px; left: -160px; top: -200px; }
+  .bg span:nth-child(2) { width: 420px; height: 420px; right: -140px; bottom: -160px; opacity: .22; animation-duration: 28s; }
+  @keyframes drift { to { transform: translate(80px, 60px) scale(1.15); } }
+
+  header { display: flex; align-items: center; gap: 14px; padding: 16px 22px; border-bottom: 1px solid var(--border); background: rgba(0,0,0,.55); backdrop-filter: blur(10px); position: sticky; top: 0; z-index: 5; }
+  .logo { font-family: var(--font2); font-size: 1.15rem; letter-spacing: .08em; text-shadow: 0 0 14px var(--blue-glow); }
+  .logo b { color: var(--blue); font-weight: 400; }
+  header .grow { flex: 1; }
+  button { font-family: var(--font2); font-size: .78rem; letter-spacing: .06em; text-transform: uppercase; border: 1px solid var(--border); background: var(--panel-2); color: var(--white); padding: 9px 14px; border-radius: 10px; cursor: pointer; transition: .15s; }
+  button:hover { border-color: var(--blue); box-shadow: 0 0 12px var(--blue-dim); }
+  button.primary { background: var(--blue); border-color: var(--blue); color: #fff; box-shadow: 0 0 16px var(--blue-glow); }
+  button.primary:hover { filter: brightness(1.1); }
+  button.danger:hover { border-color: var(--red); color: var(--red); box-shadow: none; }
+
+  main { display: grid; grid-template-columns: 300px 1fr; height: calc(100vh - 63px); }
+  aside { border-right: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; background: rgba(16,16,20,.6); }
+  .side-top { padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+  .side-top .row { display: flex; gap: 8px; }
+  .side-top .row button { flex: 1; }
+  input.search { width: 100%; background: var(--black); border: 1px solid var(--border); color: var(--white); border-radius: 10px; padding: 10px 12px; font-family: var(--font); font-size: .9rem; outline: none; }
+  input.search:focus { border-color: var(--blue); }
+  .list { overflow-y: auto; flex: 1; padding: 0 8px 14px; }
+  .item { padding: 12px 12px; border-radius: 10px; cursor: pointer; border: 1px solid transparent; margin-bottom: 4px; }
+  .item:hover { background: var(--panel-2); }
+  .item.active { border-color: var(--blue); background: var(--blue-dim); box-shadow: 0 0 14px var(--blue-dim); }
+  .item .t { font-weight: 700; font-size: .95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item .m { font-family: var(--font2); font-size: .66rem; color: var(--dim); margin-top: 4px; letter-spacing: .04em; }
+  .empty { color: var(--dim); font-size: .85rem; padding: 20px 12px; text-align: center; }
+
+  section.editor { display: flex; flex-direction: column; min-height: 0; padding: 22px 28px 18px; gap: 12px; }
+  .title-in { background: transparent; border: none; border-bottom: 1px solid var(--border); color: var(--white); font-family: var(--font); font-weight: 700; font-size: 1.7rem; padding: 6px 0 10px; outline: none; width: 100%; }
+  .title-in:focus { border-bottom-color: var(--blue); }
+  textarea { flex: 1; min-height: 0; resize: none; background: rgba(10,10,13,.75); border: 1px solid var(--border); border-radius: 14px; color: var(--white); font-family: var(--font); font-weight: 600; font-size: 1.25rem; line-height: 1.55; padding: 22px 24px; outline: none; }
+  textarea:focus { border-color: var(--blue); box-shadow: 0 0 18px var(--blue-dim); }
+  .bar { display: flex; align-items: center; gap: 14px; font-family: var(--font2); font-size: .72rem; color: var(--dim); letter-spacing: .05em; }
+  .bar .grow { flex: 1; }
+  .saved { color: var(--blue); }
+  .placeholder { margin: auto; text-align: center; color: var(--dim); max-width: 420px; line-height: 1.6; }
+  .placeholder h2 { color: var(--white); font-size: 1.3rem; margin: 0 0 8px; }
+
+  .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,.75); display: none; align-items: center; justify-content: center; z-index: 20; padding: 16px; }
+  .modal-bg.show { display: flex; }
+  .modal { background: var(--panel); border: 1px solid var(--border); border-radius: 18px; padding: 26px; max-width: 420px; width: 100%; text-align: center; box-shadow: 0 0 40px var(--blue-dim); }
+  .modal h3 { font-family: var(--font2); letter-spacing: .06em; margin: 0 0 6px; }
+  .modal p { color: var(--dim); font-size: .88rem; line-height: 1.5; margin: 6px 0 16px; }
+  #qr { background: #fff; padding: 14px; border-radius: 12px; display: inline-block; }
+  .lock { max-width: 380px; margin: 18vh auto 0; text-align: center; padding: 0 16px; }
+  .lock input { width: 100%; margin: 14px 0; }
+
+  @media (max-width: 760px) {
+    main { grid-template-columns: 1fr; height: auto; }
+    aside { border-right: none; border-bottom: 1px solid var(--border); max-height: 38vh; }
+    section.editor { padding: 16px; min-height: 62vh; }
+    textarea { min-height: 50vh; font-size: 1.05rem; padding: 16px; }
+    header { padding: 12px 16px; }
+    .hide-sm { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="bg"><span></span><span></span></div>
+<header>
+  <div class="logo">PRA <b>TELEPROMPTER</b></div>
+  <div class="grow"></div>
+  <button id="connectBtn">Connect iPhone</button>
+</header>
+
+<div id="lock" class="lock" style="display:none">
+  <h2 style="font-family:var(--font2);letter-spacing:.06em">LOCKED</h2>
+  <p style="color:var(--dim)">Open your teleprompter link, or paste the access key.</p>
+  <input id="keyIn" class="search" placeholder="Access key" autocomplete="off">
+  <button class="primary" id="keyGo">Unlock</button>
+</div>
+
+<main id="app" style="display:none">
+  <aside>
+    <div class="side-top">
+      <div class="row">
+        <button class="primary" id="newBtn">+ New</button>
+        <button id="clipBtn" title="Copy your Google Doc, then click">Paste new</button>
+      </div>
+      <input class="search" id="search" placeholder="Search scripts">
+    </div>
+    <div class="list" id="list"></div>
+  </aside>
+  <section class="editor" id="editor">
+    <div class="placeholder" id="ph">
+      <h2>Pick a script or make a new one</h2>
+      Copy your Google Doc, click <b style="color:var(--blue)">Paste new</b>, and it's on your phone under Scripts.
+    </div>
+  </section>
+</main>
+
+<div class="modal-bg" id="connectModal">
+  <div class="modal">
+    <h3>CONNECT IPHONE</h3>
+    <p>Point your iPhone camera at this code and tap the banner. The PRA Teleprompter app opens and syncs your scripts.</p>
+    <div id="qr"></div>
+    <p style="margin-top:16px">Already on your phone? <a id="phoneLink" style="color:var(--blue)" href="#">Open in the app</a></p>
+    <button id="closeModal">Close</button>
+  </div>
+</div>
+
+<script>
+const LS_KEY = "praTpKey";
+let KEY = "";
+try {
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get("k")) { localStorage.setItem(LS_KEY, h.get("k")); history.replaceState(null, "", location.pathname); }
+  KEY = localStorage.getItem(LS_KEY) || "";
+} catch {}
+
+const $ = (id) => document.getElementById(id);
+let scripts = [];          // all non-deleted, newest first
+let current = null;        // script being edited
+let dirty = false, saveTimer = null;
+const PLACEHOLDER = document.getElementById("editor").innerHTML;
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, { ...opts, headers: { "Content-Type": "application/json", Authorization: "Bearer " + KEY, ...(opts.headers || {}) } });
+  if (r.status === 401) { showLock(); throw new Error("unauthorized"); }
+  return r.json();
+}
+
+function showLock() { $("lock").style.display = "block"; $("app").style.display = "none"; }
+function showApp() { $("lock").style.display = "none"; $("app").style.display = "grid"; }
+
+$("keyGo").onclick = () => { KEY = $("keyIn").value.trim(); try { localStorage.setItem(LS_KEY, KEY); } catch {} boot(); };
+
+const words = (t) => (t.trim().match(/\S+/g) || []).length;
+const readTime = (w) => { const s = Math.round(w / 140 * 60); return s < 60 ? s + "s" : Math.floor(s / 60) + "m " + String(s % 60).padStart(2, "0") + "s"; };
+const ago = (t) => { const d = (Date.now() - t) / 1000; if (d < 60) return "just now"; if (d < 3600) return Math.floor(d / 60) + "m ago"; if (d < 86400) return Math.floor(d / 3600) + "h ago"; return new Date(t).toLocaleDateString(); };
+const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)).toUpperCase();
+
+async function load() {
+  const r = await api("/api/scripts");
+  scripts = r.scripts.filter((s) => !s.deleted);
+  if (current) {
+    const fresh = scripts.find((s) => s.id === current.id);
+    if (!fresh) { current = null; renderEditor(); }
+    else if (!dirty && fresh.updatedAt > current.updatedAt) { current = fresh; renderEditor(); }
+  }
+  renderList();
+}
+
+function renderList() {
+  const q = $("search").value.trim().toLowerCase();
+  const list = scripts.filter((s) => !q || s.title.toLowerCase().includes(q) || s.body.toLowerCase().includes(q));
+  $("list").innerHTML = list.length ? "" : `<div class="empty">${q ? "No matches" : "No scripts yet"}</div>`;
+  for (const s of list) {
+    const d = document.createElement("div");
+    d.className = "item" + (current && current.id === s.id ? " active" : "");
+    const w = words(s.body);
+    d.innerHTML = `<div class="t"></div><div class="m">${w} WORDS · ${readTime(w)} · ${ago(s.updatedAt).toUpperCase()}</div>`;
+    d.querySelector(".t").textContent = s.title || "Untitled";
+    d.onclick = () => open(s.id);
+    $("list").appendChild(d);
+  }
+}
+
+function open(id) {
+  flush();
+  current = scripts.find((s) => s.id === id) || null;
+  renderEditor(); renderList();
+}
+
+function renderEditor() {
+  const ed = $("editor");
+  if (!current) { ed.innerHTML = PLACEHOLDER; return; }
+  ed.innerHTML = `
+    <input class="title-in" id="title" placeholder="Title">
+    <textarea id="body" placeholder="Paste your script here"></textarea>
+    <div class="bar"><span id="stats"></span><span class="grow"></span><span id="status" class="saved">SAVED</span><button class="danger" id="delBtn">Delete</button></div>`;
+  $("title").value = current.title; $("body").value = current.body;
+  $("title").oninput = $("body").oninput = edited;
+  $("delBtn").onclick = del;
+  stats();
+}
+
+function stats() { const w = words($("body").value); $("stats").textContent = `${w} WORDS · ~${readTime(w)} AT 140 WPM`; }
+
+function edited() {
+  dirty = true; $("status").textContent = "EDITING…"; stats();
+  clearTimeout(saveTimer); saveTimer = setTimeout(flush, 700);
+}
+
+async function flush() {
+  clearTimeout(saveTimer);
+  if (!dirty || !current) return;
+  dirty = false;
+  current.title = $("title")?.value ?? current.title;
+  current.body = $("body")?.value ?? current.body;
+  current.updatedAt = Date.now();
+  const s = { ...current };
+  try {
+    const r = await api("/api/scripts/" + s.id, { method: "PUT", body: JSON.stringify(s) });
+    const i = scripts.findIndex((x) => x.id === s.id);
+    if (i >= 0) scripts[i] = r.script; else scripts.unshift(r.script);
+    scripts.sort((a, b) => b.updatedAt - a.updatedAt);
+    if ($("status")) $("status").textContent = "SAVED";
+    renderList();
+  } catch { dirty = true; if ($("status")) $("status").textContent = "NOT SAVED — RETRYING"; saveTimer = setTimeout(flush, 3000); }
+}
+
+async function create(title, body) {
+  flush();
+  const now = Date.now();
+  const s = { id: uuid(), title, body, createdAt: now, updatedAt: now };
+  const r = await api("/api/scripts/" + s.id, { method: "PUT", body: JSON.stringify(s) });
+  scripts.unshift(r.script); current = r.script;
+  renderList(); renderEditor();
+  $(title ? "body" : "title").focus();
+}
+
+async function del() {
+  if (!current || !confirm(`Delete "${current.title || "Untitled"}"?`)) return;
+  const id = current.id; current = null; dirty = false;
+  await api("/api/scripts/" + id, { method: "DELETE" });
+  scripts = scripts.filter((s) => s.id !== id);
+  renderList(); renderEditor();
+}
+
+$("newBtn").onclick = () => create("", "");
+$("clipBtn").onclick = async () => {
+  let text = "";
+  try { text = await navigator.clipboard.readText(); } catch { alert("Allow clipboard access, or click + New and paste with Ctrl+V."); return; }
+  text = text.replace(/\r\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  if (!text) { alert("Clipboard is empty. Copy your Google Doc first."); return; }
+  const first = text.split("\n")[0].trim();
+  const title = first.length <= 80 ? first : first.slice(0, 60) + "…";
+  const body = first.length <= 80 ? text.split("\n").slice(1).join("\n").trim() : text;
+  create(title, body || text);
+};
+$("search").oninput = renderList;
+
+const appLink = () => `prateleprompter://connect?k=${encodeURIComponent(KEY)}&u=${encodeURIComponent(location.origin)}`;
+$("connectBtn").onclick = () => {
+  $("qr").innerHTML = "";
+  new QRCode($("qr"), { text: appLink(), width: 220, height: 220, correctLevel: QRCode.CorrectLevel.M });
+  $("phoneLink").href = appLink();
+  $("connectModal").classList.add("show");
+};
+$("closeModal").onclick = () => $("connectModal").classList.remove("show");
+
+window.addEventListener("focus", () => { if (KEY) load().catch(() => {}); });
+window.addEventListener("beforeunload", flush);
+document.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); flush(); } });
+
+async function boot() {
+  if (!KEY) return showLock();
+  try { await load(); showApp(); } catch {}
+}
+boot();
+</script>
+</body>
+</html>

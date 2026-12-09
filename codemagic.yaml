@@ -1,0 +1,44 @@
+workflows:
+  teleprompter-ios:
+    name: PRA Teleprompter iOS
+    max_build_duration: 45
+    integrations:
+      app_store_connect: app
+    environment:
+      groups:
+        - ios-signing
+      xcode: latest
+    scripts:
+      - name: Generate Xcode project
+        script: |
+          brew install xcodegen
+          cd ios
+          export BUILD_NUMBER=$(date +%s)
+          xcodegen generate
+      - name: Initialize keychain
+        script: keychain initialize
+      - name: Fetch signing files
+        script: |
+          echo "$CERTIFICATE_PRIVATE_KEY_B64" | openssl base64 -d -A -out /tmp/cert_key.pem
+          app-store-connect bundle-ids create com.pacificrimathletics.teleprompter --name "PRA Teleprompter" --platform IOS || echo "bundle id exists"
+          app-store-connect fetch-signing-files com.pacificrimathletics.teleprompter \
+            --type IOS_APP_STORE \
+            --certificate-key @file:/tmp/cert_key.pem \
+            --create
+      - name: Add certificates to keychain
+        script: keychain add-certificates
+      - name: Set up code signing
+        script: xcode-project use-profiles --project ios/PRATeleprompter.xcodeproj
+      - name: Build IPA
+        script: |
+          xcode-project build-ipa \
+            --project ios/PRATeleprompter.xcodeproj \
+            --scheme PRATeleprompter \
+            --config Release
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: false
