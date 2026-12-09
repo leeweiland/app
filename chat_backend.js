@@ -6295,6 +6295,366 @@ if (process.env.RAILWAY_VOLUME_MOUNT_PATH) {
   }, 60000);
 }
 
+// ── Group Calls (FlipSide webinar, Lee 2026-12-08) ──────────────────────
+// Staff pick many chats/groups (bulk select) -> Group Call. One Daily room
+// for everyone; a "Group Call" card lands in every picked chat with a Join
+// button (green while live). Can be scheduled: a reminder push 10 minutes
+// before, and the room opens on its own at the time. Live controls (layout,
+// speaker, mics, cameras, chat on/off, co-hosts) ride in Daily's meeting
+// session state, set by staff clients; the server owns what must hold even
+// against a stale client: who may join, lock, removed people, and whether
+// students may post in the call chat. After the call: the recording + AI
+// notes go into every group that had someone on the call, and the host's
+// "(You)" thread gets the attendance list + chat transcript.
+const GC_FILE = "chat_group_calls.json";
+const GC_REMIND_MS = 10 * 60 * 1000;
+const GC_MAX_MS = 5 * 60 * 60 * 1000;
+const DEFAULT_GROUP_CALL_SUMMARY_PROMPT = "You are a supportive movement/gymnastics coach's assistant. You'll be given the transcript of a live GROUP coaching call (a class/webinar with many students). Write short, warm notes for everyone who was on it as 4-8 bullet points: the main things taught, the key cues and drills worth remembering, any answers to student questions that apply to everyone, and what to practice before next time. Positive and motivating, never critical or clinical. Don't name individual students, don't mention that this came from a transcript or recording. Keep it under 170 words.";
+function readGroupCalls() { return readJson(GC_FILE, []); }
+function writeGroupCalls(list) { writeJson(GC_FILE, list); }
+function updateGroupCall(id, fn) {
+  const list = readGroupCalls();
+  const gc = list.find(g => g.id === id);
+  if (!gc) return null;
+  fn(gc);
+  writeGroupCalls(list);
+  return gc;
+}
+function publicGroupCall(gc, user) {
+  if (!gc) return null;
+  const { dailyRoomName, chat, removedIds, ...rest } = gc;
+  return { ...rest, chatCount: (chat || []).length, isStaffViewer: !!(user && isStaff(user)) };
+}
+// Everyone a Group Call is for: every member of every picked chat.
+function groupCallMemberIds(gc) {
+  const convos = readJson(CONVOS_FILE, []);
+  const ids = new Set();
+  for (const cid of gc.convoIds || []) for (const id of (convos.find(c => c.id === cid)?.participantIds || [])) ids.add(id);
+  return ids;
+}
+function canJoinGroupCall(gc, user) {
+  if (isStaff(user)) return true;
+  return groupCallMemberIds(gc).has(user.id);
+}
+async function createGroupCallRoom() {
+  const exp = Math.floor(Date.now() / 1000) + 6 * 3600;
+  return dailyApiRequest("/rooms", "POST", {
+    name: `gc-${randomUUID()}`, privacy: "private",
+    properties: { exp, eject_at_room_exp: true, enable_chat: false, enable_screenshare: true, enable_recording: "cloud", max_participants: 200 },
+  });
+}
+// Push to every member of the picked chats (not the person who caused it),
+// each one opened on the first picked chat they're in.
+function pushGroupCall(gc, title, body, exceptId) {
+  const convos = readJson(CONVOS_FILE, []);
+  const subs = readJson(PUSH_FILE, []);
+  const done = new Set(exceptId ? [exceptId] : []);
+  for (const cid of gc.convoIds || []) {
+    const convo = convos.find(c => c.id === cid);
+    if (!convo) continue;
+    const ids = new Set(convo.participantIds.filter(id => !done.has(id)));
+    ids.forEach(id => done.add(id));
+    if (!ids.size) continue;
+    sendPushToTargets(subs.filter(s => ids.has(s.userId)), { title, body, conversationId: cid }).catch(() => {});
+  }
+}
+async function goLiveGroupCall(id, byUser) {
+  const gc0 = readGroupCalls().find(g => g.id === id);
+  if (!gc0 || gc0.status === "ended") return gc0 || null;
+  if (gc0.status === "live" && gc0.dailyRoomName) return gc0;
+  const room = await createGroupCallRoom();
+  const gc = updateGroupCall(id, g => {
+    if (g.status === "live" && g.dailyRoomName) return;
+    g.status = "live"; g.dailyRoomName = room.name; g.dailyRoomUrl = room.url; g.startedAt = new Date().toISOString();
+  });
+  const host = readJson(USERS_FILE, []).find(u => u.id === gc.hostId);
+  pushGroupCall(gc, "Group Call is live", `${gc.title}${host ? ` with ${host.first}` : ""}. Tap to join.`, byUser?.id);
+  return gc;
+}
+function endGroupCall(id) {
+  let wasLive = false;
+  const gc = updateGroupCall(id, g => {
+    if (g.status === "ended") return;
+    wasLive = g.status === "live";
+    g.status = "ended"; g.endedAt = new Date().toISOString();
+  });
+  if (gc && wasLive && gc.dailyRoomName && process.env.RAILWAY_VOLUME_MOUNT_PATH) archiveGroupCall(gc);
+  return gc;
+}
+
+// Scheduled calls: reminder 10 min before, open the room at the time.
+// Live calls: end once the room has been empty for 10 minutes (everyone
+// left without pressing End), or after GC_MAX_MS no matter what.
+const gcEmptySince = new Map();
+async function tickGroupCalls() {
+  const now = Date.now();
+  for (const gc of readGroupCalls()) {
+    try {
+      if (gc.status === "scheduled" && gc.scheduledAt) {
+        const at = new Date(gc.scheduledAt).getTime();
+        if (!gc.reminderSentAt && at - now <= GC_REMIND_MS && at > now) {
+          updateGroupCall(gc.id, g => { g.reminderSentAt = new Date().toISOString(); });
+          const t = new Date(at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: getConfig().dailyCheckinTimezone || "America/Anchorage" });
+          pushGroupCall(gc, "Group Call in 10 minutes", `${gc.title} starts at ${t} (Alaska time). Open the app to join.`);
+        }
+        if (at <= now) await goLiveGroupCall(gc.id);
+      } else if (gc.status === "live" && gc.dailyRoomName) {
+        if (now - new Date(gc.startedAt || gc.createdAt).getTime() > GC_MAX_MS) { endGroupCall(gc.id); continue; }
+        const pres = await dailyApiRequest(`/rooms/${encodeURIComponent(gc.dailyRoomName)}/presence`, "GET").catch(() => null);
+        if (!pres) continue;
+        if ((pres.total_count || 0) > 0) { gcEmptySince.delete(gc.id); continue; }
+        if (!gcEmptySince.has(gc.id)) gcEmptySince.set(gc.id, now);
+        if (now - gcEmptySince.get(gc.id) > 10 * 60 * 1000) { gcEmptySince.delete(gc.id); endGroupCall(gc.id); }
+      }
+    } catch (e) { console.error("[group call tick]", gc.id, e.message); }
+  }
+}
+if (process.env.RAILWAY_VOLUME_MOUNT_PATH) setInterval(() => { tickGroupCalls().catch(e => console.error("[group call tick]", e.message)); }, 30 * 1000);
+
+function fmtMins(sec) { const m = Math.round((sec || 0) / 60); return m < 1 ? "<1 min" : `${m} min`; }
+const gcArchiving = new Set();
+async function archiveGroupCall(gc0) {
+  if (gcArchiving.has(gc0.id)) return;
+  gcArchiving.add(gc0.id);
+  let tempPath = null, playable = null;
+  try {
+    const gc = readGroupCalls().find(g => g.id === gc0.id) || gc0;
+    const users = readJson(USERS_FILE, []);
+    const convos = readJson(CONVOS_FILE, []);
+    const host = users.find(u => u.id === gc.hostId);
+    const cfg = getConfig();
+    const tz = cfg.dailyCheckinTimezone || "America/Anchorage";
+    const dateStr = new Date(gc.startedAt || gc.createdAt).toISOString().slice(0, 10);
+
+    // Attendance from Daily's own meeting log (join time + seconds per person).
+    const attended = new Map(); // userId|name -> { name, secs, userId }
+    try {
+      const m = await dailyApiRequest(`/meetings?room=${encodeURIComponent(gc.dailyRoomName)}&limit=100`, "GET");
+      for (const meeting of m.data || []) for (const p of meeting.participants || []) {
+        const key = p.user_id || p.user_name || p.participant_id;
+        const a = attended.get(key) || { name: p.user_name || "Guest", secs: 0, userId: p.user_id || null };
+        a.secs += p.duration || 0;
+        attended.set(key, a);
+      }
+    } catch (e) { console.error("[group call] attendance", e.message); }
+    for (const uid of gc.joinedIds || []) if (!attended.has(uid)) { const u = users.find(x => x.id === uid); if (u) attended.set(uid, { name: `${u.first} ${u.last}`.trim(), secs: 0, userId: uid }); }
+    const attendeeIds = new Set([...attended.values()].map(a => a.userId).filter(Boolean));
+
+    // Host's "(You)" thread: attendance + chat transcript (staff only).
+    const self = convos.find(c => c.autoGroupType === "self" && c.autoGroupUserId === gc.hostId);
+    if (self) {
+      const start = new Date(gc.startedAt || gc.createdAt).getTime();
+      const rows = [...attended.values()].sort((a, b) => b.secs - a.secs).map(a => `${a.name} · ${fmtMins(a.secs)}`);
+      const chat = (gc.chat || []).map(c => {
+        const off = Math.max(0, Math.round((new Date(c.at).getTime() - start) / 1000));
+        const t = `${Math.floor(off / 60)}:${String(off % 60).padStart(2, "0")}`;
+        return `[${t}] ${c.name}${c.staffOnly ? " (staff)" : ""}: ${c.text}`;
+      });
+      const when = new Date(start).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: tz });
+      const text = `Group Call: ${gc.title} (${when})\n\nAttendance (${rows.length}):\n${rows.join("\n") || "Nobody joined"}\n\nChat transcript:\n${chat.join("\n") || "No chat messages"}`;
+      MessagesDB.insertMessage({ id: randomUUID(), conversationId: self.id, senderId: gc.hostId, type: "text", text, createdAt: new Date().toISOString() });
+    }
+
+    // Which picked groups were on the call: a student group counts when its
+    // student came; a staff-only group when anyone but the host came.
+    const targetConvos = (gc.convoIds || []).map(id => convos.find(c => c.id === id)).filter(Boolean).filter(c => {
+      const members = c.participantIds.map(id => users.find(u => u.id === id)).filter(Boolean);
+      const clients = members.filter(u => isClientRole(u.role) || u.role === "trainee" || u.role === "user");
+      return clients.length ? clients.some(u => attendeeIds.has(u.id)) : members.some(u => u.id !== gc.hostId && attendeeIds.has(u.id));
+    });
+
+    // The recording (Daily needs a while to finish processing it).
+    let recording = null;
+    for (let i = 0; i < 80; i++) {
+      const list = await listDailyRecordings(gc.dailyRoomName);
+      const done = list.filter(r => r.status === "finished").sort((a, b) => (b.duration || 0) - (a.duration || 0));
+      if (done.length && !list.some(r => r.status === "in-progress")) { recording = done[0]; break; }
+      const endedMinsAgo = gc.endedAt ? (Date.now() - new Date(gc.endedAt).getTime()) / 60000 : 0;
+      if (!list.length && endedMinsAgo > 20) break;
+      await new Promise(r => setTimeout(r, 15000));
+    }
+    if (!recording) {
+      console.error("[group call] no finished recording for", gc.dailyRoomName);
+      updateGroupCall(gc.id, g => { g.recordingArchiveGaveUp = new Date().toISOString(); });
+      return;
+    }
+    if (!cfg.callRecordingsFolderId) { console.error("[group call] no callRecordingsFolderId configured"); return; }
+    const link = await getDailyRecordingAccessLink(recording.id);
+    const dl = await fetch(link);
+    if (!dl.ok || !dl.body) throw new Error("Could not fetch the group call recording from Daily");
+    tempPath = join(tmpdir(), `gc-${gc.id}.mp4`);
+    await pipeline(Readable.fromWeb(dl.body), createWriteStream(tempPath));
+    const accessToken = await getDriveAccessToken();
+    const label = `Group Call ${gc.title} ${dateStr}`.replace(/[\\/:*?"<>|]/g, "");
+    playable = await remuxFastStart(tempPath);
+    const poster = await uploadRecordingPoster(playable || tempPath, label, accessToken);
+    const uploaded = await uploadStreamToDrive(createReadStream(playable || tempPath), { name: `${label}.mp4`, mimeType: "video/mp4", folderId: cfg.callRecordingsFolderId, accessToken });
+    for (const r of await listDailyRecordings(gc.dailyRoomName).catch(() => [])) await deleteDailyRecording(r.id).catch(() => {});
+
+    const recSecs = recording.duration || 0;
+    const notes = recSecs >= 120 ? await summarizeCallRecording(tempPath, cfg.groupCallSummaryPrompt || DEFAULT_GROUP_CALL_SUMMARY_PROMPT, { useVoice: cfg.callSummaryUseVoice, humanize: cfg.callSummaryHumanize }) : null;
+    const senderId = host?.id || gc.hostId;
+    const now = Date.now();
+    const subs = readJson(PUSH_FILE, []);
+    for (const c of targetConvos) {
+      const sender = c.participantIds.includes(senderId) ? senderId : (c.participantIds.find(id => isStaff(users.find(u => u.id === id) || {})) || senderId);
+      MessagesDB.insertMessage({
+        id: randomUUID(), conversationId: c.id, senderId: sender, type: "video", driveFileId: uploaded.id, posterFileId: poster || undefined,
+        mimeType: "video/mp4", name: uploaded.name, driveFileName: label, createdAt: new Date(now).toISOString(),
+      });
+      if (notes) MessagesDB.insertMessage({ id: randomUUID(), conversationId: c.id, senderId: sender, type: "text", text: `Group Call notes: ${gc.title}\n\n${notes}`, createdAt: new Date(now + 1).toISOString() });
+      const ids = new Set(c.participantIds.filter(id => id !== sender && attendeeIds.has(id)));
+      if (ids.size) sendPushToTargets(subs.filter(s => ids.has(s.userId)), { title: "Group Call recording", body: `${gc.title}: the recording${notes ? " and notes are" : " is"} in your chat`, conversationId: c.id }).catch(() => {});
+    }
+    updateGroupCall(gc.id, g => { g.recordingArchivedAt = new Date().toISOString(); g.recordingFileId = uploaded.id; g.postedTo = targetConvos.map(c => c.id); });
+  } catch (e) {
+    console.error("[group call] archive failed", gc0.id, e.message);
+  } finally {
+    gcArchiving.delete(gc0.id);
+    for (const f of [tempPath, playable]) if (f) { try { unlinkSync(f); } catch {} }
+  }
+}
+// A deploy mid-archive: pick unfinished ones back up (last 3 days).
+if (process.env.RAILWAY_VOLUME_MOUNT_PATH) {
+  setTimeout(() => {
+    const cutoff = Date.now() - 3 * 24 * 3600 * 1000;
+    for (const gc of readGroupCalls()) {
+      if (gc.status === "ended" && gc.dailyRoomName && gc.endedAt && new Date(gc.endedAt).getTime() > cutoff && !gc.recordingArchivedAt && !gc.recordingArchiveGaveUp) archiveGroupCall(gc);
+    }
+  }, 25000);
+}
+
+// Routes. Returns true when handled.
+async function handleGroupCallRoutes(req, res, p, user) {
+  if (!p.startsWith("/api/chat/group-calls")) return false;
+  if (p === "/api/chat/group-calls" && req.method === "POST") {
+    if (!isStaff(user)) { sendJson(res, 403, { error: "Coaches and admins only" }); return true; }
+    const { title, convoIds, scheduledAt } = await readJsonBody(req);
+    const convos = readJson(CONVOS_FILE, []);
+    const ids = [...new Set(convoIds || [])].filter(id => convos.some(c => c.id === id && c.participantIds.includes(user.id)));
+    if (!ids.length) { sendJson(res, 400, { error: "Pick at least one chat or group" }); return true; }
+    const at = scheduledAt ? new Date(scheduledAt) : null;
+    if (at && (isNaN(at) || at.getTime() < Date.now() - 60000)) { sendJson(res, 400, { error: "Pick a time in the future" }); return true; }
+    const gc = {
+      id: randomUUID(), title: String(title || "").trim().slice(0, 120) || "Group Call", hostId: user.id, convoIds: ids,
+      status: at ? "scheduled" : "live", scheduledAt: at ? at.toISOString() : null, createdAt: new Date().toISOString(),
+      startedAt: null, endedAt: null, dailyRoomName: null, dailyRoomUrl: null, locked: false, chatOn: true,
+      removedIds: [], joinedIds: [], chat: [],
+    };
+    if (at) gc.status = "scheduled"; else gc.status = "starting";
+    const list = readGroupCalls(); list.push(gc); writeGroupCalls(list);
+    const now = Date.now();
+    MessagesDB.insertMessages(ids.map((cid, i) => ({ id: randomUUID(), conversationId: cid, senderId: user.id, type: "groupcall", callId: gc.id, text: gc.title, createdAt: new Date(now + i).toISOString() })));
+    if (at) {
+      const t = at.toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: getConfig().dailyCheckinTimezone || "America/Anchorage" });
+      pushGroupCall(gc, "Group Call scheduled", `${gc.title}: ${t} (Alaska time)`, user.id);
+      sendJson(res, 200, { groupCall: publicGroupCall(gc, user) });
+      return true;
+    }
+    try {
+      const live = await goLiveGroupCall(gc.id, user);
+      sendJson(res, 200, { groupCall: publicGroupCall(live, user) });
+    } catch (e) {
+      console.error("[group call] start", e.message);
+      updateGroupCall(gc.id, g => { g.status = "ended"; g.endedAt = new Date().toISOString(); g.failed = true; });
+      sendJson(res, 502, { error: "Could not start the group call. Try again in a moment." });
+    }
+    return true;
+  }
+  const m = p.match(/^\/api\/chat\/group-calls\/([^/]+)(\/[a-z-]+)?$/);
+  if (!m) { sendJson(res, 404, { error: "Not found" }); return true; }
+  const [, id, sub = ""] = m;
+  let gc = readGroupCalls().find(g => g.id === id);
+  if (!gc || !canJoinGroupCall(gc, user)) { sendJson(res, 404, { error: "Group call not found" }); return true; }
+  const staff = isStaff(user);
+  const name = `${user.first || ""} ${user.last || ""}`.trim() || "Guest";
+
+  if (sub === "" && req.method === "GET") { sendJson(res, 200, { groupCall: publicGroupCall(gc, user) }); return true; }
+
+  if (sub === "/join" && req.method === "POST") {
+    if (gc.status === "ended") { sendJson(res, 400, { error: "This group call has ended." }); return true; }
+    if ((gc.removedIds || []).includes(user.id)) { sendJson(res, 403, { error: "You were removed from this call." }); return true; }
+    if (gc.locked && !staff) { sendJson(res, 403, { error: "The host locked this call." }); return true; }
+    if (gc.status === "scheduled") {
+      if (!staff) { sendJson(res, 400, { error: "This call hasn't started yet." }); return true; }
+      try { gc = await goLiveGroupCall(gc.id, user); } catch (e) { console.error("[group call] start", e.message); sendJson(res, 502, { error: "Could not start the group call. Try again in a moment." }); return true; }
+    }
+    if (!gc.dailyRoomName) { sendJson(res, 400, { error: "The call is still starting. Try again in a moment." }); return true; }
+    gc = updateGroupCall(gc.id, g => { if (!g.joinedIds.includes(user.id)) g.joinedIds.push(user.id); });
+    try {
+      const token = await createDailyMeetingToken(gc.dailyRoomName, user.id, name, staff);
+      sendJson(res, 200, { groupCall: { ...publicGroupCall(gc, user), dailyRoomUrl: gc.dailyRoomUrl }, token });
+    } catch (e) {
+      console.error("[group call] join", e.message);
+      sendJson(res, 502, { error: "Could not join the call. Try again in a moment." });
+    }
+    return true;
+  }
+  if (sub === "/chat" && req.method === "GET") {
+    const msgs = (gc.chat || []).filter(c => staff || (!c.staffOnly && gc.chatOn !== false));
+    sendJson(res, 200, { messages: msgs, chatOn: gc.chatOn !== false });
+    return true;
+  }
+  if (sub === "/chat" && req.method === "POST") {
+    const { text } = await readJsonBody(req);
+    const t = String(text || "").trim().slice(0, 1000);
+    if (!t) { sendJson(res, 400, { error: "Empty message" }); return true; }
+    if (gc.chatOn === false && !staff) { sendJson(res, 403, { error: "Chat is off" }); return true; }
+    const msg = { id: randomUUID(), userId: user.id, name, text: t, at: new Date().toISOString(), staffOnly: gc.chatOn === false };
+    updateGroupCall(gc.id, g => { (g.chat = g.chat || []).push(msg); });
+    sendJson(res, 200, { message: msg });
+    return true;
+  }
+  if (!staff) { sendJson(res, 403, { error: "Coaches and admins only" }); return true; }
+  if (sub === "/start" && req.method === "POST") {
+    try { gc = await goLiveGroupCall(gc.id, user); sendJson(res, 200, { groupCall: publicGroupCall(gc, user) }); }
+    catch (e) { console.error("[group call] start", e.message); sendJson(res, 502, { error: "Could not start the group call." }); }
+    return true;
+  }
+  if (sub === "/settings" && req.method === "POST") {
+    const b = await readJsonBody(req);
+    gc = updateGroupCall(gc.id, g => {
+      if (typeof b.locked === "boolean") g.locked = b.locked;
+      if (typeof b.chatOn === "boolean") g.chatOn = b.chatOn;
+    });
+    sendJson(res, 200, { groupCall: publicGroupCall(gc, user) });
+    return true;
+  }
+  if (sub === "/remove" && req.method === "POST") {
+    const { userId } = await readJsonBody(req);
+    if (!userId) { sendJson(res, 400, { error: "No one picked" }); return true; }
+    gc = updateGroupCall(gc.id, g => { if (!g.removedIds.includes(userId)) g.removedIds.push(userId); });
+    sendJson(res, 200, { ok: true });
+    return true;
+  }
+  if (sub === "/end" && req.method === "POST") {
+    gc = endGroupCall(gc.id);
+    sendJson(res, 200, { groupCall: publicGroupCall(gc, user) });
+    return true;
+  }
+  if (sub === "/cancel" && req.method === "POST") {
+    if (gc.status !== "scheduled") { sendJson(res, 400, { error: "Only a scheduled call can be cancelled" }); return true; }
+    gc = updateGroupCall(gc.id, g => { g.status = "ended"; g.cancelled = true; g.endedAt = new Date().toISOString(); });
+    pushGroupCall(gc, "Group Call cancelled", gc.title, user.id);
+    sendJson(res, 200, { groupCall: publicGroupCall(gc, user) });
+    return true;
+  }
+  sendJson(res, 404, { error: "Not found" });
+  return true;
+}
+// Thread cards: the live status of each Group Call card, added on read.
+function enrichGroupCallMessages(msgs) {
+  if (!msgs.some(m => m.type === "groupcall")) return msgs;
+  const byId = new Map(readGroupCalls().map(g => [g.id, g]));
+  return msgs.map(m => {
+    if (m.type !== "groupcall") return m;
+    const g = byId.get(m.callId);
+    if (!g) return { ...m, gcStatus: "ended" };
+    const secs = g.startedAt && g.endedAt ? Math.round((new Date(g.endedAt) - new Date(g.startedAt)) / 1000) : null;
+    return { ...m, gcStatus: g.status === "starting" ? "live" : g.status, gcScheduledAt: g.scheduledAt, gcStartedAt: g.startedAt, gcSecs: secs, gcCancelled: !!g.cancelled, gcHostId: g.hostId };
+  });
+}
+
 // ── Route handler ────────────────────────────────────────────────────────
 export async function handleChatRequest(req, res, url) {
   const p = url.pathname;
@@ -9924,6 +10284,8 @@ export async function handleChatRequest(req, res, url) {
       return sendJson(res, 200, { ok: true, showMoves: me.showMoves });
     }
 
+    if (await handleGroupCallRoutes(req, res, p, user)) return true;
+
     if (p === "/api/chat/conversations" && req.method === "GET") {
       if (!isTrainee(user)) ensureSelfConvo(user);
       const blockedUserIds = new Set(readJson(BLOCKS_FILE, []).filter(b => b.blockerId === user.id).map(b => b.blockedId));
@@ -10340,6 +10702,7 @@ export async function handleChatRequest(req, res, url) {
         msgs = msgs.map(m => m.senderId === user.id
           ? { ...m, status: computeMessageStatus(m, convo, users), receipts: computeMessageReceipts(m, convo, users) }
           : m);
+        msgs = enrichGroupCallMessages(msgs);
 
         return sendJson(res, 200, { messages: msgs, typingUserIds: getTypingUserIds(convoId, user.id), activeCall: publicCall(findOpenCall(convoId)) });
       }
