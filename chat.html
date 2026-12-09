@@ -1278,7 +1278,15 @@
   /* Bar only (Lee, 2026-11-26): no round button -- tapping the video plays/
      pauses and flashes a small glowing play/pause in the middle. */
   .vc-play { display: none !important; }
-  .vbox.auto-muted::after { content: ''; position: absolute; left: 8px; top: 8px; width: 28px; height: 28px; border-radius: 50%; background: rgba(0,0,0,.55) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11 5 6 9H3v6h3l5 4z' fill='white'/%3E%3Cpath d='m22 9-6 6M16 9l6 6'/%3E%3C/svg%3E") center/16px no-repeat; pointer-events: none; z-index: 3; }
+  /* Sound button (Lee 2026-12-08): always there once a video plays, in the
+     chat bubble, the expanded notes view and the lightbox -- muted or not. */
+  .v-sound { position: absolute; left: 8px; top: 8px; width: 32px; height: 32px; border-radius: 50%; border: none; padding: 0; background: rgba(0,0,0,.55); color: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer; z-index: 5; -webkit-tap-highlight-color: transparent; }
+  .v-sound:hover { background: rgba(0,0,0,.75); }
+  .v-sound svg { width: 17px; height: 17px; display: block; }
+  .vr-stage > .v-sound, .lightbox-frame > .v-sound { left: 12px; top: 12px; width: 40px; height: 40px; }
+  .vr-stage > .v-sound svg, .lightbox-frame > .v-sound svg { width: 21px; height: 21px; }
+  .vr-stage.drawing > .v-sound { display: none !important; }
+  video[style*="display: none"] ~ .v-sound, video[style*="display:none"] ~ .v-sound { display: none !important; }
   .vc-flash { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: rgba(0,0,0,.3); display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 4; filter: drop-shadow(0 0 6px rgba(255,255,255,.85)); animation: vcFlash .65s ease-out forwards; }
   .vc-flash svg { width: 20px; height: 20px; display: block; }
   @keyframes vcFlash { 0% { opacity: 0; transform: scale(.7); } 20% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(1.18); } }
@@ -8151,6 +8159,42 @@ function toggleTapVideo(v, others) {
     v.play().catch(() => {});
   } else { v._userPaused = true; v.pause(); }
 }
+
+// Sound on/off button on every chat video, the expanded notes view and the
+// lightbox (Lee 2026-12-08: "once you unmute, no way to mute it again").
+const V_SOUND_HOSTS = '.vbox, .vr-stage, .lightbox-frame';
+const V_SOUND_ON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
+const V_SOUND_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor"/><path d="m22 9-6 6M16 9l6 6"/></svg>';
+function vSoundSync(v) {
+  const host = v && v.parentElement;
+  if (!host || !host.matches || !host.matches(V_SOUND_HOSTS)) return;
+  let b = host.querySelector(':scope > .v-sound');
+  const big = !host.classList.contains('vbox');
+  const show = v.style.display !== 'none' && (big ? !!(v.currentSrc || v.getAttribute('src')) : (!v.paused || v.currentTime > 0.05));
+  if (!show) { if (b) b.style.display = 'none'; return; }
+  if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'v-sound'; host.appendChild(b); }
+  b.style.display = '';
+  const muted = v.muted || v.volume === 0;
+  if (b.dataset.m !== String(muted)) { b.dataset.m = String(muted); b.innerHTML = muted ? V_SOUND_OFF : V_SOUND_ON; }
+  b.title = muted ? 'Turn sound on' : 'Mute';
+  b.setAttribute('aria-label', b.title);
+}
+['play', 'pause', 'volumechange', 'emptied', 'loadedmetadata', 'seeked'].forEach(ev => document.addEventListener(ev, (e) => {
+  if (e.target.tagName === 'VIDEO') vSoundSync(e.target);
+}, true));
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('.v-sound');
+  if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  const v = b.parentElement.querySelector(':scope > video');
+  if (!v) return;
+  if (v._praAuto) { v._praAuto = false; v.loop = false; v.muted = false; }
+  else { v.muted = !v.muted; if (!v.muted && v.volume === 0) v.volume = 1; }
+  if (!v.muted && v.closest('#threadBody')) document.querySelectorAll('#threadBody video').forEach(o => { if (o !== v && !o.paused && !o.muted) { o._praAutoPause = true; o.pause(); } });
+  if (!v.muted && v.paused) v.play().catch(() => {});
+  vSoundSync(v);
+}, true);
+document.addEventListener('pointerdown', (e) => { if (e.target.closest && e.target.closest('.v-sound')) e.stopPropagation(); }, true);
 
 ['play', 'pause', 'volumechange', 'emptied'].forEach(ev => document.addEventListener(ev, (e) => {
   const v = e.target;
