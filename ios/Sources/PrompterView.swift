@@ -117,14 +117,17 @@ struct PrompterView: View {
         if landscape {
             // Camera is on one short edge: put the words in a column hugging that side.
             let w = geo.size.width * max(0.25, min(0.8, bandLandscape))
+            // Keep the words clear of the lens / Dynamic Island on the camera edge.
+            let lensGap = max(geo.safeAreaInsets.leading, geo.safeAreaInsets.trailing, 50) + 10
             HStack(spacing: 0) {
                 if !cameraOnLeft { Spacer(minLength: 0) }
                 ZStack(alignment: .topLeading) {
                     LinearGradient(colors: [.black.opacity(dim), .black.opacity(dim * 0.85)], startPoint: cameraOnLeft ? .leading : .trailing, endPoint: cameraOnLeft ? .trailing : .leading)
                     prompter.padding(.top, 56)
-                    marker.offset(y: 56 + (geo.size.height - 56) * readingLine - 9)
+                        .padding(cameraOnLeft ? .leading : .trailing, lensGap)
+                    marker.offset(x: cameraOnLeft ? lensGap - 6 : 0, y: 56 + (geo.size.height - 56) * readingLine - 9)
                 }
-                .frame(width: w)
+                .frame(width: w + lensGap)
                 .overlay(alignment: cameraOnLeft ? .trailing : .leading) {
                     resizeGrip(vertical: true)
                         .highPriorityGesture(DragGesture(minimumDistance: 1)
