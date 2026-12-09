@@ -164,6 +164,16 @@ final class ScriptStore: ObservableObject {
             }
             // drop synced tombstones
             all.removeAll { $0.deleted && $0.dirty != true }
+            // The server never forgets a script (deletes leave tombstones), so a script this phone
+            // has that the server doesn't was lost on the server: send it back up.
+            let remoteIDs = Set(remote.map { $0.id })
+            var lostOnServer = false
+            for i in all.indices where all[i].dirty != true && !remoteIDs.contains(all[i].id)
+                && all[i].title != "Welcome to PRA Teleprompter" {
+                all[i].dirty = true
+                lostOnServer = true
+            }
+            if lostOnServer { schedulePush() }
             persist()
             syncError = nil
             lastSync = Date()
