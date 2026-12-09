@@ -14,6 +14,7 @@ struct PrompterView: View {
     @AppStorage("tp.lineSpacing") private var lineSpacing: Double = 0.25
     @AppStorage("tp.mirrorText") private var mirrorText = false
     @AppStorage("tp.band") private var band: Double = 0.45
+    @AppStorage("tp.bandLandscape") private var bandLandscape: Double = 0.55
     @AppStorage("tp.dim") private var dim: Double = 0.55
     @AppStorage("tp.readingLine") private var readingLine: Double = 0.2
     @AppStorage("tp.countdown") private var countdown: Int = 3
@@ -34,6 +35,7 @@ struct PrompterView: View {
     @State private var handle = PrompterHandle()
     @State private var now = Date()
     @State private var cameraOnLeft = true
+    @State private var dragBase: Double? = nil
     private let ticker = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
 
     private var script: Script? { store.script(scriptID) }
@@ -58,10 +60,22 @@ struct PrompterView: View {
                     if let w = camera.warning { banner(w, color: .orange) }
                     if let t = camera.toast { banner(t, color: PRA.blue) }
                     if let p = camera.permissionProblem { banner(p, color: PRA.red) }
-                    controls(landscape: landscape)
+                    if !landscape { controls(landscape: false) }
                 }
                 .padding(.horizontal, 14)
                 .padding(.bottom, 8)
+
+                if landscape {
+                    // Record bar stands up on the side away from the camera (right side when the camera is on the left).
+                    HStack(spacing: 0) {
+                        if cameraOnLeft { Spacer(minLength: 0) }
+                        sideControls
+                        if !cameraOnLeft { Spacer(minLength: 0) }
+                    }
+                    .padding(.top, 56)
+                    .padding(.bottom, 8)
+                    .padding(.horizontal, 10)
+                }
 
                 if let c = counting {
                     Text("\(c)")
@@ -102,7 +116,7 @@ struct PrompterView: View {
                                     mirrored: mirrorText, readingLine: readingLine, playing: $playing, handle: handle)
         if landscape {
             // Camera is on one short edge: put the words in a column hugging that side.
-            let w = geo.size.width * max(0.35, min(0.8, band + 0.1))
+            let w = geo.size.width * max(0.25, min(0.8, bandLandscape))
             HStack(spacing: 0) {
                 if !cameraOnLeft { Spacer(minLength: 0) }
                 ZStack(alignment: .topLeading) {
@@ -111,6 +125,16 @@ struct PrompterView: View {
                     marker.offset(y: 56 + (geo.size.height - 56) * readingLine - 9)
                 }
                 .frame(width: w)
+                .overlay(alignment: cameraOnLeft ? .trailing : .leading) {
+                    resizeGrip(vertical: true)
+                        .highPriorityGesture(DragGesture(minimumDistance: 1)
+                            .onChanged { v in
+                                if dragBase == nil { dragBase = bandLandscape }
+                                let d = Double(v.translation.width / geo.size.width) * (cameraOnLeft ? 1 : -1)
+                                bandLandscape = max(0.25, min(0.8, (dragBase ?? bandLandscape) + d))
+                            }
+                            .onEnded { _ in dragBase = nil })
+                }
                 if cameraOnLeft { Spacer(minLength: 0) }
             }
             .ignoresSafeArea()
@@ -123,10 +147,30 @@ struct PrompterView: View {
                     marker.offset(y: 60 + (h - 60) * readingLine - 9)
                 }
                 .frame(height: h)
+                .overlay(alignment: .bottom) {
+                    resizeGrip(vertical: false)
+                        .highPriorityGesture(DragGesture(minimumDistance: 1)
+                            .onChanged { v in
+                                if dragBase == nil { dragBase = band }
+                                let d = Double(v.translation.height / geo.size.height)
+                                band = max(0.2, min(0.9, (dragBase ?? band) + d))
+                            }
+                            .onEnded { _ in dragBase = nil })
+                }
                 Spacer(minLength: 0)
             }
             .ignoresSafeArea()
         }
+    }
+
+    // Drag this to make the words panel bigger or smaller.
+    private func resizeGrip(vertical: Bool) -> some View {
+        Capsule()
+            .fill(Color.white.opacity(dragBase == nil ? 0.7 : 1))
+            .frame(width: vertical ? 5 : 48, height: vertical ? 48 : 5)
+            .shadow(color: PRA.blueGlow, radius: dragBase == nil ? 0 : 8)
+            .frame(width: vertical ? 36 : 110, height: vertical ? 110 : 36)
+            .contentShape(Rectangle())
     }
 
     private var marker: some View {
@@ -200,6 +244,35 @@ struct PrompterView: View {
         .clipShape(RoundedRectangle(cornerRadius: 22))
         .overlay(RoundedRectangle(cornerRadius: 22).stroke(Color.white.opacity(0.08)))
         .frame(maxWidth: landscape ? 560 : .infinity)
+    }
+
+    // Landscape: the record bar as a column on the side.
+    private var sideControls: some View {
+        HStack(spacing: 10) {
+            VStack(spacing: 6) {
+                Image(systemName: "hare.fill").foregroundStyle(PRA.dim)
+                Slider(value: $speed, in: 5...200).tint(PRA.blue)
+                    .frame(width: 150)
+                    .rotationEffect(.degrees(-90))
+                    .frame(width: 34, height: 150)
+                Image(systemName: "tortoise.fill").foregroundStyle(PRA.dim)
+                Text("\(Int(speed))").font(PRA.label(11)).foregroundStyle(.white)
+            }
+            VStack(spacing: 10) {
+                Button { playing.toggle() } label: { CircleIcon(system: playing ? "pause.fill" : "play.fill", tint: PRA.blue, size: 40) }
+                Button { playing = false; handle.restart() } label: { CircleIcon(system: "backward.end.fill", size: 40) }
+                Spacer(minLength: 4)
+                Button { recordTapped() } label: { recordButton }
+                Spacer(minLength: 4)
+                Button { fontSize = min(90, fontSize + 2) } label: { CircleIcon(system: "textformat.size.larger", size: 40) }
+                Button { fontSize = max(16, fontSize - 2) } label: { CircleIcon(system: "textformat.size.smaller", size: 40) }
+            }
+        }
+        .padding(10)
+        .frame(maxHeight: .infinity)
+        .background(.black.opacity(0.5))
+        .clipShape(RoundedRectangle(cornerRadius: 22))
+        .overlay(RoundedRectangle(cornerRadius: 22).stroke(Color.white.opacity(0.08)))
     }
 
     private var recordButton: some View {
