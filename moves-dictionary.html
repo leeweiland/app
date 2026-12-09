@@ -218,6 +218,8 @@ function highlight(snippet) {
   return html;
 }
 // Shorts' own vertical cover frame; falls back to the regular thumbnail.
+// A missing oar2 comes back as YouTube's 120x90 gray "..." image with a 404
+// that browsers still draw (no onerror), so onload checks its size too.
 const shortThumb = (v) => `https://i.ytimg.com/vi/${encodeURIComponent(v.id)}/oar2.jpg`;
 function cardHtml(v, i) {
   const words = queryWords();
@@ -225,7 +227,7 @@ function cardHtml(v, i) {
   if (v.kind === 'short') {
     return `
     <div class="short-card" data-i="${i}">
-      <img loading="lazy" src="${shortThumb(v)}" onerror="this.onerror=null;this.src='${esc(v.thumb)}'" alt="">
+      <img loading="lazy" src="${shortThumb(v)}" onload="if(this.naturalWidth<=120&&this.dataset.fb!=='1'){this.dataset.fb='1';this.src='${esc(v.thumb)}'}" onerror="this.onerror=null;this.dataset.fb='1';this.src='${esc(v.thumb)}'" alt="">
       <div class="short-meta">
         <div class="short-title">${esc(v.title)}</div>
         <div class="short-views">${esc(fmtViews(v.views))}</div>
@@ -275,7 +277,7 @@ function openShorts(startIndex) {
   feedEl.id = 'shortsFeed';
   feedEl.innerHTML = feedList.map((v, i) => `
     <div class="sf-slide" data-i="${i}">
-      <div class="sf-frame"><img loading="lazy" src="${shortThumb(v)}" onerror="this.onerror=null;this.src='${esc(v.thumb)}'" alt=""></div>
+      <div class="sf-frame"><img loading="lazy" src="${shortThumb(v)}" onload="if(this.naturalWidth<=120&&this.dataset.fb!=='1'){this.dataset.fb='1';this.src='${esc(v.thumb)}'}" onerror="this.onerror=null;this.dataset.fb='1';this.src='${esc(v.thumb)}'" alt=""></div>
       <div class="sf-info"><div class="t">${esc(v.title)}</div><div class="m">${esc([v.brandName, fmtViews(v.views)].filter(Boolean).join(' · '))}</div></div>
     </div>`).join('');
   const closeBtn = document.createElement('button');
