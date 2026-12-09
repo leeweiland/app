@@ -136,12 +136,14 @@ export function buildSteps(sections, driveMap = loadVideoMap()) {
 // The student's current custom-program page: title has their first AND last
 // name, isn't marked DONOTUSE; a "NEW" page wins, then the most recently edited.
 export async function findCustomProgramPage(first, last) {
-  const f = String(first || "").trim().toUpperCase(), l = String(last || "").trim().toUpperCase();
+  // Accents don't count: "María" in the app matches "MARIA" in the page title.
+  const plain = (t) => String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "");
+  const f = plain(first).trim().toUpperCase(), l = plain(last).trim().toUpperCase();
   if (!f || !l) return null;
   const r = await fetch(`${WP}?search=${encodeURIComponent(l)}&per_page=50&_fields=id,link,title,modified`);
   if (!r.ok) throw new Error(`custom site search failed (${r.status})`);
   const pages = await r.json();
-  const words = (t) => t.replace(/&[^;]+;/g, " ").toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean);
+  const words = (t) => plain(t).replace(/&[^;]+;/g, " ").toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean);
   const cands = pages.filter((p) => {
     const w = words(p.title?.rendered || "");
     const title = w.join(" ");
