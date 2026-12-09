@@ -2717,7 +2717,7 @@ function render() {
       <div class="step-node" data-id="${s.id}" data-row="${p.row}" style="left:${left}px;top:${top}px">
         <div class="pra-panel step-card">
           ${canEdit ? `<button class="step-drag-handle" data-id="${s.id}" title="Drag to move">⠿</button>` : ''}
-          ${canEdit ? `<button class="step-delete" data-id="${s.id}" title="Remove step">✕</button>` : ''}
+          ${canEdit ? `<button class="step-delete" data-id="${s.id}" title="${s.type === 'video' || s.type === 'youtube' ? 'Remove the video (the spot stays for a new one)' : 'Remove step'}">✕</button>` : ''}
           ${canEdit && (s.type === 'video' || s.type === 'youtube') ? `<button class="step-video" data-id="${s.id}" title="Change video (library, upload, Drive, YouTube)">${VIDEO_BTN_SVG}</button>` : ''}
           ${canEdit && builderMode === 'tpl' ? `<button class="step-edit" data-id="${s.id}" title="Edit step">✎</button>`
             : canEdit && (s.type === 'text' || s.type === 'video') ? `<button class="step-edit" data-id="${s.id}" title="${s.type === 'video' ? 'Rename video' : 'Edit text'}">✎</button>` : ''}
@@ -2748,6 +2748,17 @@ function render() {
     btn.onclick = async () => {
       const id = btn.dataset.id;
       const target = steps.find(s => s.id === id);
+      if (!target) return;
+      // A video's X only empties it: the step stays in its spot as a "+"
+      // slot (placeholder) so a new video, or anything else, can go there.
+      // Whatever hangs below/right of it stays attached.
+      if (target.type === 'video' || target.type === 'youtube') {
+        snapshotBeforeChange();
+        steps = steps.map(s => s.id === id ? { id: target.id, parentId: target.parentId, isBranchRoot: target.isBranchRoot, type: 'placeholder' } : s);
+        render();
+        await saveSteps();
+        return;
+      }
       if (builderMode === 'tpl' && !confirm(`Delete this ${STEP_TYPE_LABELS[target?.type] || 'step'} from "${editingTemplate?.name || 'the program'}"? Enrolled students stop seeing it.\nCtrl+Z undoes it until you leave this page.`)) return;
       snapshotBeforeChange();
       // Deleting a step reconnects whatever was attached to it straight to
@@ -2803,10 +2814,13 @@ function render() {
     btn.onclick = async (e) => {
       e.stopPropagation();
       snapshotBeforeChange();
-      // A placeholder is only ever an empty slot with nothing attached to
-      // it — there's no fill-it-in button that lets anything get added
-      // underneath an unfilled one — so this never needs to reconnect
-      // anything, just remove it.
+      // An emptied video slot can still have steps hanging off it: they
+      // move up to the slot's own parent, same as a normal delete.
+      const ph = steps.find(s => s.id === btn.dataset.id);
+      if (ph) childrenOf(steps, ph.id).forEach(c => {
+        c.parentId = ph.parentId;
+        if (!c.isBranchRoot) c.isBranchRoot = ph.isBranchRoot;
+      });
       steps = steps.filter(s => s.id !== btn.dataset.id);
       render();
       await saveSteps();
