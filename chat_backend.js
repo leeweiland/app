@@ -5240,8 +5240,8 @@ function buildProgramView(template, enr, { staffView, ownedBumps, now = Date.now
   const sections = [], days = [];
   let cur = null;
   for (const s of order) {
-    if (s.type === "day") { cur = { dayNumber: Number(s.dayNumber) || days.length + 1, title: s.title || "", category: s.category || "", timer: s.timer || null, steps: [] }; days.push(cur); continue; }
-    if (s.type === "section") { cur = { title: s.title || s.content || "", chip: s.chip || "", steps: [] }; sections.push(cur); continue; }
+    if (s.type === "day") { cur = { id: s.id, dayNumber: Number(s.dayNumber) || days.length + 1, title: s.title || "", category: s.category || "", timer: s.timer || null, steps: [] }; days.push(cur); continue; }
+    if (s.type === "section") { cur = { id: s.id, title: s.title || s.content || "", chip: s.chip || "", steps: [] }; sections.push(cur); continue; }
     if (!cur) { cur = { title: "", steps: [] }; sections.push(cur); }
     cur.steps.push(s);
   }
@@ -5258,7 +5258,7 @@ function buildProgramView(template, enr, { staffView, ownedBumps, now = Date.now
     visibleDays = days.filter(d => d.unlocked);
     // The next day shows as a locked card (title + countdown, no content);
     // anything after it isn't sent at all.
-    if (firstLocked) visibleDays.push({ dayNumber: firstLocked.dayNumber, title: firstLocked.title, category: firstLocked.category, unlocked: false, unlocksAt: firstLocked.unlocksAt, steps: [] });
+    if (firstLocked) visibleDays.push({ id: firstLocked.id, dayNumber: firstLocked.dayNumber, title: firstLocked.title, category: firstLocked.category, unlocked: false, unlocksAt: firstLocked.unlocksAt, steps: [] });
   }
   const owned = new Set(ownedBumps || []);
   const bumps = Object.entries(template.bumps || {})

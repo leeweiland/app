@@ -1409,12 +1409,56 @@ async function loadSteps() {
   protocolName = d.protocolName || '';
   loadedTemplateId = d.templateId || null;
   if (activeId === targetUserId) enrolledPrograms = (d.programs || []).filter(x => x.installed);
+  programFlow = false;
+  if (!steps.length && !canEdit && me && activeId === me.id && enrolledPrograms.length) await loadProgramFlow();
   updateProtocolTitleHint();
   render();
+}
+// Protocol Flow View (Lee, 2026-12-10: a bonus of the Bodyweight Strength
+// Protocol): a student or trainee with no custom protocol of their own sees
+// their enrolled program on the Flow canvas, read-only -- only what the
+// program endpoint already sends them (unlocked days, bumps they own).
+let programFlow = false;
+async function loadProgramFlow() {
+  const wanted = params.get('program') || enrolledPrograms[0]?.templateId || '';
+  const r = await fetch('/api/chat/protocol-program/' + encodeURIComponent(me.id) + (wanted ? '?templateId=' + encodeURIComponent(wanted) : '')).catch(() => null);
+  const d = r && r.ok ? await r.json().catch(() => null) : null;
+  const pr = d && d.program;
+  if (!pr) return;
+  const out = [], ids = new Set();
+  let prevHead = null;
+  const head = (h, type, fallbackId) => {
+    const id = h.id || fallbackId;
+    const step = type === 'day'
+      ? { id, parentId: prevHead, isBranchRoot: false, type: 'day', dayNumber: h.dayNumber, title: h.unlocked === false ? `${h.title || ''} (unlocks ${new Date(h.unlocksAt).toLocaleDateString()})` : h.title, category: h.category || '' }
+      : { id, parentId: prevHead, isBranchRoot: false, type: 'section', title: h.title || '', chip: h.chip || '' };
+    out.push(step); ids.add(id); prevHead = id;
+    return id;
+  };
+  const body = (list, headId) => {
+    let prev = headId;
+    (list || []).forEach(s => {
+      if (!s || !s.id || s.type === 'placeholder') return;
+      const keep = s.parentId && ids.has(s.parentId);
+      out.push({ ...s, parentId: keep ? s.parentId : prev, isBranchRoot: keep ? !!s.isBranchRoot : true });
+      ids.add(s.id); prev = s.id;
+    });
+  };
+  (pr.sections || []).forEach((x, i) => { const h = head(x, 'section', 'pf_sec_' + i); body(x.steps, h); });
+  (pr.days || []).forEach((x, i) => { const h = head(x, 'day', 'pf_day_' + i); body(x.steps, h); });
+  (pr.bumps || []).filter(b => b.owned).forEach((b, i) => {
+    const h = head({ title: b.title }, 'section', 'pf_bump_' + i);
+    body((b.moves || []).filter(m => m.clip || m.driveFileId).map((m, mi) => ({ id: `pf_bump_${i}_${mi}`, type: 'video', driveFileId: m.clip || m.driveFileId, name: m.move || m.name || '', moveLabel: m.move || m.name || '' })), h);
+  });
+  if (!out.length) return;
+  steps = out;
+  programFlow = true;
+  protocolName = pr.name || protocolName;
 }
 
 async function saveSteps() {
   if (builderMode === 'tpl') return saveTemplateSteps();
+  if (programFlow) return; // the program's own steps, shown read-only
   await fetch('/api/chat/training-protocol/' + activeId, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ steps }),
@@ -2267,6 +2311,7 @@ function isViewLocked(view) {
   if (canEdit || !me || targetUserId !== me.id) return false;
   const acc = viewAccess || window.PRA_ACCESS || {};
   if (view === 'katas') return acc.katas === false;
+  if (view === 'flow' && programFlow) return false; // their program's Flow View is theirs
   if (view === 'flow' || view === 'page') return me.role === 'trainee' || acc.protocol === false;
   return false;
 }
