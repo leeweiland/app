@@ -5943,15 +5943,26 @@ function computeMessageStatus(m, convo, users) {
   return "sent";
 }
 
-// Who has read my last message, for the chat list (Lee 2026-12-10): the
-// readers' initials sit after the blue ticks -- students first.
+// Chat list ticks + initials follow the STUDENT (Lee 2026-12-10): in a chat
+// with students, blue = a student opened it and the initials are theirs;
+// staff reading it doesn't count there. Staff-only chats use everyone.
+function listReceipts(m, convo, users) {
+  const all = computeMessageReceipts(m, convo, users);
+  const studs = all.filter(r => { const u = users.find(x => x.id === r.userId); return u && !isStaff(u); });
+  return studs.length ? studs : all;
+}
+function listStatus(m, convo, users) {
+  const r = listReceipts(m, convo, users);
+  if (!r.length) return "sent";
+  if (r.some(x => x.read)) return "read";
+  if (r.some(x => x.delivered)) return "delivered";
+  return "sent";
+}
 function lastReadBy(m, convo, users) {
-  const out = computeMessageReceipts(m, convo, users).filter(r => r.read).map(r => {
-    const u = users.find(x => x.id === r.userId);
-    const i = ((r.first || "").trim().charAt(0) + (r.last || "").trim().charAt(0)).toUpperCase() || "?";
-    return { i, n: `${r.first} ${r.last}`.trim(), staff: !!(u && isStaff(u)) };
-  });
-  out.sort((a, b) => a.staff - b.staff);
+  const out = listReceipts(m, convo, users).filter(r => r.read).map(r => ({
+    i: ((r.first || "").trim().charAt(0) + (r.last || "").trim().charAt(0)).toUpperCase() || "?",
+    n: `${r.first} ${r.last}`.trim(),
+  }));
   return out.length ? out : undefined;
 }
 // ── Video calls ──────────────────────────────────────────────────────────
@@ -10375,7 +10386,7 @@ export async function handleChatRequest(req, res, url) {
           // (see computeMessageStatus) — needed here too so the sidebar can
           // show a read-receipt tick in the unread-count badge's slot for
           // your own last message, without a separate round-trip per convo.
-          lastMessage: last ? { type: last.type, text: last.text || "", senderId: last.senderId, createdAt: last.createdAt, startISO: last.startISO, durationMinutes: last.durationMinutes, timezone: last.timezone, status: last.senderId === user.id ? computeMessageStatus(last, c, users) : undefined, readBy: last.senderId === user.id ? lastReadBy(last, c, users) : undefined } : null,
+          lastMessage: last ? { type: last.type, text: last.text || "", senderId: last.senderId, createdAt: last.createdAt, startISO: last.startISO, durationMinutes: last.durationMinutes, timezone: last.timezone, status: last.senderId === user.id ? listStatus(last, c, users) : undefined, readBy: last.senderId === user.id ? lastReadBy(last, c, users) : undefined } : null,
           favorite: favoriteIds.has(c.id),
           pinned: pinnedIds.has(c.id),
           unreadCount,

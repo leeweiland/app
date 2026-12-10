@@ -8859,6 +8859,20 @@ let vrStrokes = [];          // [{ p, c, w (share of frame width), e }]
 let vrUndo = [], vrRedo = []; // snapshots of vrStrokes
 let vrDrawing = null;         // { st, id, redo } -- the stroke being drawn now
 let vrTool = 'pen';
+// What the person framed with their own zoom/pan (0..1 of the video). The
+// panel resizing on its own (phone keyboard opening for the note) keeps this
+// spot centered and never changes what gets sent (Lee 2026-12-10: the
+// keyboard slid the view to the ceiling and the foot drawing was left out).
+let vrUserCrop = null;
+function vrRestoreView() {
+  const r = vrFrameRect(), c = vrUserCrop, stage = vrStageEl();
+  if (r && c && vrZ.s > 1.001) {
+    const cx = c.x + c.w / 2, cy = c.y + c.h / 2;
+    vrZ.x = stage.clientWidth / 2 - (r.left + cx * r.width) * vrZ.s;
+    vrZ.y = stage.clientHeight / 2 - (r.top + cy * r.height) * vrZ.s;
+  }
+  vrApplyZoom();
+}
 const vrZ = { s: 1, x: 0, y: 0 }; // video zoom: stage px = unzoomed px * s + (x, y)
 let vrPenColor = (() => { try { return localStorage.getItem('pra-pen-color') || '#ff3b3b'; } catch { return '#ff3b3b'; } })();
 let vrPenSize = (() => { try { const n = parseFloat(localStorage.getItem('pra-pen-size')); return n >= 1 && n <= 16 ? n : 2.5; } catch { return 2.5; } })();
@@ -8886,7 +8900,7 @@ function vrHasInk() { return vrStrokes.some(st => !st.e && st.p.length); }
 function vrToolSizePx() { return vrTool === 'eraser' ? Math.max(16, vrPenSize * 4) : vrPenSize; }
 
 // ── Zoom / pan ──
-function vrApplyZoom() {
+function vrApplyZoom(user) {
   const stage = vrStageEl(), v = vrPlayerEl(), r = vrFrameRect();
   const W = stage.clientWidth, H = stage.clientHeight;
   if (vrZ.s <= 1.001 || !r) { vrZ.s = 1; vrZ.x = 0; vrZ.y = 0; }
@@ -8903,6 +8917,7 @@ function vrApplyZoom() {
   v.style.transform = vrZ.s === 1 ? '' : `translate(${vrZ.x}px, ${vrZ.y}px) scale(${vrZ.s})`;
   stage.classList.toggle('zoomed', vrZ.s > 1);
   document.getElementById('vrZoomVal').textContent = vrZ.s.toFixed(1) + '×';
+  if (user) vrUserCrop = vrCropNow();
   if (stage.classList.contains('drawing')) vrLayoutCanvas();
   vrPlaceButtons();
 }
@@ -8911,9 +8926,9 @@ function vrZoomAt(px, py, s) {
   s = Math.min(8, Math.max(1, s));
   const ux = (px - vrZ.x) / vrZ.s, uy = (py - vrZ.y) / vrZ.s;
   vrZ.s = s; vrZ.x = px - ux * s; vrZ.y = py - uy * s;
-  vrApplyZoom();
+  vrApplyZoom(true);
 }
-function vrZoomReset() { vrZ.s = 1; vrZ.x = 0; vrZ.y = 0; vrApplyZoom(); }
+function vrZoomReset() { vrZ.s = 1; vrZ.x = 0; vrZ.y = 0; vrApplyZoom(true); }
 // What's in frame right now, in 0..1 of the video; null = the whole frame.
 function vrCropNow() {
   if (vrZ.s <= 1.001) return null;
@@ -9049,10 +9064,27 @@ function vrSplit(p) {
 // The drawing on screen as it would go out: what's in frame (the zoomed
 // crop) with the marks, strokes re-based onto that crop, a small thumbnail
 // and the full picture (a small crop is scaled up so the marks stay crisp).
+// The picture = what they framed, grown if needed so every mark is in it.
+function vrSnapCrop() {
+  let c = vrZ.s > 1.001 ? (vrUserCrop || vrCropNow()) : null;
+  if (!c) return null;
+  let x0 = c.x, y0 = c.y, x1 = c.x + c.w, y1 = c.y + c.h;
+  for (const st of vrStrokes) {
+    if (st.e) continue;
+    const pad = (st.w || 0.01) * 1.5;
+    for (const [x, y] of st.p) {
+      x0 = Math.min(x0, x - pad); x1 = Math.max(x1, x + pad);
+      y0 = Math.min(y0, y - pad); y1 = Math.max(y1, y + pad);
+    }
+  }
+  x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(1, x1); y1 = Math.min(1, y1);
+  if (x0 < 0.001 && y0 < 0.001 && x1 > 0.999 && y1 > 0.999) return null;
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
 function vrSnapshot() {
   const v = vrPlayerEl();
   if (!vrHasInk() || !v.videoWidth) return null;
-  const crop = vrCropNow();
+  const crop = vrSnapCrop();
   const c = crop || { x: 0, y: 0, w: 1, h: 1 };
   const r4 = n => Math.round(n * 10000) / 10000;
   const strokes = [];
@@ -9333,7 +9365,7 @@ function vrAddDrawing(text) {
       const d = Math.hypot(a.x - b.x, a.y - b.y) || 1, mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
       const s = Math.min(8, Math.max(1, pinch.s * d / pinch.d));
       vrZ.s = s; vrZ.x = mx - pinch.ux * s; vrZ.y = my - pinch.uy * s;
-      vrApplyZoom();
+      vrApplyZoom(true);
       return;
     }
     if (vrDrawing && e.pointerId === vrDrawing.id) { e.preventDefault(); vrExtendStroke(x, y); return; }
@@ -9343,7 +9375,7 @@ function vrAddDrawing(text) {
       vrZ.x += x - pan.x; vrZ.y += y - pan.y;
       pan.x = x; pan.y = y;
       if (pan.moved > 4) stage.classList.add('panning');
-      vrApplyZoom();
+      vrApplyZoom(true);
     }
   });
   const up = (e) => {
@@ -9383,7 +9415,7 @@ function vrAddDrawing(text) {
 
   document.getElementById('videoReplyPlayer').addEventListener('loadedmetadata', () => vrApplyZoom());
   new ResizeObserver(() => {
-    vrApplyZoom();
+    vrRestoreView();
     const v = vrPlayerEl();
     if (v._vnShown) vnShowDrawing(v, v._vnShown);
     if (picker.classList.contains('show')) openPicker();
