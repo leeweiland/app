@@ -722,7 +722,7 @@ function recordTapped() {
     if (!voiceOn && S.scrollWithRec) playing = true;
     renderControls(innerWidth > innerHeight, NS.cameraSide);
   };
-  let n = +S.countdown;
+  let n = 0;   // no countdown (Lee, 2026-12-10)
   if (!n) return go();
   counting = true;
   const c = $("count");
@@ -819,6 +819,7 @@ window.tpVoice = (st) => {
 function voiceLine() {
   if (!voiceListening) return "VOICEGLIDE · TAP PLAY";
   if (!voiceStat) return "VOICEGLIDE · STARTING MIC…";
+  if (/\b201\b|Dictation/i.test(voiceStat.error || "")) return "VOICEGLIDE OFF · TURN ON DICTATION: SETTINGS › GENERAL › KEYBOARD › ENABLE DICTATION";
   if (voiceStat.silent) return "VOICEGLIDE · NO MIC SOUND" + (voiceStat.error ? " · " + voiceStat.error : "");
   return "VOICEGLIDE · LISTENING";
 }
@@ -918,7 +919,6 @@ function openSettings() {
     ${rng("dim", "Panel darkness", 0, 0.95, 0.05)}
     ${tog("mirrorText", "Mirror the words", "For a beam-splitter rig")}
     <h3>RECORDING</h3>
-    ${seg("countdown", "Countdown", [0, 3, 5])}
     ${tog("scrollWithRec", "Start scrolling when recording starts")}
     <div class="note" style="padding:18px 0 0;font-size:.72rem">${NS.format ? "Camera now: " + NS.format : ""}</div>`;
   $("sheet").classList.add("on");
