@@ -93,6 +93,7 @@
   .speed b { font-family: var(--font2); font-weight: 400; color: #fff; font-size: .72rem; min-width: 26px; text-align: right; }
   .vg { font-family: var(--font2); font-size: .7rem; letter-spacing: .08em; color: var(--blue); text-align: center; text-shadow: 0 0 10px var(--blue-glow); }
   .vg.idle { color: var(--dim); text-shadow: none; }
+  .heard { font-size: .72rem; color: rgba(255,255,255,.55); text-align: center; min-height: 1em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; }
   .tx { font-family: var(--font2); font-size: .8rem; }
   .banner { position: absolute; left: 50%; transform: translateX(-50%); z-index: 6; max-width: 86%; padding: 9px 14px; border-radius: 12px; font-size: .82rem; line-height: 1.35; text-align: center; box-shadow: 0 6px 20px rgba(0,0,0,.4); }
   /* tap-to-focus + rule-of-thirds grid (Lee, 2026-12-10) */
@@ -463,6 +464,7 @@ $("edDel").onclick = () => {
 // ======================================================================
 let prId = null, pos = 0, target = 0, playing = false, lastT = 0, rafOn = false;
 let wordEls = [], wordNorm = [], cursor = 0, voiceOn = false, voiceListening = false;
+let heardText = "";
 let geo = { readY: 0, panelH: 0, contentH: 0 };
 let counting = false;
 
@@ -613,7 +615,7 @@ function renderControls(land, side) {
     ctr.className = "cp bar";
     ctr.style.cssText = "";
     ctr.innerHTML = `
-      ${voiceOn ? `<div class="vg ${voiceListening ? "" : "idle"}">${voiceListening ? "VOICEGLIDE · LISTENING" : "VOICEGLIDE · TAP PLAY"}</div>` : ""}
+      ${voiceOn ? `<div class="vg ${voiceListening ? "" : "idle"}">${voiceListening ? "VOICEGLIDE · LISTENING" : "VOICEGLIDE · TAP PLAY"}</div><div class="heard" id="heard">${heardText}</div>` : ""}
       <div class="speed ${speedDim}">${svg.tortoise}<input type="range" id="speed" min="5" max="200" step="1" value="${S.speed}">${svg.hare}<b id="speedV">${Math.round(S.speed)}</b></div>
       <div class="row">${b("cSmaller", smaller)}${b("cBigger", bigger)}<span class="sp"></span>
         <button class="rec-btn ${recOn ? "on" : ""}" id="cRec"><i></i></button><span class="sp"></span>
@@ -802,6 +804,9 @@ let lastSpeech = "";
 window.tpSpeech = (text, seg) => {
   if (!voiceOn || screen !== "prompter") return;
   const key = seg + "|" + text; if (key === lastSpeech) return; lastSpeech = key;
+  // Show the last words it heard, so it's obvious whether VoiceGlide is hearing you.
+  heardText = "\u200E" + text.split(/\s+/).slice(-7).join(" ");
+  const h = $("heard"); if (h) h.textContent = heardText;
   const T = text.split(/\s+/).map(norm).filter(Boolean);
   if (!T.length || !wordNorm.length) return;
   const tail = T.slice(-6);
