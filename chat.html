@@ -9426,14 +9426,32 @@ function vrAddDrawing(text) {
     if (picker.classList.contains('show')) openPicker();
   }).observe(stage);
 })();
-// Blue Send: a drawing still on screen joins the list first (with the note
-// box's text), then everything goes out -- see sendVideoReply.
+// Blue Send (Lee 2026-12-10): a drawing still on screen with nothing added
+// yet goes out as that picture (note = caption) and the panel closes.
+// Anything added as a timestamp (+ Add / + Timestamp) makes it the
+// timestamped message, the on-screen drawing joining the list first.
 async function vrSendAll() {
   const stage = vrStageEl();
   if (stage.classList.contains('sending')) return;
   if (stage.classList.contains('drawing') && vrHasInk()) {
     const input = document.getElementById('videoReplyNoteInput');
     const text = input.value.trim();
+    if (!vrItems.length && window.PRAUploads && videoReplyTargetId) {
+      const snap = vrSnapshot();
+      const b = snap && await Promise.race([snap.blob, new Promise(r => setTimeout(() => r(null), 4000))]);
+      if (b) {
+        window.PRAUploads.enqueue(activeConvoId, [vrDrawingFile(b, snap.item.time)], { caption: text, replyToId: videoReplyTargetId });
+        input.value = '';
+        vrItems = []; vrDirty = false;
+        renderVideoReplyNotes();
+        stopVideoMarkup();
+        const pl = vrPlayerEl();
+        pl.pause();
+        vnHideDrawing(pl);
+        closeModal('videoReplyModal');
+        return;
+      }
+    }
     input.value = '';
     await vrAddDrawing(text);
   }
@@ -9465,16 +9483,6 @@ async function sendVideoReply() {
     vnHideDrawing(pl);
     closeModal('videoReplyModal');
   };
-  // One drawing (its own note on the same frame, plus an untimed note from
-  // the box) goes out as the picture itself; a second timestamp makes it a list.
-  const one = draws.length === 1 && texts.every(n => n.time == null) && texts.length <= 1 && window.PRAUploads;
-  if (one && !draws[0]._blob && draws[0]._blobP) await Promise.race([draws[0]._blobP, new Promise(r => setTimeout(r, 4000))]);
-  if (one && draws[0]._blob) {
-    const caption = [draws[0].text, texts[0]?.text].filter(Boolean).join('\n');
-    window.PRAUploads.enqueue(activeConvoId, [vrDrawingFile(draws[0]._blob, draws[0].time)], { caption, replyToId: videoReplyTargetId });
-    done();
-    return;
-  }
   const plainReply = !draws.length && texts.every(n => n.time == null);
   btn.disabled = true;
   status.textContent = 'Sending…';
