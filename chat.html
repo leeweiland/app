@@ -340,7 +340,10 @@
      count — same slot, but it's not a count, so the green pill background
      has to go or it'd look like an unread badge that just failed to show
      a number. */
-  .convo-unread-badge.ticks-only { background: transparent; padding: 0; min-width: 0; height: auto; }
+  .convo-unread-badge.ticks-only { background: transparent; padding: 0; min-width: 0; height: auto; gap: 4px; }
+  /* Who read it: initials after the blue ticks (Lee 2026-12-10). */
+  .convo-readby { display: inline-flex; gap: 3px; font: 700 .6rem/1 var(--font-primary, sans-serif); letter-spacing: .02em; color: #4fa3ff; white-space: nowrap; }
+  .convo-readby .more { color: var(--pra-dim); }
   /* .role-tag / .role-tag-* now live in pra-design-system.css, shared with the map popup. */
   .convo-preview { font-family: Arial, sans-serif; font-weight: 400; font-size: .74rem; color: var(--pra-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
   .convo-preview-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
@@ -2899,6 +2902,7 @@ function buildDirectory() {
       // lastMessage.status) — used to show a read-receipt tick in the
       // unread-count badge's slot once there's nothing left to count.
       lastMessageStatus: c.lastMessage?.status,
+      lastReadBy: c.lastMessage?.readBy || null,
     };
   });
   const dmContactIds = new Set(
@@ -2956,6 +2960,12 @@ function convoTimeLabel(iso) {
     : d.toLocaleDateString([], { month: 'short', day: 'numeric' });
 }
 
+function readByHtml(list) {
+  if (!list || !list.length) return '';
+  const shown = list.slice(0, 2).map(r => `<span title="Read by ${escapeHtml(r.n)}">${escapeHtml(r.i)}</span>`).join('');
+  const more = list.length > 2 ? `<span class="more" title="${escapeHtml(list.slice(2).map(r => r.n).join(', '))}">+${list.length - 2}</span>` : '';
+  return `<span class="convo-readby">${shown}${more}</span>`;
+}
 function convoItemHtml(i) {
   // Every icon/badge slot is always rendered — just hidden (visibility, not
   // display, so its space stays reserved) when it doesn't apply to this row
@@ -2982,7 +2992,7 @@ function convoItemHtml(i) {
   const showReceiptTick = i.unreadCount === 0 && i.lastMessageStatus && !showR && !showS;
   const unreadBadgeContent = i.unreadCount > 0
     ? (i.unreadCount > 99 ? '99+' : i.unreadCount)
-    : (showS ? 'S' : showR ? 'R' : (showReceiptTick ? readReceiptTicksHtml({ status: i.lastMessageStatus }, true) : ''));
+    : (showS ? 'S' : showR ? 'R' : (showReceiptTick ? readReceiptTicksHtml({ status: i.lastMessageStatus }, true) + readByHtml(i.lastReadBy) : ''));
   const unreadBadge = `<div class="convo-unread-badge${fs ? ' fs-start' : rn ? ' renew-' + rn.level : ''}${(i.unreadCount > 0 || showReceiptTick || showR || showS) ? '' : ' empty'}${showReceiptTick ? ' ticks-only' : ''}"${fs ? ` title="Starts ${fmtStartDate(fs.startDate)}"` : ''}>${unreadBadgeContent}</div>`;
   const timeLabel = i.timestamp ? convoTimeLabel(i.timestamp) : '';
   const pinnedMark = i.pinned ? `<span class="convo-pinned-mark" title="Pinned">${PIN_ICON}</span>` : '';
@@ -8741,9 +8751,27 @@ function renderVideoReplyNotes() {
 function addVideoReplyNote() {
   const input = document.getElementById('videoReplyNoteInput');
   const text = input.value.trim();
+  // A drawing on screen: the note goes with it as one row (Lee 2026-12-10).
+  if (vrStageEl().classList.contains('drawing') && vrHasInk()) {
+    input.value = '';
+    vrAddDrawing(text);
+    return;
+  }
   if (!text) return;
   const player = document.getElementById('videoReplyPlayer');
-  vrItems.push({ time: player.currentTime || 0, text });
+  const t = player.currentTime || 0;
+  // Same frame as a drawing already in the list: the note joins that row.
+  const same = vrItems.find(n => n.strokes && n.time != null && Math.abs(n.time - t) < 0.05);
+  if (same) {
+    same.text = same.text ? same.text + '\n' + text : text;
+    vrDirty = true;
+    input.value = '';
+    renderVideoReplyNotes();
+    vrSyncSendBtn();
+    input.focus();
+    return;
+  }
+  vrItems.push({ time: t, text });
   vnSort(vrItems);
   vrDirty = true;
   input.value = '';
@@ -8999,12 +9027,12 @@ function vrSplit(p) {
   if (cur.length) out.push(cur);
   return out;
 }
-// "Add": what's in frame + the marks join the running list (strokes 0..1
-// over that crop, replayed on top of the video, plus a small thumbnail);
-// the panel stays open and paused on that frame.
-function vrAddDrawing() {
+// The drawing on screen as it would go out: what's in frame (the zoomed
+// crop) with the marks, strokes re-based onto that crop, a small thumbnail
+// and the full picture (a small crop is scaled up so the marks stay crisp).
+function vrSnapshot() {
   const v = vrPlayerEl();
-  if (!vrHasInk() || !v.videoWidth) { stopVideoMarkup(); vrSyncSendBtn(); return Promise.resolve(false); }
+  if (!vrHasInk() || !v.videoWidth) return null;
   const crop = vrCropNow();
   const c = crop || { x: 0, y: 0, w: 1, h: 1 };
   const r4 = n => Math.round(n * 10000) / 10000;
@@ -9028,13 +9056,10 @@ function vrAddDrawing() {
     ctx.drawImage(v, sx, sy, sw, sh, 0, 0, w, h);
     vnPaintStrokes(ctx, strokes, w, h, w / 400);
     thumb = out.toDataURL('image/jpeg', 0.72);
-  } catch (e) { console.error('[vrAddDrawing] thumb', e); }
+  } catch (e) { console.error('[vrSnapshot] thumb', e); }
   const item = { time: v.currentTime || 0, text: '', strokes, thumb, ar: sw / sh };
   if (crop) item.crop = { x: r4(c.x), y: r4(c.y), w: r4(c.w), h: r4(c.h) };
-  // Full-size picture (a small crop is scaled up so the marks stay crisp),
-  // kept only on this device: a reply of exactly one drawing and one note
-  // goes out as that picture with the note under it.
-  let full = null;
+  let blob = Promise.resolve(null);
   try {
     const L = Math.max(sw, sh), k = Math.min(1920 / L, Math.max(1, 1280 / L));
     const w = Math.round(sw * k), h = Math.round(sh * k);
@@ -9044,15 +9069,30 @@ function vrAddDrawing() {
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(v, sx, sy, sw, sh, 0, 0, w, h);
     vnPaintStrokes(ctx, strokes, w, h, w / 400);
-    full = new Promise(res => out.toBlob(b => res(b), 'image/jpeg', 0.9));
-  } catch (e) { console.error('[vrAddDrawing] full', e); }
+    blob = new Promise(res => out.toBlob(b => res(b), 'image/jpeg', 0.9));
+  } catch (e) { console.error('[vrSnapshot] full', e); }
+  return { item, blob };
+}
+function vrDrawingFile(blob, time) {
+  return new File([blob], `drawing-${formatVideoTime(time).replace(':', 'm')}s.jpg`, { type: 'image/jpeg' });
+}
+// "Add" (or + Timestamp with a drawing on screen): the drawing joins the
+// running list, with the note box's text on the same row when there is
+// some (Lee 2026-12-10); the panel stays open and paused on that frame.
+function vrAddDrawing(text) {
+  const snap = vrSnapshot();
+  if (!snap) { stopVideoMarkup(); vrSyncSendBtn(); return Promise.resolve(false); }
+  const { item, blob } = snap;
+  if (text) item.text = text;
   vrItems.push(item);
   vnSort(vrItems);
   vrDirty = true;
   stopVideoMarkup();
   renderVideoReplyNotes();
   vrSyncSendBtn();
-  return (full || Promise.resolve(null)).then(b => { if (b) Object.defineProperty(item, '_blob', { value: b, enumerable: false, writable: true }); return true; });
+  const p = blob.then(b => { if (b) Object.defineProperty(item, '_blob', { value: b, enumerable: false, writable: true }); return b; });
+  Object.defineProperty(item, '_blobP', { value: p, enumerable: false });
+  return p.then(() => true);
 }
 // The popup tracks the visible area (keyboard up = shorter), so the note box
 // and Cancel/Send stay on screen while typing.
@@ -9097,7 +9137,12 @@ function vrAddDrawing() {
     vrRefresh();
     vrHint('Cleared · Undo brings it back');
   };
-  document.getElementById('videoReplyPenAdd').onclick = () => vrAddDrawing();
+  document.getElementById('videoReplyPenAdd').onclick = () => {
+    const input = document.getElementById('videoReplyNoteInput');
+    const text = input.value.trim();
+    input.value = '';
+    vrAddDrawing(text);
+  };
   document.getElementById('vrZoomChip').onclick = (e) => { e.stopPropagation(); vrZoomReset(); };
   // Ctrl/Cmd+Z undo, Ctrl/Cmd+Shift+Z (or Ctrl+Y) redo while drawing; Space
   // held = drag to move the zoomed picture.
@@ -9196,11 +9241,22 @@ function vrAddDrawing() {
   document.addEventListener('pointerdown', (e) => { if (picker.classList.contains('show') && !picker.contains(e.target) && !colorBtn.contains(e.target)) closePicker(); }, true);
 
   // Top Send: a drawing still on screen goes in first, then the whole unit.
+  // Green Send while drawing (Lee 2026-12-10): this frame -- zoomed as it is
+  // on screen -- goes out right now as a picture (with the note box's text
+  // under it), and you stay on the drawing to keep going. Not drawing, it
+  // does what the blue Send does.
   document.getElementById('videoReplyTopSend').onclick = async () => {
     if (stage.classList.contains('sending')) return;
-    if (vrHasInk()) await vrAddDrawing();
-    stage.classList.add('sending');
-    try { await sendVideoReply(); } finally { stage.classList.remove('sending'); }
+    if (!(stage.classList.contains('drawing') && vrHasInk())) { await vrSendAll(); return; }
+    const snap = vrSnapshot();
+    const b = snap && await snap.blob;
+    if (!b || !window.PRAUploads || !activeConvoId) { vrHint('Could not make the picture, try again'); return; }
+    const input = document.getElementById('videoReplyNoteInput');
+    const caption = input.value.trim();
+    input.value = '';
+    window.PRAUploads.enqueue(activeConvoId, [vrDrawingFile(b, snap.item.time)], { caption, replyToId: videoReplyTargetId });
+    vrSyncSendBtn();
+    vrHint('Sent · keep drawing');
   };
 
   // ── Pointers on the player: draw / pan / pinch ──
@@ -9314,26 +9370,36 @@ function vrAddDrawing() {
     if (picker.classList.contains('show')) openPicker();
   }).observe(stage);
 })();
-// Both Send buttons do the same thing: a drawing still on the video (not
-// yet added with +) goes out with everything else -- the bottom one used to
-// drop it (Lee 2026-12-08).
-document.getElementById('videoReplySendBtn').onclick = () => document.getElementById('videoReplyTopSend').onclick();
+// Blue Send: a drawing still on screen joins the list first (with the note
+// box's text), then everything goes out -- see sendVideoReply.
+async function vrSendAll() {
+  const stage = vrStageEl();
+  if (stage.classList.contains('sending')) return;
+  if (stage.classList.contains('drawing') && vrHasInk()) {
+    const input = document.getElementById('videoReplyNoteInput');
+    const text = input.value.trim();
+    input.value = '';
+    await vrAddDrawing(text);
+  }
+  stage.classList.add('sending');
+  try { await sendVideoReply(); } finally { stage.classList.remove('sending'); }
+}
+document.getElementById('videoReplySendBtn').onclick = () => vrSendAll();
+// What Send puts out (Lee 2026-12-10):
+//  - one drawing (its note on the same row, or one note of its own) -> that
+//    drawing as a picture, zoomed as drawn, with the note under it
+//  - only a typed note, no timestamps -> a normal reply to the video
+//  - anything more -> the video with its list of timestamps + drawings
+// Then the panel closes.
 async function sendVideoReply() {
   const input = document.getElementById('videoReplyNoteInput');
   const pending = input.value.trim();
-  // Whatever's still sitting in the box when Send is hit goes out as a
-  // plain untimed note. Everything goes out as ONE message: the video with
-  // its whole list of timestamps + drawings under it.
   const notes = vnSort(pending ? [...vrItems, { time: null, text: pending }] : [...vrItems]);
   if (!notes.length || !videoReplyTargetId) return;
   const status = document.getElementById('videoReplyStatus');
   const btn = document.getElementById('videoReplySendBtn');
-  // Exactly one drawing and one note (Lee 2026-12-08): the drawing goes out
-  // as a picture with the note under it, in the same bubble.
   const draws = notes.filter(n => n.strokes), texts = notes.filter(n => !n.strokes);
-  if (draws.length === 1 && texts.length === 1 && draws[0]._blob && window.PRAUploads) {
-    const file = new File([draws[0]._blob], `drawing-${formatVideoTime(draws[0].time).replace(':', 'm')}s.jpg`, { type: 'image/jpeg' });
-    window.PRAUploads.enqueue(activeConvoId, [file], { caption: texts[0].text, replyToId: videoReplyTargetId });
+  const done = () => {
     input.value = '';
     vrItems = []; vrDirty = false;
     renderVideoReplyNotes();
@@ -9341,26 +9407,31 @@ async function sendVideoReply() {
     const pl = document.getElementById('videoReplyPlayer');
     pl.pause();
     vnHideDrawing(pl);
-      closeModal('videoReplyModal');
+    closeModal('videoReplyModal');
+  };
+  // One drawing (its own note on the same frame, plus an untimed note from
+  // the box) goes out as the picture itself; a second timestamp makes it a list.
+  const one = draws.length === 1 && texts.every(n => n.time == null) && texts.length <= 1 && window.PRAUploads;
+  if (one && !draws[0]._blob && draws[0]._blobP) await Promise.race([draws[0]._blobP, new Promise(r => setTimeout(r, 4000))]);
+  if (one && draws[0]._blob) {
+    const caption = [draws[0].text, texts[0]?.text].filter(Boolean).join('\n');
+    window.PRAUploads.enqueue(activeConvoId, [vrDrawingFile(draws[0]._blob, draws[0].time)], { caption, replyToId: videoReplyTargetId });
+    done();
     return;
   }
+  const plainReply = !draws.length && texts.every(n => n.time == null);
   btn.disabled = true;
   status.textContent = 'Sending…';
   // Plain-text version for push notifications, the sidebar and search.
-  const text = notes.map(n => n.strokes ? `[${formatVideoTime(n.time)}] Drawing${n.text ? ': ' + n.text : ''}` : n.time == null ? n.text : `[${formatVideoTime(n.time)}] ${n.text}`).join('\n');
+  const text = plainReply ? texts.map(n => n.text).join('\n')
+    : notes.map(n => n.strokes ? `[${formatVideoTime(n.time)}] Drawing${n.text ? ': ' + n.text : ''}` : n.time == null ? n.text : `[${formatVideoTime(n.time)}] ${n.text}`).join('\n');
   const r = await fetch('/api/chat/conversations/' + activeConvoId + '/messages', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text, replyToId: videoReplyTargetId, videoNotes: notes }),
+    body: JSON.stringify(plainReply ? { text, replyToId: videoReplyTargetId } : { text, replyToId: videoReplyTargetId, videoNotes: notes }),
   }).catch(() => null);
   if (!r || !r.ok) { status.textContent = 'Could not send — try again.'; btn.disabled = false; return; }
-  input.value = '';
-  vrItems = []; vrDirty = false;
-  renderVideoReplyNotes();
-  stopVideoMarkup();
-  const player = document.getElementById('videoReplyPlayer');
-  player.pause();
-  vnHideDrawing(player);
-  closeModal('videoReplyModal');
+  status.textContent = '';
+  done();
   refreshThread(true);
 }
 

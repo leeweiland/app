@@ -858,6 +858,8 @@
 <details class="um-card qs-acc" data-k="button">
         <summary><h3>Quick Start button</h3><span class="um-count" id="qsSum-button"></span><svg class="um-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></summary>
         <div class="pra-muted" style="font-size:.74rem;margin-bottom:8px">Shows once they've finished it, so they can run it again. Phone: top-right, on the logo line. Wider screens: between the logo and the nav words.</div>
+        <label class="qs-chk"><input type="checkbox" class="pra-toggle" id="qsButtonAlways"/> Always show it once they've finished (the day windows below are ignored)</label>
+        <label class="qs-chk"><input type="checkbox" class="pra-toggle" id="qsButtonPlain"/> Plain button once they've finished (no glow)</label>
         <div class="qs-row qs-num">Show for the first <input class="pra-input" type="number" min="0" max="60" id="qsFirstDays"/> days of using the app</div>
         <div class="qs-row qs-num">If someone hasn't opened the app for <input class="pra-input" type="number" min="0" max="60" id="qsAwayDays"/>+ days, show it again for <input class="pra-input" type="number" min="0" max="60" id="qsComebackDays"/> days</div>
         <label class="qs-chk"><input type="checkbox" class="pra-toggle" id="qsTestersAlways"/> Testers always see the button</label>
@@ -2596,7 +2598,7 @@ window.addEventListener('pageshow', () => {
         <div class="um-row" style="display:block" id="umDay1">Loading Day 1 message…</div>`)}
 
       ${card(10, '11. Renewals',
-        row('Renewal pills for coaches', 'Orange within 2 months of their end date, pink within 1. Goes away on its own once a later End Date is on their ONLINE/GYM BUYERS row (a renewal or a hold moving it out). The "R" badge clears once a coach opens their chat; the color stays until the date moves.', toggle('renewalPillsStaff', s.renewalPillsStaff), `<div>${umPill('#ff9f1c', 'Renew by Jan 22 &middot; within 2 months')}${umPill('#ff4fa3', 'Renew by Dec 22 &middot; within 1 month')}</div>`,
+        row('Renewal pills for coaches', 'Orange within 2 months of their end date (renewals are orange only; pink is for gym). Goes away on its own once a later End Date is on their ONLINE/GYM BUYERS row (a renewal or a hold moving it out). The "R" badge clears once a coach opens their chat; the color stays until the date moves.', toggle('renewalPillsStaff', s.renewalPillsStaff), `<div>${umPill('#ff9f1c', 'Renew by Jan 22 &middot; within 2 months')}</div>`,
           ['shown to coaches.', 'hidden.']) +
         row('Renewal notice for students', 'Their own notice at the top of the app. Use {{firstName}} and {{endDate}}.', toggle('renewalStudentNotice', s.renewalStudentNotice),
           `<div class="um-sub" style="display:block"><textarea class="pra-input" data-str="renewalStudentText" rows="2" style="width:100%;max-width:none">${esc(s.renewalStudentText)}</textarea><button class="pra-btn um-save" type="button" data-str-save="renewalStudentText">Save text</button>${savedMsg('umMsg-renewalStudentText')}</div>`,
@@ -3099,7 +3101,7 @@ window.addEventListener('pageshow', () => {
     set('who', (who === 'off' ? 'Off' : who === 'testers' ? 'Testers only' : who === 'everyone' ? (roles.length ? roles.join(', ') : 'No roles picked') : '') + ` · ${testers.length} tester${testers.length === 1 ? '' : 's'}`);
     const force = +$('qsForceDays').value || 0;
     set('start', ($('qsAutoStart').checked ? 'Opens by itself' : 'Only from the button') + (force ? ` · every open for ${force} day${force === 1 ? '' : 's'}` : ''));
-    set('button', `First ${+$('qsFirstDays').value || 0} days` + ($('qsTestersAlways').checked ? ' · testers always' : ''));
+    set('button', ($('qsButtonAlways').checked ? 'Always after finishing' : `First ${+$('qsFirstDays').value || 0} days` + ($('qsTestersAlways').checked ? ' · testers always' : '')) + ($('qsButtonPlain').checked ? ' · plain' : ' · glowing'));
     if (draft) { const parts = draft.reduce((n, s) => n + s.length, 0); set('steps', `${draft.length} steps · ${parts} parts · ${draft.length * 10} coins`); }
     const ft = $('qsFinishText').value.trim();
     set('finish', ft ? (ft.length > 48 ? ft.slice(0, 48) + '…' : ft) : 'Nothing sent');
@@ -3194,6 +3196,7 @@ window.addEventListener('pageshow', () => {
     $('qsForceDays').value = c.forceStartDays ?? 1;
     $('qsFirstDays').value = c.buttonFirstDays; $('qsAwayDays').value = c.awayDays; $('qsComebackDays').value = c.comebackDays;
     $('qsTestersAlways').checked = !!c.testersAlwaysButton;
+    $('qsButtonAlways').checked = c.buttonAlways !== false; $('qsButtonPlain').checked = c.buttonPlainWhenDone !== false;
     $('qsHidePromo').checked = !!c.hidePromoUntilDone;
     testers = [...(c.testers || [])];
     $('qsUserList').innerHTML = (data.users || []).map(u => `<option value="${esc(u.name)}">${esc(u.role)}</option>`).join('');
@@ -3240,7 +3243,7 @@ window.addEventListener('pageshow', () => {
       steps, finishMessage,
       enabledFor: (document.querySelector('input[name="qsEnabledFor"]:checked') || {}).value,
       roles: [...document.querySelectorAll('#qsRoles input:checked')].flatMap(x => x.value === 'admin' ? ['admin', 'admin2'] : [x.value]),
-      testers, autoStart: $('qsAutoStart').checked, testersAlwaysButton: $('qsTestersAlways').checked, hidePromoUntilDone: $('qsHidePromo').checked,
+      testers, autoStart: $('qsAutoStart').checked, testersAlwaysButton: $('qsTestersAlways').checked, buttonAlways: $('qsButtonAlways').checked, buttonPlainWhenDone: $('qsButtonPlain').checked, hidePromoUntilDone: $('qsHidePromo').checked,
       forceStartDays: $('qsForceDays').value, buttonFirstDays: $('qsFirstDays').value, awayDays: $('qsAwayDays').value, comebackDays: $('qsComebackDays').value, texts,
     };
     $('qsSaveMsg').textContent = 'Saving…';

@@ -243,6 +243,9 @@
     text-shadow: 0 0 8px rgba(255,43,214,.67); flex-shrink: 0; animation: ptuLaunchPulse 1.6s ease-in-out infinite; }
   .ptu-launch:hover { animation-play-state: paused; box-shadow: 0 0 24px rgba(255,43,214,.9), inset 0 0 10px rgba(255,43,214,.3); }
   @keyframes ptuLaunchPulse { 0%, 100% { box-shadow: 0 0 8px rgba(255,43,214,.45), inset 0 0 6px rgba(255,43,214,.15); } 50% { box-shadow: 0 0 22px rgba(255,43,214,.95), inset 0 0 10px rgba(255,43,214,.35); } }
+  /* Finished it: a plain button that stays (Lee 2026-12-10). */
+  .ptu-launch.ptu-plain { animation: none; border: 1px solid rgba(255,255,255,.22); color: #fff; text-shadow: none; box-shadow: none; background: rgba(255,255,255,.06); font-weight: 700; }
+  .ptu-launch.ptu-plain:hover { box-shadow: none; background: rgba(255,255,255,.12); }
   .ptu-launch.in-bar { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(.85); z-index: 2; }
   .ptu-launch.in-bar-right { position: absolute; right: 12px; transform: translateY(-50%); z-index: 2; }
   `;
@@ -750,7 +753,7 @@
   }
 
   function markComplete() {
-    QS.completed = true; QS.showButton = true;
+    QS.completed = true; QS.showButton = true; if (QS.plainWhenDone !== false) QS.plainButton = true;
     fetch('/api/chat/quickstart/complete', { method: 'POST' }).catch(() => {});
   }
 
@@ -835,6 +838,7 @@
       b.innerHTML = '<span class="ptu-coin"></span>Quick Start';
       b.onclick = () => { ac(); start(); };
     }
+    b.classList.toggle('ptu-plain', !!QS.plainButton);
     const bar = document.getElementById('chat-app-header');
     if (!bar) { if (b.parentElement) b.remove(); return; }
     // Same switch the header itself uses: one row (logo · words) vs the

@@ -70,6 +70,8 @@ const QS_DEFAULTS = {
   awayDays: 3,
   comebackDays: 2,
   testersAlwaysButton: true,      // testers can replay any time
+  buttonAlways: true,             // finished = the button stays for good (Lee 2026-12-10)
+  buttonPlainWhenDone: true,      // ...as a plain button, no glow
   hidePromoUntilDone: true,       // no Black Friday pointer until Quick Start is finished
   texts: {},                      // "step.sub" -> { title, text } overrides (old, before steps)
   steps: null,                    // Admin Panel step editor: [[{ area, title, text, ...options }]]; null = tutorial.js defaults
@@ -2473,7 +2475,7 @@ function renewalForStudent(student, viewer, eligibility) {
   const endMs = primary.get(key) ?? other.get(key);
   const level = renewalLevelFor(endMs);
   if (!level) return null;
-  return { level: level === 2 ? "pink" : "orange", levelNum: level, studentId: student.id, endDate: new Date(endMs).toISOString().slice(0, 10), unhandled: ((viewer.renewAck || {})[student.id] || 0) < level };
+  return { level: "orange" /* renewals are orange only (Lee 2026-12-10) */, levelNum: level, studentId: student.id, endDate: new Date(endMs).toISOString().slice(0, 10), unhandled: ((viewer.renewAck || {})[student.id] || 0) < level };
 }
 // ── Future Starts (2026-12-08) ───────────────────────────────────────────
 // A student's START DATE (column C of ONLINE/GYM BUYERS) puts a neon-green
@@ -3063,7 +3065,7 @@ async function myRenewalNotice(user) {
     const level = renewalLevelFor(endMs);
     if (!level) return null;
     const endDate = new Date(endMs).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
-    return { level: level === 2 ? "pink" : "orange", endDate, text: fillTemplate(cfg.renewalStudentText, { firstName: user.first, lastName: user.last, endDate }) };
+    return { level: "orange" /* renewals are orange only (Lee 2026-12-10) */, endDate, text: fillTemplate(cfg.renewalStudentText, { firstName: user.first, lastName: user.last, endDate }) };
   } catch { return null; }
 }
 
@@ -5929,6 +5931,17 @@ function computeMessageStatus(m, convo, users) {
   return "sent";
 }
 
+// Who has read my last message, for the chat list (Lee 2026-12-10): the
+// readers' initials sit after the blue ticks -- students first.
+function lastReadBy(m, convo, users) {
+  const out = computeMessageReceipts(m, convo, users).filter(r => r.read).map(r => {
+    const u = users.find(x => x.id === r.userId);
+    const i = ((r.first || "").trim().charAt(0) + (r.last || "").trim().charAt(0)).toUpperCase() || "?";
+    return { i, n: `${r.first} ${r.last}`.trim(), staff: !!(u && isStaff(u)) };
+  });
+  out.sort((a, b) => a.staff - b.staff);
+  return out.length ? out : undefined;
+}
 // ── Video calls ──────────────────────────────────────────────────────────
 // One in-flight call per conversation at a time — /call/start is idempotent
 // against this (returns the existing one instead of creating a second),
@@ -8491,7 +8504,8 @@ export async function handleChatRequest(req, res, url) {
       return sendJson(res, 200, {
         enabled: true, tester, completed, autoStart: !!cfg.autoStart && !completed,
         forceStart: !!cfg.autoStart && !completed && now - rec.firstSeenAt < (Number(cfg.forceStartDays) || 0) * QS_DAY,
-        showButton: completed && (now < (rec.showUntil || 0) || (tester && cfg.testersAlwaysButton)),
+        showButton: completed && (cfg.buttonAlways !== false || now < (rec.showUntil || 0) || (tester && cfg.testersAlwaysButton)),
+        plainButton: completed && cfg.buttonPlainWhenDone !== false, plainWhenDone: cfg.buttonPlainWhenDone !== false,
         texts: cfg.texts || {}, steps: cfg.steps || null, hidePromo: !!cfg.hidePromoUntilDone,
       });
     }
@@ -8577,7 +8591,7 @@ export async function handleChatRequest(req, res, url) {
         if (["off", "testers", "everyone"].includes(b.enabledFor)) c.enabledFor = b.enabledFor;
         if (Array.isArray(b.testers)) c.testers = b.testers.map(String).slice(0, 50);
         if (Array.isArray(b.roles)) c.roles = b.roles.filter(r => ["user", "trainee", "online", "gym", "coach", "admin", "admin2"].includes(r));
-        for (const k of ["autoStart", "testersAlwaysButton", "hidePromoUntilDone"]) if (b[k] !== undefined) c[k] = !!b[k];
+        for (const k of ["autoStart", "testersAlwaysButton", "hidePromoUntilDone", "buttonAlways", "buttonPlainWhenDone"]) if (b[k] !== undefined) c[k] = !!b[k];
         for (const k of ["buttonFirstDays", "awayDays", "comebackDays", "forceStartDays"]) if (b[k] !== undefined) c[k] = Math.max(0, Math.min(60, Number(b[k]) || 0));
         if (b.texts && typeof b.texts === "object") {
           const t = {};
@@ -10336,7 +10350,7 @@ export async function handleChatRequest(req, res, url) {
           // (see computeMessageStatus) — needed here too so the sidebar can
           // show a read-receipt tick in the unread-count badge's slot for
           // your own last message, without a separate round-trip per convo.
-          lastMessage: last ? { type: last.type, text: last.text || "", senderId: last.senderId, createdAt: last.createdAt, startISO: last.startISO, durationMinutes: last.durationMinutes, timezone: last.timezone, status: last.senderId === user.id ? computeMessageStatus(last, c, users) : undefined } : null,
+          lastMessage: last ? { type: last.type, text: last.text || "", senderId: last.senderId, createdAt: last.createdAt, startISO: last.startISO, durationMinutes: last.durationMinutes, timezone: last.timezone, status: last.senderId === user.id ? computeMessageStatus(last, c, users) : undefined, readBy: last.senderId === user.id ? lastReadBy(last, c, users) : undefined } : null,
           favorite: favoriteIds.has(c.id),
           pinned: pinnedIds.has(c.id),
           unreadCount,
