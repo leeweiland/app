@@ -25,7 +25,7 @@ final class ModernSpeech {
             guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: "en-US")) else {
                 onError?("speech model: English not supported"); return
             }
-            let t = SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: [.volatileResults], attributeOptions: [])
+            let t = SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: [.volatileResults, .fastResults], attributeOptions: [])
             // First use downloads Apple's on-device model (shared with the system).
             if let req = try await AssetInventory.assetInstallationRequest(supporting: [t]) {
                 try await req.downloadAndInstall()

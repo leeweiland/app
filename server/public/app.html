@@ -475,7 +475,7 @@ function openPrompter(id) {
   prId = id;
   const s = byId(id); if (!s) return show("list");
   buildWords(s);
-  pos = 0; target = 0; cursor = 0; playing = false;
+  pos = 0; target = 0; cursor = 0; playing = false; vgReset(0); lineCache = null;
   show("prompter");
   layoutPrompter();
   send("camera", { on: true, options: camOpts() });
@@ -554,6 +554,7 @@ function layoutPrompter() {
   geo.readY = readY;
   geo.panelH = panel.clientHeight;
   geo.contentH = $("words").scrollHeight;
+  lineCache = null;
   // Words above the reading line fade so the eye stays on the line by the lens.
   const fadeTo = Math.max(0, readY - 4), fadeFrom = Math.max(0, readY - lineH * 1.6);
   const mask = `linear-gradient(to bottom, rgba(0,0,0,.28) 0px, rgba(0,0,0,.28) ${fadeFrom}px, #000 ${fadeTo}px)`;
@@ -642,7 +643,7 @@ function renderControls(land, side) {
   $("cClose").onclick = () => { if (!NS.recording) closePrompter(); };
   $("cSet").onclick = () => { if (!NS.recording) openSettings(); };
   $("cEdit").onclick = () => { if (NS.recording) return; stopVoice(); playing = false; send("camera", { on: false }); openEditor(prId, "prompter"); };
-  $("cRestart").onclick = () => { send("haptic"); pos = target = 0; cursor = 0; markSaid(); playing = false; renderControls(innerWidth > innerHeight, side); };
+  $("cRestart").onclick = () => { send("haptic"); pos = target = 0; cursor = 0; markSaid(); vgReset(0); playing = false; renderControls(innerWidth > innerHeight, side); };
   $("cPlay").onclick = togglePlay;
   $("cRec").onclick = recordTapped;
   $("cSmaller").onclick = () => { S.fontSize = Math.max(16, S.fontSize - 2); saveSettings(); keepPlaceAfterResize(); };
@@ -691,7 +692,8 @@ function tick(t) {
   const dt = Math.min(0.1, (t - lastT) / 1000); lastT = t;
   if (screen === "prompter") {
     if (voiceOn) {
-      if (Math.abs(target - pos) > 0.5) { pos += (target - pos) * Math.min(1, dt * 5); applyPos(); }
+      vgTick(dt);
+      if (!dragging && Math.abs(target - pos) > 0.3) { pos += (target - pos) * Math.min(1, dt * 7); applyPos(); }
     } else if (playing && !dragging) {
       pos = Math.min(maxPos(), pos + S.speed * dt); target = pos;
       applyPos();
@@ -873,9 +875,58 @@ window.tpSpeech = (text, seg) => {
   if (best < cursor - 1 && bestScore < 4) return;     // only jump back on a strong match
   cursor = best + 1;
   markSaid();
-  const el = wordEls[best];
-  target = Math.max(0, Math.min(maxPos(), el.offsetTop));
+  vgMatch(cursor);
 };
+
+// ---- VoiceGlide motion (Lee, 2026-12-10: "very behind", "not smooth", gray text at the lens) ----
+// Speech results arrive in bursts ~0.5-1 s behind the voice. So between bursts the text keeps gliding at
+// his measured speaking pace, runs a little ahead to cover the lag, and the line he's ABOUT to say
+// sits at the lens. Scrolls continuously through each line instead of jumping line to line.
+const VG_LAG = 0.7;          // seconds the recognizer trails the voice
+const VG_MAX_LEAD = 5;       // never run more than this many words past the last word heard
+let vg = { c: 0, t: 0, rate: 2.6, wp: 0 };
+let lineCache = null;        // per word: [lineTop, indexInLine, wordsInLine, lineHeight]
+function vgReset(i) { vg.c = i; vg.wp = i; vg.t = 0; }
+function vgMatch(c) {
+  const now = performance.now();
+  if (vg.t && c > vg.c) {
+    const dt = (now - vg.t) / 1000;
+    if (dt > 0.2 && dt < 5) vg.rate = Math.max(1.2, Math.min(5, vg.rate * 0.75 + ((c - vg.c) / dt) * 0.25));
+  }
+  if (c < vg.c - 1 || c > vg.wp + 10) vg.wp = c;      // jumped (re-read / skipped ahead)
+  vg.c = c; vg.t = now;
+}
+function buildLineCache() {
+  lineCache = [];
+  let i = 0;
+  while (i < wordEls.length) {
+    const top = wordEls[i].offsetTop;
+    let j = i;
+    while (j < wordEls.length && Math.abs(wordEls[j].offsetTop - top) < 2) j++;
+    const nextTop = j < wordEls.length ? wordEls[j].offsetTop : top + S.fontSize * S.lineHeight;
+    for (let k = i; k < j; k++) lineCache[k] = [top, k - i, j - i, nextTop - top];
+    i = j;
+  }
+}
+function wordY(wp) {
+  if (!wordEls.length) return 0;
+  if (!lineCache || lineCache.length !== wordEls.length) buildLineCache();
+  const i = Math.max(0, Math.min(wordEls.length - 1, Math.floor(wp)));
+  const [top, k, n, h] = lineCache[i];
+  // Hold the line at the lens for its first word, then slide up so the next line arrives as he finishes it.
+  const frac = Math.max(0, (k + (wp - i) - 1) / Math.max(1, n - 1));
+  return top + Math.min(1, frac) * h;
+}
+function vgTick(dt) {
+  if (voiceListening && vg.t) {
+    const since = (performance.now() - vg.t) / 1000;
+    // Past a pause (no new words for 2.5 s) stop running ahead.
+    const lead = since > 2.5 ? 0.5 : Math.min(VG_MAX_LEAD, vg.rate * (VG_LAG + since));
+    const goal = Math.min(wordEls.length, vg.c + lead);
+    if (goal > vg.wp) vg.wp += Math.min(goal - vg.wp, Math.max(vg.rate * 1.3, (goal - vg.wp) * 2.5) * dt);
+  }
+  if (!dragging) target = Math.max(0, Math.min(maxPos(), wordY(vg.wp)));
+}
 
 function markSaid() {
   for (let i = 0; i < wordEls.length; i++) {
@@ -886,7 +937,7 @@ function syncCursorToPos() {
   // After a manual drag, continue matching from the line at the reading line.
   let i = 0;
   while (i < wordEls.length && wordEls[i].offsetTop < pos - 2) i++;
-  cursor = i; markSaid();
+  cursor = i; markSaid(); vgReset(i);
 }
 
 // ======================================================================
