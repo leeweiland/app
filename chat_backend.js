@@ -10339,6 +10339,29 @@ export async function handleChatRequest(req, res, url) {
 
     if (await handleGroupCallRoutes(req, res, p, user)) return true;
 
+    // Light "is someone calling me?" check for every app page that isn't
+    // chat.html (training protocol, shop, levels...) -- chat-header.js polls
+    // it so a call can be answered from anywhere in the app. Same callee
+    // rule as the conversations poll below.
+    if (p === "/api/chat/incoming-call" && req.method === "GET") {
+      const blockedUserIds = new Set(readJson(BLOCKS_FILE, []).filter(b => b.blockerId === user.id).map(b => b.blockedId));
+      const convos = readJson(CONVOS_FILE, []).filter(c => c.participantIds.includes(user.id))
+        .filter(c => c.type !== "dm" || !c.participantIds.some(id => blockedUserIds.has(id)));
+      const call = readJson(CALLS_FILE, []).find(c => {
+        if (c.status !== "ringing" || !convos.some(x => x.id === c.conversationId)) return false;
+        if (!c.participantIds.includes(user.id) || c.joinedIds.includes(user.id) || c.declinedIds.includes(user.id)) return false;
+        const cv = convos.find(x => x.id === c.conversationId);
+        return cv?.autoGroupType !== "student" || cv.autoGroupUserId === user.id || (cv.sharedUserIds || []).includes(user.id);
+      });
+      if (!call) return sendJson(res, 200, { incomingCall: null });
+      const cv = convos.find(x => x.id === call.conversationId);
+      const users = readJson(USERS_FILE, []);
+      const caller = users.find(u => u.id === call.initiatorId);
+      const name = cv?.type === "group" && cv.autoGroupType !== "student" && cv.name ? cv.name
+        : caller ? `${caller.first || ""} ${caller.last || ""}`.trim() : "PRA";
+      return sendJson(res, 200, { incomingCall: { id: call.id, conversationId: call.conversationId, name: name || "PRA" } });
+    }
+
     if (p === "/api/chat/conversations" && req.method === "GET") {
       if (!isTrainee(user)) ensureSelfConvo(user);
       const blockedUserIds = new Set(readJson(BLOCKS_FILE, []).filter(b => b.blockerId === user.id).map(b => b.blockedId));

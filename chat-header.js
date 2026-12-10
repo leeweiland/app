@@ -1259,3 +1259,100 @@ window.PRABack = (function () {
 
   document.addEventListener('DOMContentLoaded', build);
 })();
+
+// ── Answer calls from any app page (not just chat.html) ──────────────────
+// The ring screen / Accept used to only work while chat.html was open: on
+// the training protocol, Shop, Levels, Profile... the phone rang but Answer
+// did nothing (Doug Pedersen, 2026-12-10). On every other page this:
+//   - polls /api/chat/incoming-call and shows an Accept / Decline banner,
+//   - takes an answer from the iPhone's native CallKit screen,
+//   - takes a tap on the Android/iOS call notification,
+// and hands the call to chat.html (?answerCall=<id>&convo=<id>), which joins it.
+(() => {
+  if (/\/chat\.html$/.test(location.pathname)) return;
+  if (window.top !== window) return; // a page open beside a call (call-side-page iframe)
+  if (/\/(login|reset-password|levels-public|gym-booking|privacy-policy|terms)\.html$/.test(location.pathname)) return;
+  const goAnswer = (callId, convoId) => {
+    location.href = '/chat-app/chat.html?convo=' + encodeURIComponent(convoId) + (callId ? '&answerCall=' + encodeURIComponent(callId) : '');
+  };
+
+  // iPhone CallKit: an answer on the native screen waits in the plugin
+  // until the web app pulls it -- hand it to chat.html as is.
+  const P = window.Capacitor && Capacitor.getPlatform && Capacitor.getPlatform() === 'ios' ? Capacitor.Plugins?.PraSteps : null;
+  const pullNative = async () => {
+    if (!P || !P.getPendingCallAction) return;
+    let a; try { a = await P.getPendingCallAction(); } catch { return; }
+    if (a && a.action === 'answer' && a.callId && a.conversationId) {
+      try { sessionStorage.setItem('pra-native-call', JSON.stringify(a)); } catch {}
+      goAnswer('', a.conversationId);
+    }
+  };
+  if (P) {
+    try { P.addListener('callAction', pullNative); } catch {}
+    pullNative();
+  }
+  // A tapped call/message notification (chat.html's own listener isn't here).
+  try {
+    const PN = window.Capacitor?.Plugins?.PushNotifications;
+    if (PN) PN.addListener('pushNotificationActionPerformed', (action) => {
+      const convoId = action.notification?.data?.conversationId;
+      if (convoId) goAnswer('', convoId);
+    });
+  } catch {}
+
+  // In-app banner while the app is open on this page.
+  let banner = null, ringing = null, ringTimer = null, ctx = null;
+  const burst = () => {
+    try {
+      ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+      if (ctx.state === 'suspended') ctx.resume();
+      [[880, 0], [660, 0.18], [880, 0.5], [660, 0.68]].forEach(([f, at]) => {
+        const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + at;
+        o.frequency.value = f;
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+        o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + 0.17);
+      });
+    } catch {}
+    try { navigator.vibrate?.([400, 200, 400]); } catch {}
+  };
+  const stopRing = () => {
+    if (ringTimer) { clearInterval(ringTimer); ringTimer = null; }
+    try { navigator.vibrate?.(0); } catch {}
+    try { ctx?.close(); } catch {}
+    ctx = null;
+  };
+  const hide = () => { ringing = null; stopRing(); if (banner) banner.style.display = 'none'; };
+  const show = (call) => {
+    if (!banner) {
+      banner = document.createElement('div');
+      banner.id = 'pra-incoming-call';
+      banner.style.cssText = 'position:fixed;top:max(12px,env(safe-area-inset-top));left:12px;right:12px;z-index:2147483000;display:none;align-items:center;gap:12px;padding:12px 14px;background:var(--pra-panel-2,#1c1c22);border:1px solid var(--pra-border,#333);border-radius:14px;box-shadow:0 8px 28px rgba(0,0,0,.5);color:#fff;pointer-events:auto;';
+      banner.innerHTML = '<div style="flex:1;min-width:0"><div class="pic-name" style="font-size:.92rem"></div><div style="color:var(--pra-dim,#aaa);font-size:.78rem">Incoming video call…</div></div>'
+        + '<button type="button" class="pic-no" title="Decline" style="width:46px;height:46px;border-radius:50%;border:none;background:#ff3b30;color:#fff;font-size:1.1rem;cursor:pointer;flex-shrink:0">✕</button>'
+        + '<button type="button" class="pic-yes" title="Accept" style="width:46px;height:46px;border-radius:50%;border:none;background:#34c759;color:#fff;cursor:pointer;flex-shrink:0;display:flex;align-items:center;justify-content:center"><svg viewBox="0 0 24 24" fill="none" width="20" height="20"><rect x="2.5" y="6.5" width="13" height="11" rx="2.4" stroke="#fff" stroke-width="1.7"/><path d="M15.5 10.3l5-2.9v9.2l-5-2.9" stroke="#fff" stroke-width="1.7" stroke-linejoin="round"/></svg></button>';
+      document.body.appendChild(banner);
+      banner.querySelector('.pic-yes').onclick = () => { const c = ringing; if (!c) return; hide(); goAnswer(c.id, c.conversationId); };
+      banner.querySelector('.pic-no').onclick = () => {
+        const c = ringing; if (!c) return; hide();
+        fetch(`/api/chat/conversations/${c.conversationId}/call/${c.id}/decline`, { method: 'POST' }).catch(() => {});
+        try { P?.endNativeCall?.({ callId: c.id }); } catch {}
+      };
+    }
+    banner.querySelector('.pic-name').textContent = call.name || 'PRA';
+    banner.style.display = 'flex';
+    if (!ringing || ringing.id !== call.id) { stopRing(); burst(); ringTimer = setInterval(burst, 2000); }
+    ringing = call;
+  };
+  let busy = false;
+  const poll = async () => {
+    if (busy || document.visibilityState !== 'visible' || !document.body) return;
+    busy = true;
+    try {
+      const r = await fetch('/api/chat/incoming-call', { cache: 'no-store' });
+      if (r.ok) { const d = await r.json(); d.incomingCall ? show(d.incomingCall) : (ringing && hide()); }
+    } catch {} finally { busy = false; }
+  };
+  const start = () => { poll(); setInterval(poll, 3000); };
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { pullNative(); poll(); } });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+})();

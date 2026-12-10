@@ -2810,6 +2810,7 @@ async function init() {
   setupPublishModal();
   setupPush();
   setupCallKit();
+  answerHandedOffCall();
   if (!isStaffMe() || (window.PRA_QS && window.PRA_QS.tester)) checkMediaPermissions();
   setupSearchClearButtons();
   setupSidebarResize();
@@ -10336,6 +10337,28 @@ async function setupCallKit() {
   send();
   pull();
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pull(); });
+}
+// A call answered on another app page (chat-header.js): the in-page banner's
+// Accept sends ?answerCall=<callId>&convo=<id>; a CallKit answer pulled
+// there waits in sessionStorage. Join it now that the call code is here.
+async function answerHandedOffCall() {
+  let native = null;
+  try { native = JSON.parse(sessionStorage.getItem('pra-native-call') || 'null'); sessionStorage.removeItem('pra-native-call'); } catch {}
+  if (native) { answerNativeCall(native); return; }
+  const qs = new URLSearchParams(location.search);
+  const callId = qs.get('answerCall'), convoId = qs.get('convo');
+  if (!callId || !convoId) return;
+  qs.delete('answerCall');
+  try { history.replaceState(history.state, '', location.pathname + (qs.toString() ? '?' + qs : '')); } catch {}
+  if (currentCall) return;
+  let r, d = {};
+  try { r = await fetch(`/api/chat/conversations/${convoId}/call/${callId}/accept`, { method: 'POST' }); d = await r.json().catch(() => ({})); } catch {}
+  endNativeCall(callId);
+  if (!r || !r.ok) { await alertDialog(d.error || 'That call already ended.'); return; }
+  stopRingtone();
+  document.getElementById('incomingCallBanner').classList.remove('show');
+  pendingIncomingCall = null;
+  await joinCall(d.call, d.token, convoId, (activeConvoId === convoId && threadCallName()) || '');
 }
 async function answerNativeCall(a) {
   if (!a.callId || !a.conversationId) return;
