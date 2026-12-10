@@ -819,7 +819,8 @@ window.tpVoice = (st) => {
 function voiceLine() {
   if (!voiceListening) return "VOICEGLIDE · TAP PLAY";
   if (!voiceStat) return "VOICEGLIDE · STARTING MIC…";
-  if (/\b201\b|Dictation/i.test(voiceStat.error || "")) return "VOICEGLIDE OFF · TURN ON DICTATION: SETTINGS › GENERAL › KEYBOARD › ENABLE DICTATION";
+  if (voiceStat.engine === "analyzer-loading") return "VOICEGLIDE · LOADING SPEECH MODEL…";
+  if (!voiceStat.heard && voiceStat.error) return "VOICEGLIDE · " + voiceStat.error.toUpperCase();
   if (voiceStat.silent) return "VOICEGLIDE · NO MIC SOUND" + (voiceStat.error ? " · " + voiceStat.error : "");
   return "VOICEGLIDE · LISTENING";
 }

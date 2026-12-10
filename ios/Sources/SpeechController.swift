@@ -30,6 +30,10 @@ final class SpeechController {
     private var textCount = 0
     private var lastError = ""
     private var timer: Timer?
+    private var modern: AnyObject?          // ModernSpeech on iOS 26 (preferred); nil → SFSpeechRecognizer
+    private var modernReady: Bool { if #available(iOS 26.0, *), let m = modern as? ModernSpeech { return m.ready } ; return false }
+    private func feedModern(_ buf: AVAudioPCMBuffer) { if #available(iOS 26.0, *), let m = modern as? ModernSpeech { m.feed(buf) } }
+    private func feedModern(_ sb: CMSampleBuffer) { if #available(iOS 26.0, *), let m = modern as? ModernSpeech { m.feed(sb) } }
     private var observer: NSObjectProtocol?
 
     // MARK: on / off
@@ -55,7 +59,26 @@ final class SpeechController {
                         self.startedAt = Date()
                         self.lastAudio = Date()
                         self.audioCount = 0; self.textCount = 0; self.lastError = ""
-                        self.newTask()
+                        if #available(iOS 26.0, *), ModernSpeech.available {
+                            let m = ModernSpeech()
+                            m.onText = { [weak self] text in
+                                guard let self, self.running else { return }
+                                self.textCount += 1
+                                self.onText?(text, 1)
+                            }
+                            m.onError = { [weak self, weak m] msg in
+                                DispatchQueue.main.async {
+                                    guard let self, let m, self.modern === m else { return }
+                                    self.lastError = msg
+                                    // Fall back to the old engine.
+                                    if self.running { m.stop(); self.modern = nil; self.newTask() }
+                                }
+                            }
+                            self.modern = m
+                            Task { await m.start() }
+                        } else {
+                            self.newTask()
+                        }
                         self.startTimer()
                     }
                 }
@@ -66,6 +89,8 @@ final class SpeechController {
     func stop() {
         running = false
         timer?.invalidate(); timer = nil
+        if #available(iOS 26.0, *), let m = modern as? ModernSpeech { m.stop() }
+        modern = nil
         stopEngine()
         lock.lock()
         task?.cancel(); task = nil
@@ -78,8 +103,10 @@ final class SpeechController {
     /// Mic samples from the camera session (audio queue).
     func append(_ sb: CMSampleBuffer) {
         guard running, source == .camera else { return }
-        lock.lock(); let req = request; lock.unlock()
-        req?.appendAudioSampleBuffer(sb)
+        if modern != nil { feedModern(sb) } else {
+            lock.lock(); let req = request; lock.unlock()
+            req?.appendAudioSampleBuffer(sb)
+        }
         DispatchQueue.main.async { self.lastAudio = Date(); self.audioCount += 1 }
     }
 
@@ -90,8 +117,10 @@ final class SpeechController {
         guard format.sampleRate > 0 else { lastError = "mic format 0 Hz"; return }
         input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buf, _ in
             guard let self else { return }
-            self.lock.lock(); let req = self.request; self.lock.unlock()
-            req?.append(buf)
+            if self.modern != nil { self.feedModern(buf) } else {
+                self.lock.lock(); let req = self.request; self.lock.unlock()
+                req?.append(buf)
+            }
             DispatchQueue.main.async { self.lastAudio = Date(); self.audioCount += 1 }
         }
         engine.prepare()
@@ -121,13 +150,14 @@ final class SpeechController {
                 self.lastAudio = Date()
                 self.startEngine()
             }
-            if self.task == nil { self.newTask() }
+            if self.modern == nil && self.task == nil { self.newTask() }
             self.onStatus?([
                 "source": self.source.rawValue,
                 "audio": self.audioCount,
                 "heard": self.textCount,
                 "silent": silent > 1.5,
                 "error": self.lastError,
+                "engine": self.modern != nil ? (self.modernReady ? "analyzer" : "analyzer-loading") : "sf",
             ])
         }
     }
@@ -135,7 +165,7 @@ final class SpeechController {
     // MARK: recognition
 
     private func newTask() {
-        guard running, let recognizer else { return }
+        guard running, modern == nil, let recognizer else { return }
         lock.lock()
         task?.cancel()
         request?.endAudio()
