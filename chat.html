@@ -6335,6 +6335,19 @@ function setupComposer() {
     renderPastePreview();
   });
 
+  // Android app: the keyboard's "Paste" screenshot / copied-image chip
+  // (PraWebView) arrives here and stages like a paste (Lee, 2026-12-10).
+  window.addEventListener('pra-keyboard-image', async (e) => {
+    if (!activeConvoId || !e.detail?.dataUrl) return;
+    try {
+      const mime = e.detail.mime || 'image/png';
+      const blob = await (await fetch(e.detail.dataUrl)).blob();
+      const ext = (mime.split('/')[1] || 'png').replace('jpeg', 'jpg');
+      pendingPasteFiles.push(new File([blob], 'screenshot.' + ext, { type: mime }));
+      renderPastePreview();
+    } catch (err) { console.warn('[keyboard image]', err && err.message); }
+  });
+
   document.getElementById('pastePreview').addEventListener('click', (e) => {
     const removeBtn = e.target.closest('.paste-preview-remove');
     if (!removeBtn) return;
