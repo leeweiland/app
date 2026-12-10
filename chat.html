@@ -8591,6 +8591,9 @@ function vnCtxFor(v) {
   return m?.videoNotes?.length ? { notes: m.videoNotes, list: wrap.querySelector('.vn-list') } : null;
 }
 function vnShowDrawing(v, n) {
+  // Never over the top of a drawing in progress -- showing one resets the
+  // zoom, which lost Lee's zoom when the keyboard resized the panel.
+  if (v.id === 'videoReplyPlayer' && vrStageEl().classList.contains('drawing')) { vnHideDrawing(v); return; }
   const stage = v.parentElement;
   let cv = stage.querySelector(':scope > canvas.vn-overlay');
   if (!cv) {
@@ -8861,10 +8864,15 @@ let vrTool = 'pen';
 let vrUserCrop = null;
 function vrRestoreView() {
   const r = vrFrameRect(), c = vrUserCrop, stage = vrStageEl();
-  if (r && c && vrZ.s > 1.001) {
+  const W = stage.clientWidth, H = stage.clientHeight;
+  if (!r || !W || !H) return;
+  if (c && vrZ.s > 1.001) {
+    // The same framed area, fitted to the new size: smaller while the
+    // keyboard is up, back to the same zoom when it goes down.
+    vrZ.s = Math.min(8, Math.max(1.002, Math.min(W / (c.w * r.width), H / (c.h * r.height))));
     const cx = c.x + c.w / 2, cy = c.y + c.h / 2;
-    vrZ.x = stage.clientWidth / 2 - (r.left + cx * r.width) * vrZ.s;
-    vrZ.y = stage.clientHeight / 2 - (r.top + cy * r.height) * vrZ.s;
+    vrZ.x = W / 2 - (r.left + cx * r.width) * vrZ.s;
+    vrZ.y = H / 2 - (r.top + cy * r.height) * vrZ.s;
   }
   vrApplyZoom();
 }
@@ -8898,7 +8906,9 @@ function vrToolSizePx() { return vrTool === 'eraser' ? Math.max(16, vrPenSize * 
 function vrApplyZoom(user) {
   const stage = vrStageEl(), v = vrPlayerEl(), r = vrFrameRect();
   const W = stage.clientWidth, H = stage.clientHeight;
-  if (vrZ.s <= 1.001 || !r) { vrZ.s = 1; vrZ.x = 0; vrZ.y = 0; }
+  // No size yet (or mid keyboard slide): leave the zoom alone, never reset it.
+  if (!r || !stage.clientWidth || !stage.clientHeight) return;
+  if (vrZ.s <= 1.001) { vrZ.s = 1; vrZ.x = 0; vrZ.y = 0; }
   else {
     // Keep the picture covering the view (centered on an axis it doesn't fill).
     const fit = (pos, start, size, view) => {
