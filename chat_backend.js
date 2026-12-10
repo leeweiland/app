@@ -911,12 +911,24 @@ function cleanVideoNote(n) {
   const out = { time: n?.time == null ? null : (Number(n.time) || 0), text: String(n?.text || "").slice(0, 2000) };
   if (Array.isArray(n?.strokes) && n.strokes.length) {
     const c01 = v => Math.round(Math.min(1, Math.max(0, Number(v) || 0)) * 10000) / 10000;
-    out.strokes = n.strokes.slice(0, 300).map(st => ({
-      c: /^#[0-9a-f]{6}$/i.test(st?.c || "") ? st.c : "#ff3b3b",
-      p: (Array.isArray(st?.p) ? st.p : []).slice(0, 3000).map(pt => [c01(pt?.[0]), c01(pt?.[1])]),
-    })).filter(st => st.p.length);
+    // Points may sit a little past the edge (a line running off a zoomed crop).
+    const cpt = v => Math.round(Math.min(1.5, Math.max(-0.5, Number(v) || 0)) * 10000) / 10000;
+    out.strokes = n.strokes.slice(0, 300).map(st => {
+      const o = {
+        c: /^#[0-9a-f]{6}$/i.test(st?.c || "") ? st.c : "#ff3b3b",
+        p: (Array.isArray(st?.p) ? st.p : []).slice(0, 3000).map(pt => [cpt(pt?.[0]), cpt(pt?.[1])]),
+      };
+      // Thickness (share of the picture's width) + eraser -- Lee 2026-12-10.
+      const w = Number(st?.w);
+      if (w > 0) o.w = Math.round(Math.min(1, w) * 100000) / 100000;
+      if (st?.e) o.e = 1;
+      return o;
+    }).filter(st => st.p.length);
     if (typeof n.thumb === "string" && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(n.thumb) && n.thumb.length < 80000) out.thumb = n.thumb;
     if (n.ar && Number(n.ar) > 0) out.ar = Math.round(Number(n.ar) * 1000) / 1000;
+    // Drawn zoomed in: the part of the frame that was in view.
+    const cr = n.crop;
+    if (cr && Number(cr.w) > 0 && Number(cr.h) > 0) out.crop = { x: c01(cr.x), y: c01(cr.y), w: c01(cr.w), h: c01(cr.h) };
   }
   return out;
 }
@@ -5043,7 +5055,8 @@ const HANDSTAND_TEMPLATE_NAME = "Powerbatics Handstand Protocol";
 // product is the Handstand Protocol (the CRM's original call).
 const PRODUCTS = {
   hc21: { templateName: HANDSTAND_TEMPLATE_NAME, bumps: ["wrist", "shoulder", "hips"] },
-  bsp21: { templateName: "Bodyweight Strength Protocol", bumps: ["bsp_knees", "bsp_spine", "bsp_neck"] },
+  // 2026-12-10 v2 (6 moves, 5 days): openers trio, pre-foundation kata, fast pass. The first 3 stay for past buyers.
+  bsp21: { templateName: "Bodyweight Strength Protocol", bumps: ["bsp_knees", "bsp_spine", "bsp_neck", "bsp_openers", "bsp_kata", "bsp_fastpass"] },
   // The Handstand Protocol: Anchorage (2026-12-03): the gym duplicate of hc21, same add-ons, its own program template.
   "hc21-gym": { templateName: "Powerbatics Handstand Protocol: Anchorage", bumps: ["wrist", "shoulder", "hips"] },
   // Body Mastery Super Session: Anchorage (2026-12-10): $17 1-on-1 in-person session, 6-move page. Bumps: +1 person, session film, Handstand Protocol (the CRM also grants hc21-gym).

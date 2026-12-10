@@ -184,43 +184,62 @@
      never hang off the bottom. The box fills the backdrop's padded area. */
   #videoReplyModal.modal-backdrop { padding: max(2.5vh, env(safe-area-inset-top)) max(2.5vw, env(safe-area-inset-right)) max(2.5vh, env(safe-area-inset-bottom)) max(2.5vw, env(safe-area-inset-left)); padding-top: max(2.5dvh, env(safe-area-inset-top)); padding-bottom: max(2.5dvh, env(safe-area-inset-bottom)); }
   .modal-box.video-reply-box { width: 100%; max-width: 100%; height: 100%; max-height: 100%; display: flex; flex-direction: column; overflow: hidden; padding: 12px; gap: 8px; }
-  .vr-stage { position: relative; flex: 1 1 auto; min-height: 90px; background: #000; border-radius: 10px; overflow: hidden; }
-  .vr-stage video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; background: #000; }
-  #videoReplyDraw { position: absolute; display: none; z-index: 2; touch-action: none; cursor: crosshair; }
+  .vr-stage { position: relative; flex: 1 1 auto; min-height: 90px; background: #000; border-radius: 10px; overflow: hidden; touch-action: none; }
+  .vr-stage video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; background: #000; transform-origin: 0 0; }
+  /* Pinch / wheel zoom + pan, like the map (Lee 2026-12-10). */
+  .vr-stage.zoomed video { cursor: grab; }
+  .vr-stage.panning, .vr-stage.panning * { cursor: grabbing !important; }
+  #videoReplyDraw { position: absolute; inset: 0; width: 100%; height: 100%; display: none; z-index: 2; touch-action: none; cursor: crosshair; }
   .vr-stage.drawing #videoReplyDraw { display: block; }
+  .vr-stage.drawing.mouse-brush #videoReplyDraw { cursor: none; }
+  .vr-brush { position: absolute; z-index: 3; display: none; pointer-events: none; border-radius: 50%; transform: translate(-50%, -50%); border: 1.5px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.55); background: color-mix(in srgb, var(--pen, #ff3b3b) 35%, transparent); }
+  .vr-brush.eraser { background: rgba(255,255,255,.18); border-style: dashed; }
+  .vr-zoom-chip { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 4; display: none; align-items: center; gap: 5px; height: 28px; padding: 0 9px 0 11px; border-radius: 14px; border: 1px solid rgba(255,255,255,.22); background: rgba(14,14,18,.78); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); color: #fff; font-size: .72rem; font-weight: 700; cursor: pointer; font-variant-numeric: tabular-nums; }
+  .vr-zoom-chip svg { width: 13px; height: 13px; opacity: .8; }
+  .vr-stage.zoomed .vr-zoom-chip { display: flex; }
+  .vr-drawbar { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 4; display: none; align-items: center; justify-content: center; flex-wrap: wrap; gap: 2px; width: max-content; max-width: calc(100% - 16px); box-sizing: border-box; padding: 4px; border-radius: 24px; background: rgba(14,14,18,.82); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,.14); box-shadow: 0 8px 24px rgba(0,0,0,.45); }
+  .vr-stage.drawing .vr-drawbar { display: flex; }
+  .vr-tool { width: 34px; height: 34px; flex-shrink: 0; border-radius: 50%; border: none; background: transparent; color: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; transition: background .15s, color .15s, box-shadow .15s; -webkit-tap-highlight-color: transparent; }
+  .vr-tool svg { width: 19px; height: 19px; }
+  @media (hover: hover) { .vr-tool:hover:not(:disabled) { background: rgba(255,255,255,.12); } }
+  .vr-tool.active { color: #39ff14; background: rgba(57,255,20,.12); box-shadow: inset 0 0 0 1.5px rgba(57,255,20,.75), 0 0 10px rgba(57,255,20,.3); }
+  .vr-tool:disabled { opacity: .3; cursor: default; }
+  .vr-sep { width: 1px; height: 20px; margin: 0 3px; flex-shrink: 0; background: rgba(255,255,255,.18); }
+  .vr-color-dot { width: 20px; height: 20px; border-radius: 50%; background: var(--pen, #ff3b3b); box-shadow: 0 0 0 2px #fff, 0 0 8px var(--pen, #ff3b3b); }
+  #vrColorBtn.active .vr-color-dot { box-shadow: 0 0 0 2px #39ff14, 0 0 8px var(--pen, #ff3b3b); }
+  .vr-tool.vr-add { width: auto; gap: 3px; padding: 0 12px 0 9px; border-radius: 17px; background: #1f9d3a; color: #fff; font-size: .76rem; font-weight: 700; box-shadow: 0 0 10px rgba(57,255,20,.45); }
+  .vr-tool.vr-add svg { width: 15px; height: 15px; }
+  @media (hover: hover) { .vr-tool.vr-add:hover:not(:disabled) { background: #23b343; } }
+  .vr-tool.vr-add:disabled { background: rgba(255,255,255,.1); box-shadow: none; opacity: .45; }
   .vr-stage-btn { position: absolute; top: 8px; z-index: 3; width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgba(255,255,255,.4); background: rgba(0,0,0,.55); color: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; }
   .vr-stage-btn svg { width: 18px; height: 18px; }
   /* Top bar, left to right: Send (when there's something to send), + (add
      this drawing, keep going), pen, ✕ (close the panel). Lee 2026-12-08. */
   .vr-topbar { position: absolute; top: 8px; right: 8px; z-index: 3; display: flex; gap: 8px; align-items: center; }
   .vr-topbar .vr-stage-btn { position: relative; top: auto; }
-  #videoReplyPenAdd { display: none; font-size: 22px; font-weight: 700; line-height: 1; }
-  /* Undo / redo for the drawing, left of Send (Lee 2026-12-08). */
-  .vr-hist-btn { display: none; }
-  .vr-stage.drawing .vr-hist-btn { display: flex; }
-  .vr-hist-btn:disabled { opacity: .35; cursor: default; }
-  .vr-stage.drawing #videoReplyPenAdd { display: flex; }
   /* Send now (Lee, 2026-12-03): while drawing, sends this drawing (plus any
      notes/drawings already added) right away and closes the video. */
   #videoReplyTopSend { display: none; width: auto; border-radius: 17px; padding: 0 12px 0 10px; gap: 5px; font-size: .74rem; font-weight: 700; background: #1f9d3a; border-color: #39ff14; box-shadow: 0 0 10px rgba(57,255,20,.6); }
   #videoReplyTopSend svg { width: 15px; height: 15px; }
   .vr-stage.can-send #videoReplyTopSend { display: flex; }
-  /* Pen color: long-press the pen for a full-spectrum palette (hue left to
-     right, tints toward the top, shades toward the bottom). */
-  #videoReplyPenBtn { --pen: #ff3b3b; }
-  #videoReplyPenBtn::after { content: ''; position: absolute; right: -1px; bottom: -1px; width: 10px; height: 10px; border-radius: 50%; background: var(--pen); border: 1.5px solid #0b0b0f; }
-  /* Drawing mode: the pen glows green (the dot still shows the ink color). */
+  /* The pen's corner dot shows the ink color. */
+  #videoReplyPenBtn::after { content: ''; position: absolute; right: -1px; bottom: -1px; width: 10px; height: 10px; border-radius: 50%; background: var(--pen, #ff3b3b); border: 1.5px solid #0b0b0f; }
+  /* Drawing mode: the pen glows green. */
   .vr-stage.drawing #videoReplyPenBtn { border-color: #39ff14; color: #39ff14; box-shadow: 0 0 12px rgba(57,255,20,.9), 0 0 4px rgba(57,255,20,.9); }
-  .vr-picker { display: none; position: absolute; z-index: 6; width: 236px; padding: 10px; border-radius: 12px; background: rgba(11,11,15,.94); border: 1px solid var(--pra-border); box-shadow: 0 10px 30px rgba(0,0,0,.6); }
-  .vr-picker.show { display: block; }
-  .vr-picker-pad { position: relative; width: 216px; height: 150px; border-radius: 8px; overflow: hidden; touch-action: none; cursor: crosshair; }
-  .vr-picker-pad canvas { display: block; width: 216px; height: 150px; }
-  .vr-picker-ring { position: absolute; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.6), 0 0 6px rgba(255,255,255,.7); pointer-events: none; }
-  .vr-picker-row { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
-  .vr-picker-swatch { width: 30px; height: 30px; border-radius: 50%; border: 2px solid #fff; flex-shrink: 0; box-shadow: 0 0 8px var(--pen, #ff3b3b); }
-  .vr-picker-row .pra-btn { margin-left: auto; font-size: .74rem; padding: 6px 14px; }
-  .vr-draw-hint { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 3; display: none; background: rgba(0,0,0,.6); color: #fff; font-size: .72rem; padding: 4px 10px; border-radius: 12px; white-space: nowrap; pointer-events: none; }
-  .vr-stage.drawing .vr-draw-hint { display: block; }
+  .vr-picker { display: none; position: absolute; z-index: 6; left: 50%; bottom: 60px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 16px); max-height: calc(100% - 16px); overflow-y: auto; box-sizing: border-box; padding: 12px; border-radius: 16px; background: rgba(14,14,18,.94); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,.14); box-shadow: 0 12px 32px rgba(0,0,0,.6); flex-direction: column; align-items: center; gap: 10px; }
+  .vr-picker.show { display: flex; }
+  .vr-wheel { position: relative; flex-shrink: 0; width: var(--wheel, 168px); height: var(--wheel, 168px); border-radius: 50%; touch-action: none; cursor: crosshair; }
+  .vr-wheel canvas { display: block; width: 100%; height: 100%; border-radius: 50%; }
+  .vr-picker-ring { display: none; position: absolute; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.6), 0 0 6px rgba(255,255,255,.7); pointer-events: none; }
+  .vr-swatches { display: flex; gap: 9px; justify-content: center; flex-wrap: wrap; }
+  .vr-swatch { width: 22px; height: 22px; border-radius: 50%; border: none; padding: 0; cursor: pointer; box-shadow: 0 0 0 1px rgba(255,255,255,.35); }
+  .vr-swatch.on { box-shadow: 0 0 0 2px #0e0e12, 0 0 0 4px #fff; }
+  .vr-size-row { display: flex; align-items: center; gap: 8px; align-self: stretch; }
+  .vr-size-box { width: 26px; height: 26px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+  .vr-size-dot { border-radius: 50%; background: var(--pen, #ff3b3b); box-shadow: 0 0 6px var(--pen, #ff3b3b); }
+  .vr-size-row input[type=range] { flex: 1; min-width: 0; accent-color: #39ff14; }
+  .vr-draw-hint { position: absolute; left: 50%; bottom: 60px; transform: translateX(-50%); z-index: 5; max-width: calc(100% - 24px); box-sizing: border-box; text-align: center; background: rgba(14,14,18,.85); color: #fff; font-size: .72rem; padding: 5px 12px; border-radius: 12px; pointer-events: none; opacity: 0; transition: opacity .25s; }
+  .vr-draw-hint.show { opacity: 1; }
   .vr-stage.sending .vr-stage-btn { opacity: .5; pointer-events: none; }
   #videoReplyNoteInput { min-height: 38px; resize: none; }
   #videoReplyStatus:empty { display: none; }
@@ -1764,18 +1783,32 @@
         <video id="videoReplyPlayer" playsinline preload="auto"></video>
         <div class="vc"><button type="button" class="vc-play" aria-label="Play"></button><div class="vc-track"><div class="vc-fill"></div><div class="vc-knob"></div></div></div>
         <canvas id="videoReplyDraw"></canvas>
-        <div class="vr-draw-hint">+ adds this drawing &middot; pen again discards it</div>
+        <div class="vr-brush" id="vrBrush"></div>
+        <div class="vr-draw-hint" id="vrDrawHint"></div>
+        <button type="button" class="vr-zoom-chip" id="vrZoomChip" title="Back to the whole frame"><span id="vrZoomVal">1.0×</span><svg viewBox="0 0 24 24" fill="none"><path d="M4 12a8 8 0 1 0 2.4-5.7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M4 4v4h4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <!-- Color wheel + quick colors + pen thickness (Lee 2026-12-10). -->
         <div class="vr-picker" id="vrPicker">
-          <div class="vr-picker-pad" id="vrPickerPad"><canvas id="vrPickerCanvas" width="432" height="300"></canvas><div class="vr-picker-ring" id="vrPickerRing"></div></div>
-          <div class="vr-picker-row"><span class="vr-picker-swatch" id="vrPickerSwatch"></span><span class="pra-muted" style="font-size:.72rem">Pen color</span><button type="button" class="pra-btn" id="vrPickerDone">Done</button></div>
+          <div class="vr-wheel" id="vrWheel"><canvas id="vrWheelCanvas" width="400" height="400"></canvas><div class="vr-picker-ring" id="vrPickerRing"></div></div>
+          <div class="vr-swatches" id="vrSwatches"></div>
+          <div class="vr-size-row"><span class="vr-size-box"><span class="vr-size-dot" id="vrSizeDot"></span></span><input type="range" id="vrSizeRange" min="1" max="16" step="0.5" aria-label="Pen thickness"/></div>
         </div>
         <div class="vr-topbar" id="vrTopbar">
-          <button type="button" class="vr-stage-btn vr-hist-btn" id="videoReplyUndo" title="Undo"><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M9 14L4 9l5-5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg></button>
-          <button type="button" class="vr-stage-btn vr-hist-btn" id="videoReplyRedo" title="Redo"><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M15 14l5-5-5-5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg></button>
           <button type="button" class="vr-stage-btn" id="videoReplyTopSend" title="Send"><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M4 12l16-8-6 16-2.5-6.5L4 12z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Send</button>
-          <button type="button" class="vr-stage-btn" id="videoReplyPenAdd" title="Add this drawing">+</button>
-          <button type="button" class="vr-stage-btn" id="videoReplyPenBtn" title="Draw on this frame (hold for colors)"><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M4 20l1.2-4.6L15.6 5a2 2 0 0 1 2.8 0l.6.6a2 2 0 0 1 0 2.8L8.6 18.8 4 20z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M13.8 6.8l3.4 3.4" stroke="currentColor" stroke-width="1.7"/></svg></button>
-          <button type="button" class="vr-stage-btn" id="videoReplyCloseBtn" title="Close">✕</button>
+          <button type="button" class="vr-stage-btn" id="videoReplyPenBtn" title="Draw on this frame"><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M4 20l1.2-4.6L15.6 5a2 2 0 0 1 2.8 0l.6.6a2 2 0 0 1 0 2.8L8.6 18.8 4 20z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M13.8 6.8l3.4 3.4" stroke="currentColor" stroke-width="1.7"/></svg></button>
+        </div>
+        <!-- Drawing toolbar (Lee 2026-12-10): pen / eraser / color+size,
+             undo / redo / clear, Add. Centered pill along the bottom of the
+             video, always inside it (wraps rather than hanging off). -->
+        <div class="vr-drawbar" id="vrDrawbar">
+          <button type="button" class="vr-tool active" id="vrToolPen" title="Pen"><svg viewBox="0 0 24 24" fill="none"><path d="M4 20l1.2-4.6L15.6 5a2 2 0 0 1 2.8 0l.6.6a2 2 0 0 1 0 2.8L8.6 18.8 4 20z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M13.8 6.8l3.4 3.4" stroke="currentColor" stroke-width="1.7"/></svg></button>
+          <button type="button" class="vr-tool" id="vrToolEraser" title="Eraser"><svg viewBox="0 0 24 24" fill="none"><path d="M11 19.5h9" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M15.6 4.4l4 4a1.5 1.5 0 0 1 0 2.1L11 19.5H7.6l-3.2-3.2a1.5 1.5 0 0 1 0-2.1l9.1-9.8a1.5 1.5 0 0 1 2.1 0z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M9.2 9.7l5.3 5.3" stroke="currentColor" stroke-width="1.7"/></svg></button>
+          <button type="button" class="vr-tool" id="vrColorBtn" title="Color &amp; thickness"><span class="vr-color-dot"></span></button>
+          <span class="vr-sep"></span>
+          <button type="button" class="vr-tool" id="videoReplyUndo" title="Undo"><svg viewBox="0 0 24 24" fill="none"><path d="M9 14L4 9l5-5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg></button>
+          <button type="button" class="vr-tool" id="videoReplyRedo" title="Redo"><svg viewBox="0 0 24 24" fill="none"><path d="M15 14l5-5-5-5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg></button>
+          <button type="button" class="vr-tool" id="vrResetBtn" title="Clear the drawing"><svg viewBox="0 0 24 24" fill="none"><path d="M5 7h14M10 7V4.8h4V7M7 7l.8 12.2a1 1 0 0 0 1 .8h6.4a1 1 0 0 0 1-.8L17 7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <span class="vr-sep"></span>
+          <button type="button" class="vr-tool vr-add" id="videoReplyPenAdd" title="Add this drawing"><svg viewBox="0 0 24 24" fill="none"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>Add</button>
         </div>
       </div>
       <textarea class="pra-input" id="videoReplyNoteInput" rows="1" placeholder="Type a note" style="width:100%;flex-shrink:0"></textarea>
@@ -7952,7 +7985,7 @@ function openMsgActionBar(anchorEl, mid, positionEl, overModal) {
     if (e.target.closest('input, textarea, [contenteditable="true"], [contenteditable="plaintext-only"]')) return;
     // The pen (hold = colors), its palette, the drawing layer and the play
     // bar have their own press-and-hold -- never the message menu.
-    if (e.target.closest('.vr-stage-btn, .vr-picker, #videoReplyDraw, .vc')) { e.preventDefault(); return; }
+    if (e.target.closest('.vr-stage-btn, .vr-picker, .vr-drawbar, .vr-zoom-chip, #videoReplyDraw, .vc')) { e.preventDefault(); return; }
     e.preventDefault();
     const x = e.clientX, y = e.clientY;
     const point = { getBoundingClientRect: () => ({ left: x, right: x, top: y, bottom: y, width: 0, height: 0 }) };
@@ -8358,6 +8391,8 @@ function vcSettle(v) {
   let swallowClick = false; // the click that ends a slide-scrub isn't a tap
   document.addEventListener('click', (e) => {
     if (swallowClick) { swallowClick = false; if (e.target.tagName === 'VIDEO' || e.target.closest('.vc')) { e.stopPropagation(); return; } }
+    // The click that ends a pan / pinch on the zoomed notes video isn't a tap.
+    if (window._vrSwallowClick && e.target.closest && e.target.closest('#videoReplyStage') && !e.target.closest('.vc, .vr-topbar, .vr-drawbar, .vr-picker, .vr-zoom-chip')) { window._vrSwallowClick = false; e.stopPropagation(); return; }
     const vc = e.target.closest('.vc');
     if (vc) {
       e.stopPropagation();
@@ -8404,11 +8439,14 @@ function vcSettle(v) {
   document.addEventListener('pointerdown', (e) => {
     if (e.target.tagName !== 'VIDEO' || !vcFor(e.target) || (e.pointerType === 'mouse' && e.button !== 0)) return;
     const v = e.target;
+    // Zoomed in on the notes video, a drag moves the picture instead.
+    if (v.id === 'videoReplyPlayer' && (vrZ.s > 1 || window._vrPinching || !e.isPrimary)) return;
     vsbGet(v);
     slide = { video: v, vc: vcFor(v), id: e.pointerId, x0: e.clientX, y0: e.clientY, t0: v.currentTime || 0, on: false, wasPlaying: !v.paused };
   }, true);
   document.addEventListener('pointermove', (e) => {
     if (!slide || e.pointerId !== slide.id) return;
+    if (window._vrPinching && slide.video.id === 'videoReplyPlayer') { if (slide.on) { slide.vc.classList.remove('dragging'); vcSettle(slide.video); } slide = null; return; }
     const dx = e.clientX - slide.x0, dy = e.clientY - slide.y0;
     if (!slide.on) {
       if (Math.abs(dx) < 6 || Math.abs(dx) < Math.abs(dy)) return;
@@ -8473,19 +8511,38 @@ function formatVideoTime(sec) {
 // Clicking a row jumps the video there and pauses; a drawing is laid over
 // the frame at the frame's own size, and a tap on it plays on. While the
 // video plays, the list follows along and the video stops on each drawing.
-function vnPaintStrokes(ctx, strokes, w, h, scale) {
+// Strokes: { p: [[x,y],..] 0..1 of the box, c: color, w?: width as a share
+// of the box width (2026-12-10; older ones are 2.5px at display size),
+// e?: eraser }. The glow is 3.6x the line width, same look as before.
+function vnStrokePaths(ctx, strokes, bx, by, w, h, scale) {
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  ctx.lineWidth = 2.5 * scale; ctx.shadowBlur = 9 * scale;
   for (const st of strokes || []) {
     const p = st.p || [];
     if (!p.length) continue;
-    ctx.strokeStyle = st.c || '#ff3b3b'; ctx.shadowColor = st.c || '#ff3b3b';
+    const lw = st.w ? st.w * w : 2.5 * scale;
+    ctx.globalCompositeOperation = st.e ? 'destination-out' : 'source-over';
+    ctx.lineWidth = lw;
+    ctx.shadowBlur = st.e ? 0 : lw * 3.6;
+    ctx.strokeStyle = st.e ? '#000' : (st.c || '#ff3b3b');
+    ctx.shadowColor = st.e ? 'transparent' : (st.c || '#ff3b3b');
     ctx.beginPath();
-    ctx.moveTo(p[0][0] * w, p[0][1] * h);
-    if (p.length === 1) ctx.lineTo(p[0][0] * w + 0.1, p[0][1] * h);
-    for (let i = 1; i < p.length; i++) ctx.lineTo(p[i][0] * w, p[i][1] * h);
+    ctx.moveTo(bx + p[0][0] * w, by + p[0][1] * h);
+    if (p.length === 1) ctx.lineTo(bx + p[0][0] * w + 0.1, by + p[0][1] * h);
+    for (let i = 1; i < p.length; i++) ctx.lineTo(bx + p[i][0] * w, by + p[i][1] * h);
     ctx.stroke();
   }
+  ctx.globalCompositeOperation = 'source-over';
+}
+// Over a picture, eraser strokes go on their own layer first so they take
+// out ink, never the video frame underneath.
+function vnPaintStrokes(ctx, strokes, w, h, scale, bx = 0, by = 0) {
+  if (!(strokes || []).some(st => st.e)) { ctx.save(); vnStrokePaths(ctx, strokes, bx, by, w, h, scale); ctx.restore(); return; }
+  const L = document.createElement('canvas');
+  L.width = ctx.canvas.width; L.height = ctx.canvas.height;
+  const lc = L.getContext('2d');
+  lc.setTransform(ctx.getTransform());
+  vnStrokePaths(lc, strokes, bx, by, w, h, scale);
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.shadowBlur = 0; ctx.drawImage(L, 0, 0); ctx.restore();
 }
 function vnCtxFor(v) {
   if (v.id === 'videoReplyPlayer') return { notes: vrItems, list: document.getElementById('videoReplyNotesList') };
@@ -8508,10 +8565,29 @@ function vnShowDrawing(v, n) {
     });
     stage.appendChild(cv);
   }
+  if (v.id === 'videoReplyPlayer' && vrZ.s > 1) vrZoomReset();
   const cw = v.clientWidth, ch = v.clientHeight, vw = v.videoWidth, vh = v.videoHeight;
   if (!cw || !ch || !vw || !vh) return;
-  const k = Math.min(cw / vw, ch / vh), w = vw * k, h = vh * k;
   const dpr = window.devicePixelRatio || 1;
+  // A drawing made zoomed in is that zoomed crop of the frame: shown as the
+  // crop itself (fit to the player), marks on top.
+  if (n.crop) {
+    const c = n.crop, sx = c.x * vw, sy = c.y * vh, sw = c.w * vw, sh = c.h * vh;
+    const k = Math.min(cw / sw, ch / sh), w = sw * k, h = sh * k, dx = (cw - w) / 2, dy = (ch - h) / 2;
+    Object.assign(cv.style, { left: v.offsetLeft + 'px', top: v.offsetTop + 'px', width: cw + 'px', height: ch + 'px', display: 'block' });
+    cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
+    const ctx = cv.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cw, ch);
+    try { ctx.drawImage(v, sx, sy, sw, sh, dx, dy, w, h); } catch {}
+    vnPaintStrokes(ctx, n.strokes, w, h, 1, dx, dy);
+    v._vnShown = n;
+    // Still landing on that moment: paint again once the frame is there.
+    if (v.seeking) v.addEventListener('seeked', () => { if (v._vnShown === n) vnShowDrawing(v, n); }, { once: true });
+    else if (v.readyState < 2) v.addEventListener('loadeddata', () => { if (v._vnShown === n) vnShowDrawing(v, n); }, { once: true });
+    return;
+  }
+  const k = Math.min(cw / vw, ch / vh), w = vw * k, h = vh * k;
   Object.assign(cv.style, { left: (v.offsetLeft + (cw - w) / 2) + 'px', top: (v.offsetTop + (ch - h) / 2) + 'px', width: w + 'px', height: h + 'px', display: 'block' });
   cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
   const ctx = cv.getContext('2d');
@@ -8623,7 +8699,13 @@ function startVideoReply(mid) {
   const canStar = isStaffMe();
   starBtn.style.display = canStar ? '' : 'none';
   if (canStar) starBtn.classList.toggle('starred', favoritedFileIds.has(target.driveFileId));
-  openModal('videoReplyModal');
+  vrZoomReset();
+  // Only Cancel closes this panel (Lee 2026-12-10: a drawing was lost five
+  // times to accidental closes). The phone's back button / edge swipe just
+  // stays put.
+  document.getElementById('videoReplyModal').classList.add('show');
+  const keepOpen = () => { PRABack.push('modal:videoReplyModal', keepOpen); vrHint('Tap Cancel to close'); };
+  PRABack.push('modal:videoReplyModal', keepOpen);
 }
 
 // One row of the running list (panel and sent bubble share it).
@@ -8659,6 +8741,7 @@ document.getElementById('videoReplyAddBtn').onclick = addVideoReplyNote;
 document.getElementById('videoReplyStarBtn').onclick = () => {
   const m = currentThreadMessages.find(x => x.id === videoReplyTargetId);
   if (!m) return;
+  if (vrInkGuard()) return;
   stopVideoMarkup();
   document.getElementById('videoReplyPlayer').pause();
   closeModal('videoReplyModal');
@@ -8685,7 +8768,11 @@ document.getElementById('videoReplyNotesList').addEventListener('click', (e) => 
   const row = e.target.closest('.vn-item');
   if (!row) return;
   const n = vrItems[Number(row.dataset.i)];
-  if (n && n.time != null) { stopVideoMarkup(); vnJump(document.getElementById('videoReplyPlayer'), n); }
+  if (n && n.time != null) {
+    if (vrInkGuard()) return;
+    stopVideoMarkup();
+    vnJump(document.getElementById('videoReplyPlayer'), n);
+  }
 });
 document.getElementById('videoReplyCancelBtn').onclick = () => {
   stopVideoMarkup();
@@ -8694,119 +8781,254 @@ document.getElementById('videoReplyCancelBtn').onclick = () => {
   vnHideDrawing(player);
   closeModal('videoReplyModal');
 };
-// Click outside the box closes it, same as Cancel (a press AND release on the
-// dark backdrop, so a drag that ends outside never closes it).
-(() => {
-  const bd = document.getElementById('videoReplyModal');
-  let downOnBd = false;
-  bd.addEventListener('mousedown', e => { downOnBd = e.target === bd; });
-  bd.addEventListener('click', e => { if (downOnBd && e.target === bd) document.getElementById('videoReplyCancelBtn').click(); downOnBd = false; });
-})();
+// Clicking outside the box no longer closes it -- only Cancel does
+// (Lee 2026-12-10).
 
-// ── Coaching marks on a video frame (Lee, 2026-11-26) ──
-// Pen -> the video pauses and a canvas sits exactly over the visible frame;
-// drag to draw thin glowing red lines. Pen again -> that frame at full video
-// resolution + the marks becomes a JPEG and sends as a picture in this chat.
-// ✕ throws the marks away. Strokes are stored 0..1 relative to the frame so
-// they land in the same spot on the full-size picture.
-let vrStrokes = [];
-let vrRedo = []; // strokes taken back by Undo, for Redo
-let vrDrawing = null; // the stroke being drawn right now
+// ── Coaching marks on a video frame (Lee, 2026-11-26; tools 2026-12-10) ──
+// Pen -> the video pauses and a canvas covers the player; drag to draw.
+// Pinch / mouse wheel zooms the video like the map; drag pans once zoomed
+// (two fingers, or right/middle-drag or Space+drag while drawing). "Add"
+// keeps exactly what's in frame -- the zoomed crop -- as the drawing.
+// While drawing, strokes live in 0..1 coords of the whole video frame (so
+// zooming between strokes is fine); Add re-bases them onto the crop.
+// Toolbar: pen / eraser / color wheel + thickness, undo / redo / clear, Add.
+// Nothing but Clear (undoable) or Cancel ever throws a drawing away.
+let vrStrokes = [];          // [{ p, c, w (share of frame width), e }]
+let vrUndo = [], vrRedo = []; // snapshots of vrStrokes
+let vrDrawing = null;         // { st, id, redo } -- the stroke being drawn now
+let vrTool = 'pen';
+const vrZ = { s: 1, x: 0, y: 0 }; // video zoom: stage px = unzoomed px * s + (x, y)
+let vrPenColor = (() => { try { return localStorage.getItem('pra-pen-color') || '#ff3b3b'; } catch { return '#ff3b3b'; } })();
+let vrPenSize = (() => { try { const n = parseFloat(localStorage.getItem('pra-pen-size')); return n >= 1 && n <= 16 ? n : 2.5; } catch { return 2.5; } })();
+window._vrSwallowClick = false;
+window._vrPinching = false;
+
+const vrStageEl = () => document.getElementById('videoReplyStage');
+const vrPlayerEl = () => document.getElementById('videoReplyPlayer');
+// The video picture inside the player, unzoomed, in player px.
 function vrFrameRect() {
-  const v = document.getElementById('videoReplyPlayer');
+  const v = vrPlayerEl();
   const cw = v.clientWidth, ch = v.clientHeight, vw = v.videoWidth, vh = v.videoHeight;
   if (!cw || !ch || !vw || !vh) return null;
   const k = Math.min(cw / vw, ch / vh);
   const w = vw * k, h = vh * k;
   return { left: (cw - w) / 2, top: (ch - h) / 2, width: w, height: h };
 }
-let vrPenColor = (() => { try { return localStorage.getItem('pra-pen-color') || '#ff3b3b'; } catch { return '#ff3b3b'; } })();
-function vrPaint(ctx, w, h, scale) {
-  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  ctx.lineWidth = 2.5 * scale;
-  ctx.shadowBlur = 9 * scale;
-  for (const st of vrStrokes) {
-    if (!st.length) continue;
-    // Each stroke keeps the color it was drawn with.
-    ctx.strokeStyle = st.color || vrPenColor;
-    ctx.shadowColor = st.color || vrPenColor;
-    ctx.beginPath();
-    ctx.moveTo(st[0][0] * w, st[0][1] * h);
-    if (st.length === 1) ctx.lineTo(st[0][0] * w + 0.1, st[0][1] * h);
-    for (let i = 1; i < st.length; i++) ctx.lineTo(st[i][0] * w, st[i][1] * h);
-    ctx.stroke();
-  }
+// Same, as it sits on screen right now (zoomed / panned).
+function vrVisFrame() {
+  const r = vrFrameRect();
+  if (!r) return null;
+  return { left: r.left * vrZ.s + vrZ.x, top: r.top * vrZ.s + vrZ.y, width: r.width * vrZ.s, height: r.height * vrZ.s };
 }
+function vrHasInk() { return vrStrokes.some(st => !st.e && st.p.length); }
+function vrToolSizePx() { return vrTool === 'eraser' ? Math.max(16, vrPenSize * 4) : vrPenSize; }
+
+// ── Zoom / pan ──
+function vrApplyZoom() {
+  const stage = vrStageEl(), v = vrPlayerEl(), r = vrFrameRect();
+  const W = stage.clientWidth, H = stage.clientHeight;
+  if (vrZ.s <= 1.001 || !r) { vrZ.s = 1; vrZ.x = 0; vrZ.y = 0; }
+  else {
+    // Keep the picture covering the view (centered on an axis it doesn't fill).
+    const fit = (pos, start, size, view) => {
+      const sz = size * vrZ.s;
+      if (sz <= view) return (view - sz) / 2 - start * vrZ.s;
+      return Math.min(-start * vrZ.s, Math.max(view - (start + size) * vrZ.s, pos));
+    };
+    vrZ.x = fit(vrZ.x, r.left, r.width, W);
+    vrZ.y = fit(vrZ.y, r.top, r.height, H);
+  }
+  v.style.transform = vrZ.s === 1 ? '' : `translate(${vrZ.x}px, ${vrZ.y}px) scale(${vrZ.s})`;
+  stage.classList.toggle('zoomed', vrZ.s > 1);
+  document.getElementById('vrZoomVal').textContent = vrZ.s.toFixed(1) + '×';
+  if (stage.classList.contains('drawing')) vrLayoutCanvas();
+  vrPlaceButtons();
+}
+// Zoom to s keeping player point (px, py) where it is.
+function vrZoomAt(px, py, s) {
+  s = Math.min(8, Math.max(1, s));
+  const ux = (px - vrZ.x) / vrZ.s, uy = (py - vrZ.y) / vrZ.s;
+  vrZ.s = s; vrZ.x = px - ux * s; vrZ.y = py - uy * s;
+  vrApplyZoom();
+}
+function vrZoomReset() { vrZ.s = 1; vrZ.x = 0; vrZ.y = 0; vrApplyZoom(); }
+// What's in frame right now, in 0..1 of the video; null = the whole frame.
+function vrCropNow() {
+  if (vrZ.s <= 1.001) return null;
+  const f = vrVisFrame(), stage = vrStageEl();
+  if (!f) return null;
+  const W = stage.clientWidth, H = stage.clientHeight;
+  const x0 = Math.max(0, -f.left / f.width), x1 = Math.min(1, (W - f.left) / f.width);
+  const y0 = Math.max(0, -f.top / f.height), y1 = Math.min(1, (H - f.top) / f.height);
+  if (x1 - x0 < 0.01 || y1 - y0 < 0.01 || (x0 < 0.001 && y0 < 0.001 && x1 > 0.999 && y1 > 0.999)) return null;
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+// Send + pen sit on the picture's own top-right corner (never off the player).
+function vrPlaceButtons() {
+  const stage = vrStageEl(), bar = document.getElementById('vrTopbar');
+  const f = vrVisFrame(), W = stage.clientWidth;
+  let right = f ? Math.max(0, W - (f.left + f.width)) + 8 : 8;
+  const top = f ? Math.max(0, f.top) + 8 : 8;
+  if (right + bar.offsetWidth + 8 > W) right = Math.max(8, W - bar.offsetWidth - 8);
+  bar.style.right = right + 'px';
+  bar.style.top = top + 'px';
+}
+
+// ── Drawing ──
 function vrLayoutCanvas() {
   const c = document.getElementById('videoReplyDraw');
-  const r = vrFrameRect();
-  if (!r) return;
+  const stage = vrStageEl();
+  const W = stage.clientWidth, H = stage.clientHeight;
   const dpr = window.devicePixelRatio || 1;
-  Object.assign(c.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
-  c.width = Math.round(r.width * dpr); c.height = Math.round(r.height * dpr);
+  const bw = Math.round(W * dpr), bh = Math.round(H * dpr);
+  if (c.width !== bw || c.height !== bh) { c.width = bw; c.height = bh; }
   const ctx = c.getContext('2d');
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, bw, bh);
+  const f = vrVisFrame();
+  if (!f) return;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, r.width, r.height);
-  vrPaint(ctx, r.width, r.height, 1);
+  ctx.save();
+  ctx.beginPath(); ctx.rect(f.left, f.top, f.width, f.height); ctx.clip();
+  vnStrokePaths(ctx, vrStrokes, f.left, f.top, f.width, f.height, 1);
+  ctx.restore();
+}
+function vrSyncHist() {
+  document.getElementById('videoReplyUndo').disabled = !vrUndo.length;
+  document.getElementById('videoReplyRedo').disabled = !vrRedo.length;
+  document.getElementById('vrResetBtn').disabled = !vrStrokes.length;
+  document.getElementById('videoReplyPenAdd').disabled = !vrHasInk();
+}
+function vrRefresh() { vrLayoutCanvas(); vrSyncHist(); vrSyncSendBtn(); }
+let vrHintT = 0;
+function vrHint(msg, ms = 2600) {
+  const h = document.getElementById('vrDrawHint');
+  h.textContent = msg;
+  h.classList.add('show');
+  clearTimeout(vrHintT);
+  vrHintT = setTimeout(() => h.classList.remove('show'), ms);
+}
+// A drawing on screen that isn't added yet blocks anything that would lose it.
+function vrInkGuard() {
+  if (!vrStageEl().classList.contains('drawing') || !vrHasInk()) return false;
+  vrHint('Tap Add to keep this drawing, or the trash to clear it');
+  return true;
+}
+function vrSetTool(t) {
+  vrTool = t;
+  document.getElementById('vrToolPen').classList.toggle('active', t === 'pen');
+  document.getElementById('vrToolEraser').classList.toggle('active', t === 'eraser');
+  document.getElementById('vrBrush').classList.toggle('eraser', t === 'eraser');
+}
+function vrToFrame(x, y) {
+  const f = vrVisFrame();
+  return [Math.min(1.5, Math.max(-0.5, (x - f.left) / f.width)), Math.min(1.5, Math.max(-0.5, (y - f.top) / f.height))];
+}
+function vrBeginStroke(x, y, id) {
+  const f = vrVisFrame();
+  if (!f) return;
+  vrUndo.push(vrStrokes.slice());
+  const st = { p: [vrToFrame(x, y)], c: vrPenColor, w: vrToolSizePx() / f.width };
+  if (vrTool === 'eraser') st.e = 1;
+  vrDrawing = { st, id, redo: vrRedo };
+  vrRedo = [];
+  vrStrokes = [...vrStrokes, st];
+  vrRefresh();
+}
+function vrExtendStroke(x, y) { vrDrawing.st.p.push(vrToFrame(x, y)); vrLayoutCanvas(); }
+function vrEndStroke() { vrDrawing = null; vrRefresh(); }
+// A second finger landing means a pinch: the line the first one started goes.
+function vrCancelStroke() {
+  if (!vrDrawing) return;
+  vrStrokes = vrUndo.pop() || [];
+  vrRedo = vrDrawing.redo;
+  vrDrawing = null;
+  vrRefresh();
 }
 function startVideoMarkup() {
-  const v = document.getElementById('videoReplyPlayer');
+  const v = vrPlayerEl();
   if (!v.videoWidth) { document.getElementById('videoReplyStatus').textContent = 'Let the video load first.'; return; }
   v.pause();
   vnHideDrawing(v);
-  vrStrokes = []; vrRedo = [];
-  vrSyncHist();
-  document.getElementById('videoReplyStage').classList.add('drawing');
-  vrLayoutCanvas();
-}
-function vrSyncHist() {
-  document.getElementById('videoReplyUndo').disabled = !vrStrokes.length;
-  document.getElementById('videoReplyRedo').disabled = !vrRedo.length;
+  vrSetTool('pen');
+  vrStageEl().classList.add('drawing');
+  vrRefresh();
+  const touch = matchMedia('(pointer: coarse)').matches;
+  vrHint(touch ? 'Pinch to zoom · two fingers to move' : 'Scroll to zoom · right-drag to move');
 }
 function stopVideoMarkup() {
-  vrStrokes = []; vrRedo = []; vrDrawing = null;
+  vrStrokes = []; vrUndo = []; vrRedo = []; vrDrawing = null;
   vrSyncHist();
-  const stage = document.getElementById('videoReplyStage');
-  stage.classList.remove('drawing', 'sending');
-
+  const stage = vrStageEl();
+  stage.classList.remove('drawing', 'sending', 'mouse-brush');
+  document.getElementById('vrBrush').style.display = 'none';
+  document.getElementById('vrPicker').classList.remove('show');
+  document.getElementById('vrColorBtn').classList.remove('active');
 }
 // Send shows (top bar + bottom row) once there's something new to send.
 function vrSyncSendBtn() {
   const pending = document.getElementById('videoReplyNoteInput').value.trim();
-  const can = !!pending || (vrDirty && vrItems.length > 0) || vrStrokes.length > 0;
+  const can = !!pending || (vrDirty && vrItems.length > 0) || vrHasInk();
   document.getElementById('videoReplySendBtn').disabled = !can;
-  document.getElementById('videoReplyStage').classList.toggle('can-send', can);
+  vrStageEl().classList.toggle('can-send', can);
+  vrPlaceButtons();
 }
-// "+": this frame's marks join the running list (strokes 0..1 over the
-// frame, replayed on top of the video, plus a small thumbnail); the panel
-// stays open and paused on that frame.
+// Points kept within half a frame of the crop, split where a stroke leaves.
+function vrSplit(p) {
+  const out = [];
+  let cur = [];
+  for (const q of p) {
+    if (q[0] >= -0.5 && q[0] <= 1.5 && q[1] >= -0.5 && q[1] <= 1.5) cur.push(q);
+    else if (cur.length) { out.push(cur); cur = []; }
+  }
+  if (cur.length) out.push(cur);
+  return out;
+}
+// "Add": what's in frame + the marks join the running list (strokes 0..1
+// over that crop, replayed on top of the video, plus a small thumbnail);
+// the panel stays open and paused on that frame.
 function vrAddDrawing() {
-  const v = document.getElementById('videoReplyPlayer');
-  if (!vrStrokes.length || !v.videoWidth) { stopVideoMarkup(); vrSyncSendBtn(); return Promise.resolve(false); }
-  const strokes = vrStrokes.filter(st => st.length).map(st => ({ c: st.color || vrPenColor, p: st.map(([x, y]) => [Math.round(x * 10000) / 10000, Math.round(y * 10000) / 10000]) }));
+  const v = vrPlayerEl();
+  if (!vrHasInk() || !v.videoWidth) { stopVideoMarkup(); vrSyncSendBtn(); return Promise.resolve(false); }
+  const crop = vrCropNow();
+  const c = crop || { x: 0, y: 0, w: 1, h: 1 };
+  const r4 = n => Math.round(n * 10000) / 10000;
+  const strokes = [];
+  for (const st of vrStrokes) {
+    for (const seg of vrSplit(st.p.map(([x, y]) => [(x - c.x) / c.w, (y - c.y) / c.h]))) {
+      const o = { c: st.c, p: seg.map(([x, y]) => [r4(x), r4(y)]), w: Math.round(st.w / c.w * 100000) / 100000 };
+      if (st.e) o.e = 1;
+      strokes.push(o);
+    }
+  }
+  const vw = v.videoWidth, vh = v.videoHeight;
+  const sx = c.x * vw, sy = c.y * vh, sw = c.w * vw, sh = c.h * vh;
   let thumb = '';
   try {
-    const h = 100, w = Math.max(40, Math.min(240, Math.round(h * v.videoWidth / v.videoHeight)));
+    const k = Math.min(240 / sw, 100 / sh);
+    const w = Math.max(1, Math.round(sw * k)), h = Math.max(1, Math.round(sh * k));
     const out = document.createElement('canvas');
     out.width = w; out.height = h;
     const ctx = out.getContext('2d');
-    ctx.drawImage(v, 0, 0, w, h);
+    ctx.drawImage(v, sx, sy, sw, sh, 0, 0, w, h);
     vnPaintStrokes(ctx, strokes, w, h, w / 400);
     thumb = out.toDataURL('image/jpeg', 0.72);
   } catch (e) { console.error('[vrAddDrawing] thumb', e); }
-  const item = { time: v.currentTime || 0, text: '', strokes, thumb, ar: v.videoWidth / v.videoHeight };
-  // Full-size frame + marks, kept only on this device: a reply of exactly
-  // one drawing and one note goes out as that picture with the note under it.
+  const item = { time: v.currentTime || 0, text: '', strokes, thumb, ar: sw / sh };
+  if (crop) item.crop = { x: r4(c.x), y: r4(c.y), w: r4(c.w), h: r4(c.h) };
+  // Full-size picture (a small crop is scaled up so the marks stay crisp),
+  // kept only on this device: a reply of exactly one drawing and one note
+  // goes out as that picture with the note under it.
   let full = null;
   try {
-    const r = vrFrameRect();
-    const k = Math.min(1, 1920 / Math.max(v.videoWidth, v.videoHeight));
-    const w = Math.round(v.videoWidth * k), h = Math.round(v.videoHeight * k);
+    const L = Math.max(sw, sh), k = Math.min(1920 / L, Math.max(1, 1280 / L));
+    const w = Math.round(sw * k), h = Math.round(sh * k);
     const out = document.createElement('canvas');
     out.width = w; out.height = h;
     const ctx = out.getContext('2d');
-    ctx.drawImage(v, 0, 0, w, h);
-    vnPaintStrokes(ctx, strokes, w, h, r ? w / r.width : 1);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(v, sx, sy, sw, sh, 0, 0, w, h);
+    vnPaintStrokes(ctx, strokes, w, h, w / 400);
     full = new Promise(res => out.toBlob(b => res(b), 'image/jpeg', 0.9));
   } catch (e) { console.error('[vrAddDrawing] full', e); }
   vrItems.push(item);
@@ -8834,110 +9056,247 @@ function vrAddDrawing() {
   new MutationObserver(fit).observe(modal, { attributes: true, attributeFilter: ['class'] });
 })();
 (function setupVideoMarkup() {
-  const c = document.getElementById('videoReplyDraw');
+  const stage = vrStageEl();
   const pen = document.getElementById('videoReplyPenBtn');
-  const stage = document.getElementById('videoReplyStage');
-  let penHold = 0, penHeld = false;
-  pen.addEventListener('pointerdown', () => {
-    penHeld = false;
-    clearTimeout(penHold);
-    penHold = setTimeout(() => { penHeld = true; openPenPicker(); }, 450);
-  });
-  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => pen.addEventListener(ev, () => clearTimeout(penHold)));
-  pen.addEventListener('contextmenu', (e) => e.preventDefault());
-  pen.onclick = () => {
-    if (penHeld) { penHeld = false; return; }
-    // Pen again while drawing throws the marks away; + keeps them.
-    if (stage.classList.contains('drawing')) { stopVideoMarkup(); vrSyncSendBtn(); } else startVideoMarkup();
-  };
-  // ── Palette: hue across, white tint toward the top, black shade toward
-  // the bottom. Tap or drag anywhere on it.
   const picker = document.getElementById('vrPicker');
-  const pad = document.getElementById('vrPickerPad');
-  const pcv = document.getElementById('vrPickerCanvas');
-  const ring = document.getElementById('vrPickerRing');
-  const pctx = pcv.getContext('2d', { willReadFrequently: true });
-  (function drawPalette() {
-    const W = pcv.width, H = pcv.height;
-    const hue = pctx.createLinearGradient(0, 0, W, 0);
-    ['#ff0000', '#ffff00', '#00ff00', '#00ffff', '#0000ff', '#ff00ff', '#ff0000'].forEach((c, i, a) => hue.addColorStop(i / (a.length - 1), c));
-    pctx.fillStyle = hue; pctx.fillRect(0, 0, W, H);
-    const tint = pctx.createLinearGradient(0, 0, 0, H);
-    tint.addColorStop(0, 'rgba(255,255,255,1)'); tint.addColorStop(0.08, 'rgba(255,255,255,.92)');
-    tint.addColorStop(0.5, 'rgba(255,255,255,0)'); tint.addColorStop(0.5, 'rgba(0,0,0,0)');
-    tint.addColorStop(0.95, 'rgba(0,0,0,.95)'); tint.addColorStop(1, 'rgba(0,0,0,1)');
-    pctx.fillStyle = tint; pctx.fillRect(0, 0, W, H);
-  })();
-  const setPen = (hex) => {
-    vrPenColor = hex;
-    try { localStorage.setItem('pra-pen-color', hex); } catch {}
-    pen.style.setProperty('--pen', hex);
-    picker.style.setProperty('--pen', hex);
-    document.getElementById('vrPickerSwatch').style.background = hex;
+  const colorBtn = document.getElementById('vrColorBtn');
+  const drawbar = document.getElementById('vrDrawbar');
+  const brush = document.getElementById('vrBrush');
+
+  // Pen: starts drawing. Tapped again it never wipes anything -- with marks
+  // on screen it just goes back to the pen tool; with none it puts the pen
+  // down so the video can play again.
+  pen.onclick = () => {
+    if (!stage.classList.contains('drawing')) { startVideoMarkup(); return; }
+    if (vrTool !== 'pen') { vrSetTool('pen'); return; }
+    if (!vrHasInk()) { stopVideoMarkup(); vrSyncSendBtn(); return; }
+    vrHint('Tap Add to keep this drawing, or the trash to clear it');
   };
-  setPen(vrPenColor);
-  const pickAt = (clientX, clientY) => {
-    const r = pad.getBoundingClientRect();
-    const x = Math.min(r.width - 1, Math.max(0, clientX - r.left)), y = Math.min(r.height - 1, Math.max(0, clientY - r.top));
-    ring.style.left = x + 'px'; ring.style.top = y + 'px';
-    const d = pctx.getImageData(Math.round(x / r.width * pcv.width), Math.round(y / r.height * pcv.height), 1, 1).data;
-    setPen('#' + [d[0], d[1], d[2]].map(n => n.toString(16).padStart(2, '0')).join(''));
+  document.getElementById('vrToolPen').onclick = () => vrSetTool('pen');
+  document.getElementById('vrToolEraser').onclick = () => vrSetTool(vrTool === 'eraser' ? 'pen' : 'eraser');
+  document.getElementById('videoReplyUndo').onclick = () => { if (!vrUndo.length) return; vrRedo.push(vrStrokes); vrStrokes = vrUndo.pop(); vrRefresh(); };
+  document.getElementById('videoReplyRedo').onclick = () => { if (!vrRedo.length) return; vrUndo.push(vrStrokes); vrStrokes = vrRedo.pop(); vrRefresh(); };
+  document.getElementById('vrResetBtn').onclick = () => {
+    if (!vrStrokes.length) return;
+    vrUndo.push(vrStrokes); vrRedo = []; vrStrokes = [];
+    vrRefresh();
+    vrHint('Cleared · Undo brings it back');
   };
-  let picking = false;
-  pad.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); picking = true; try { pad.setPointerCapture(e.pointerId); } catch {} pickAt(e.clientX, e.clientY); });
-  pad.addEventListener('pointermove', (e) => { if (picking) { e.preventDefault(); pickAt(e.clientX, e.clientY); } });
-  ['pointerup', 'pointercancel'].forEach(ev => pad.addEventListener(ev, () => { picking = false; }));
-  function openPenPicker() {
-    // Sits under the pen, inside the video area.
-    const sr = stage.getBoundingClientRect(), br = pen.getBoundingClientRect();
-    picker.style.top = Math.max(6, br.bottom - sr.top + 8) + 'px';
-    picker.style.left = Math.max(6, Math.min(sr.width - 242, br.right - sr.left - 236)) + 'px';
-    picker.classList.add('show');
-    if (!ring.style.left) { ring.style.left = '0px'; ring.style.top = '75px'; }
-  }
-  const closePicker = () => picker.classList.remove('show');
-  document.getElementById('vrPickerDone').onclick = (e) => { e.stopPropagation(); closePicker(); };
-  picker.addEventListener('click', (e) => e.stopPropagation());
-  document.addEventListener('pointerdown', (e) => { if (picker.classList.contains('show') && !picker.contains(e.target) && !pen.contains(e.target)) closePicker(); }, true);
   document.getElementById('videoReplyPenAdd').onclick = () => vrAddDrawing();
-  document.getElementById('videoReplyCloseBtn').onclick = () => document.getElementById('videoReplyCancelBtn').click();
-  // Top Send: a drawing still on screen goes in first, then the whole unit.
-  document.getElementById('videoReplyTopSend').onclick = async () => {
-    if (stage.classList.contains('sending')) return;
-    if (vrStrokes.length) await vrAddDrawing();
-    stage.classList.add('sending');
-    try { await sendVideoReply(); } finally { stage.classList.remove('sending'); }
-  };
-  const pt = (e) => { const b = c.getBoundingClientRect(); return [Math.min(1, Math.max(0, (e.clientX - b.left) / b.width)), Math.min(1, Math.max(0, (e.clientY - b.top) / b.height))]; };
-  c.addEventListener('pointerdown', (e) => { e.preventDefault(); c.setPointerCapture(e.pointerId); vrDrawing = [pt(e)]; vrDrawing.color = vrPenColor; vrStrokes.push(vrDrawing); vrRedo = []; vrLayoutCanvas(); vrSyncSendBtn(); vrSyncHist(); });
-  document.getElementById('videoReplyUndo').onclick = () => { if (!vrStrokes.length) return; vrRedo.push(vrStrokes.pop()); vrLayoutCanvas(); vrSyncSendBtn(); vrSyncHist(); };
-  document.getElementById('videoReplyRedo').onclick = () => { if (!vrRedo.length) return; vrStrokes.push(vrRedo.pop()); vrLayoutCanvas(); vrSyncSendBtn(); vrSyncHist(); };
-  // Ctrl/Cmd+Z undo, Ctrl/Cmd+Shift+Z (or Ctrl+Y) redo while drawing.
+  document.getElementById('vrZoomChip').onclick = (e) => { e.stopPropagation(); vrZoomReset(); };
+  // Ctrl/Cmd+Z undo, Ctrl/Cmd+Shift+Z (or Ctrl+Y) redo while drawing; Space
+  // held = drag to move the zoomed picture.
+  let spaceHeld = false;
   document.addEventListener('keydown', (e) => {
-    if (!stage.classList.contains('drawing') || !(e.ctrlKey || e.metaKey)) return;
+    if (!stage.classList.contains('drawing')) return;
     if (e.target.closest && e.target.closest('textarea, input, [contenteditable="true"]')) return;
+    if (e.code === 'Space') { spaceHeld = true; e.preventDefault(); return; }
+    if (!(e.ctrlKey || e.metaKey)) return;
     const k = e.key.toLowerCase();
     if (k === 'z' && !e.shiftKey) { e.preventDefault(); document.getElementById('videoReplyUndo').click(); }
     else if ((k === 'z' && e.shiftKey) || k === 'y') { e.preventDefault(); document.getElementById('videoReplyRedo').click(); }
   });
-  c.addEventListener('pointermove', (e) => { if (!vrDrawing) return; e.preventDefault(); vrDrawing.push(pt(e)); vrLayoutCanvas(); });
-  const end = () => { vrDrawing = null; };
-  c.addEventListener('pointerup', end);
-  c.addEventListener('pointercancel', end);
-  // Pen + ✕ sit on the video picture's own top-right corner, not the black
-  // bars around a portrait clip.
-  const placeButtons = () => {
-    const r = vrFrameRect();
-    const bar = document.getElementById('vrTopbar');
-    bar.style.right = (r ? Math.max(0, stage.clientWidth - (r.left + r.width)) + 8 : 8) + 'px';
-    bar.style.top = (r ? r.top + 8 : 8) + 'px';
+  document.addEventListener('keyup', (e) => { if (e.code === 'Space') spaceHeld = false; });
+
+  // ── Color wheel (hue around, white toward the middle) + quick colors +
+  // thickness. Opens above the toolbar, sized to fit the player.
+  const wheel = document.getElementById('vrWheel');
+  const wcv = document.getElementById('vrWheelCanvas');
+  const ring = document.getElementById('vrPickerRing');
+  const wctx = wcv.getContext('2d', { willReadFrequently: true });
+  (function drawWheel() {
+    const S = wcv.width, R = S / 2;
+    const img = wctx.createImageData(S, S);
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      const dx = x - R + 0.5, dy = y - R + 0.5, d = Math.hypot(dx, dy) / R;
+      if (d > 1) continue;
+      const hue = (Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360;
+      const [r, g, b] = hsl2rgb(hue, 1, 1 - d * 0.5);
+      const i = (y * S + x) * 4;
+      img.data[i] = r; img.data[i + 1] = g; img.data[i + 2] = b; img.data[i + 3] = 255;
+    }
+    wctx.putImageData(img, 0, 0);
+    function hsl2rgb(h, s, l) {
+      const k = n => (n + h / 30) % 12, a = s * Math.min(l, 1 - l);
+      const f = n => l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1));
+      return [Math.round(f(0) * 255), Math.round(f(8) * 255), Math.round(f(4) * 255)];
+    }
+  })();
+  const SWATCHES = ['#ff3b3b', '#ff9f0a', '#ffd60a', '#39ff14', '#00e5ff', '#3d7bff', '#ffffff', '#000000'];
+  const sw = document.getElementById('vrSwatches');
+  sw.innerHTML = SWATCHES.map(c => `<button type="button" class="vr-swatch" data-c="${c}" style="background:${c}" title="${c}"></button>`).join('');
+  const sizeRange = document.getElementById('vrSizeRange');
+  const sizeDot = document.getElementById('vrSizeDot');
+  const syncSize = () => {
+    const d = Math.max(3, Math.min(24, vrPenSize * 1.5));
+    sizeDot.style.width = sizeDot.style.height = d + 'px';
+    sizeRange.value = vrPenSize;
   };
-  document.getElementById('videoReplyPlayer').addEventListener('loadedmetadata', placeButtons);
+  const setPen = (hex, fromWheel) => {
+    vrPenColor = hex;
+    try { localStorage.setItem('pra-pen-color', hex); } catch {}
+    stage.style.setProperty('--pen', hex);
+    sw.querySelectorAll('.vr-swatch').forEach(b => b.classList.toggle('on', b.dataset.c === hex));
+    if (!fromWheel) ring.style.display = 'none';
+    if (vrTool === 'eraser') vrSetTool('pen'); // picking a color = back to drawing
+  };
+  stage.style.setProperty('--pen', vrPenColor);
+  sw.querySelectorAll('.vr-swatch').forEach(b => b.classList.toggle('on', b.dataset.c === vrPenColor));
+  syncSize();
+  sw.addEventListener('click', (e) => { const b = e.target.closest('.vr-swatch'); if (b) setPen(b.dataset.c); });
+  sizeRange.addEventListener('input', () => {
+    vrPenSize = parseFloat(sizeRange.value) || 2.5;
+    try { localStorage.setItem('pra-pen-size', String(vrPenSize)); } catch {}
+    syncSize();
+  });
+  const pickAt = (clientX, clientY) => {
+    const r = wheel.getBoundingClientRect(), R = r.width / 2;
+    let dx = clientX - r.left - R, dy = clientY - r.top - R;
+    const d = Math.hypot(dx, dy);
+    if (d > R - 1) { dx *= (R - 1) / d; dy *= (R - 1) / d; }
+    ring.style.display = 'block';
+    ring.style.left = (R + dx) + 'px'; ring.style.top = (R + dy) + 'px';
+    const px = wctx.getImageData(Math.round((R + dx) / r.width * wcv.width), Math.round((R + dy) / r.height * wcv.height), 1, 1).data;
+    setPen('#' + [px[0], px[1], px[2]].map(n => n.toString(16).padStart(2, '0')).join(''), true);
+  };
+  let picking = false;
+  wheel.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); picking = true; try { wheel.setPointerCapture(e.pointerId); } catch {} pickAt(e.clientX, e.clientY); });
+  wheel.addEventListener('pointermove', (e) => { if (picking) { e.preventDefault(); pickAt(e.clientX, e.clientY); } });
+  ['pointerup', 'pointercancel'].forEach(ev => wheel.addEventListener(ev, () => { picking = false; }));
+  function openPicker() {
+    const W = stage.clientWidth, H = stage.clientHeight;
+    const above = stage.classList.contains('drawing') ? drawbar.offsetHeight + 18 : 10;
+    // Wheel shrinks to fit: player height minus the toolbar, swatches and slider.
+    const size = Math.round(Math.max(96, Math.min(180, W - 48, H - above - 118)));
+    picker.style.setProperty('--wheel', size + 'px');
+    picker.style.bottom = above + 'px';
+    picker.style.top = '';
+    picker.classList.add('show');
+    colorBtn.classList.add('active');
+    if (picker.offsetHeight > H - above - 8) { picker.style.bottom = 'auto'; picker.style.top = '8px'; }
+  }
+  const closePicker = () => { picker.classList.remove('show'); colorBtn.classList.remove('active'); };
+  colorBtn.onclick = () => (picker.classList.contains('show') ? closePicker() : openPicker());
+  picker.addEventListener('click', (e) => e.stopPropagation());
+  document.addEventListener('pointerdown', (e) => { if (picker.classList.contains('show') && !picker.contains(e.target) && !colorBtn.contains(e.target)) closePicker(); }, true);
+
+  // Top Send: a drawing still on screen goes in first, then the whole unit.
+  document.getElementById('videoReplyTopSend').onclick = async () => {
+    if (stage.classList.contains('sending')) return;
+    if (vrHasInk()) await vrAddDrawing();
+    stage.classList.add('sending');
+    try { await sendVideoReply(); } finally { stage.classList.remove('sending'); }
+  };
+
+  // ── Pointers on the player: draw / pan / pinch ──
+  const pts = new Map();
+  let pinch = null, pan = null, panUntil = 0;
+  const local = (e) => { const b = stage.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+  const isUi = (t) => !!(t.closest && t.closest('.vr-topbar, .vr-drawbar, .vr-picker, .vr-zoom-chip, .vc, .v-sound, canvas.vn-overlay'));
+  const swallowNextClick = () => { window._vrSwallowClick = true; setTimeout(() => { window._vrSwallowClick = false; }, 400); };
+  const moveBrush = (e, x, y) => {
+    const show = e.pointerType === 'mouse' && stage.classList.contains('drawing') && !pan && !isUi(e.target) && !spaceHeld;
+    stage.classList.toggle('mouse-brush', show);
+    if (!show) { brush.style.display = 'none'; return; }
+    const d = Math.max(5, vrToolSizePx());
+    Object.assign(brush.style, { display: 'block', left: x + 'px', top: y + 'px', width: d + 'px', height: d + 'px' });
+  };
+  stage.addEventListener('pointerdown', (e) => {
+    if (isUi(e.target)) return;
+    const drawing = stage.classList.contains('drawing');
+    const [x, y] = local(e);
+    pts.set(e.pointerId, { x, y });
+    if (pts.size === 2) {
+      vrCancelStroke();
+      pan = null;
+      const [a, b] = [...pts.values()];
+      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+      pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, s: vrZ.s, ux: (mx - vrZ.x) / vrZ.s, uy: (my - vrZ.y) / vrZ.s };
+      window._vrPinching = true;
+      e.preventDefault();
+      return;
+    }
+    if (pts.size > 2) return;
+    const mouse = e.pointerType === 'mouse';
+    const panBtn = mouse && (e.button === 1 || e.button === 2 || (e.button === 0 && spaceHeld));
+    if (drawing && !panBtn && !(mouse && e.button !== 0)) {
+      e.preventDefault();
+      try { stage.setPointerCapture(e.pointerId); } catch {}
+      vrBeginStroke(x, y, e.pointerId);
+      return;
+    }
+    if (panBtn || vrZ.s > 1) {
+      if (panBtn) e.preventDefault();
+      pan = { id: e.pointerId, x, y, moved: 0 };
+      try { stage.setPointerCapture(e.pointerId); } catch {}
+    }
+  });
+  stage.addEventListener('pointermove', (e) => {
+    const [x, y] = local(e);
+    moveBrush(e, x, y);
+    const p = pts.get(e.pointerId);
+    if (!p) return;
+    p.x = x; p.y = y;
+    if (pinch && pts.size >= 2) {
+      e.preventDefault();
+      const [a, b] = [...pts.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y) || 1, mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+      const s = Math.min(8, Math.max(1, pinch.s * d / pinch.d));
+      vrZ.s = s; vrZ.x = mx - pinch.ux * s; vrZ.y = my - pinch.uy * s;
+      vrApplyZoom();
+      return;
+    }
+    if (vrDrawing && e.pointerId === vrDrawing.id) { e.preventDefault(); vrExtendStroke(x, y); return; }
+    if (pan && e.pointerId === pan.id) {
+      e.preventDefault();
+      pan.moved += Math.abs(x - pan.x) + Math.abs(y - pan.y);
+      vrZ.x += x - pan.x; vrZ.y += y - pan.y;
+      pan.x = x; pan.y = y;
+      if (pan.moved > 4) stage.classList.add('panning');
+      vrApplyZoom();
+    }
+  });
+  const up = (e) => {
+    if (!pts.has(e.pointerId)) return;
+    pts.delete(e.pointerId);
+    if (vrDrawing && e.pointerId === vrDrawing.id) vrEndStroke();
+    if (pan && e.pointerId === pan.id) {
+      if (pan.moved > 4) { swallowNextClick(); panUntil = Date.now() + 600; }
+      pan = null;
+      stage.classList.remove('panning');
+    }
+    if (pinch && pts.size < 2) {
+      pinch = null;
+      window._vrPinching = false;
+      swallowNextClick();
+      // The finger left on the glass moves the picture until it lifts (it
+      // never starts a line).
+      const rest = [...pts.entries()][0];
+      if (rest) pan = { id: rest[0], x: rest[1].x, y: rest[1].y, moved: 99 };
+    }
+  };
+  stage.addEventListener('pointerup', up);
+  stage.addEventListener('pointercancel', up);
+  stage.addEventListener('pointerleave', () => { brush.style.display = 'none'; stage.classList.remove('mouse-brush'); });
+  // Mouse wheel / trackpad pinch zooms around the cursor, like the map.
+  stage.addEventListener('wheel', (e) => {
+    if (e.target.closest && e.target.closest('.vr-picker')) return;
+    e.preventDefault();
+    const [x, y] = local(e);
+    const d = Math.max(-100, Math.min(100, e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY));
+    vrZoomAt(x, y, vrZ.s * Math.exp(-d * (e.ctrlKey ? 0.01 : 0.0015)));
+  }, { passive: false });
+  // Right-drag pans: no menu while drawing or right after a drag.
+  stage.addEventListener('contextmenu', (e) => {
+    if (stage.classList.contains('drawing') || Date.now() < panUntil) { e.preventDefault(); e.stopPropagation(); }
+  });
+
+  document.getElementById('videoReplyPlayer').addEventListener('loadedmetadata', () => vrApplyZoom());
   new ResizeObserver(() => {
-    placeButtons();
-    if (stage.classList.contains('drawing')) vrLayoutCanvas();
-    const v = document.getElementById('videoReplyPlayer');
+    vrApplyZoom();
+    const v = vrPlayerEl();
     if (v._vnShown) vnShowDrawing(v, v._vnShown);
+    if (picker.classList.contains('show')) openPicker();
   }).observe(stage);
 })();
 // Both Send buttons do the same thing: a drawing still on the video (not
