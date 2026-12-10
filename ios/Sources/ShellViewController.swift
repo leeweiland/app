@@ -12,6 +12,8 @@ import WebKit
 ///   preview  {show}               show/hide the camera picture behind the words
 ///   record   {on}                 start/stop recording (saves to Photos)
 ///   voice    {on, hints}          VoiceGlide speech recognition on/off
+///   focus    {x, y}               focus on that screen point (until autofocus)
+///   autofocus                     focus follows the face again
 ///   haptic                        light tap
 ///   legacyDone                    legacy scripts were taken over by the web app
 /// native → JS: window.tpState(state), window.tpSpeech(text, segment), window.tpLegacy(scripts), window.tpActive()
@@ -177,6 +179,12 @@ final class ShellViewController: UIViewController, WKScriptMessageHandler, WKNav
                 speech.stop()
             }
             sendState()
+        case "focus":
+            if let x = body["x"] as? NSNumber, let y = body["y"] as? NSNumber {
+                camera.focusTap(layerPoint: CGPoint(x: x.doubleValue, y: y.doubleValue))
+            }
+        case "autofocus":
+            camera.focusAuto()
         case "haptic":
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
         case "legacyDone":
@@ -224,13 +232,18 @@ final class ShellViewController: UIViewController, WKScriptMessageHandler, WKNav
         // Front camera is at the top edge in portrait. landscapeRight puts it on the left.
         let side = !landscape ? "top" : (o == .landscapeLeft ? "right" : "left")
         var st: [String: Any] = [
-            "native": 2,
+            "native": 3,
             "cameraOn": cameraOn,
             "cameraSide": side,
             "landscape": landscape,
             "format": camera.formatLabel,
             "recording": camera.isRecording,
         ]
+        // Where the recorded frame sits on screen (the preview fills the screen and crops), for the thirds grid.
+        if cameraOn, camera.ready {
+            let r = camera.previewLayer.layerRectConverted(fromMetadataOutputRect: CGRect(x: 0, y: 0, width: 1, height: 1))
+            if r.width > 1, r.height > 1 { st["frame"] = [r.origin.x, r.origin.y, r.width, r.height] }
+        }
         if let t = camera.recordStart { st["recordingSince"] = t.timeIntervalSince1970 * 1000 }
         if let w = camera.warning { st["warning"] = w }
         if let t = camera.toast { st["toast"] = t }

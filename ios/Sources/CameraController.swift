@@ -3,7 +3,7 @@ import Photos
 import UIKit
 
 /// Front (TrueDepth) camera, 4K, Cinematic (iOS 26 capture API), HDR, straight to Photos.
-final class CameraController: NSObject, ObservableObject, AVCaptureFileOutputRecordingDelegate {
+final class CameraController: NSObject, ObservableObject, AVCaptureFileOutputRecordingDelegate, AVCaptureMetadataOutputObjectsDelegate {
 
     struct Options: Equatable {
         var want4K = true
@@ -33,6 +33,16 @@ final class CameraController: NSObject, ObservableObject, AVCaptureFileOutputRec
     private var rotationObservation: NSKeyValueObservation?
     private var applied: Options?
     private var micAllowed = false
+
+    // Focus: by default it follows Lee's face (Cinematic tracks it with strong focus);
+    // a tap on the picture focuses there until "auto" is tapped again (Lee, 2026-12-10).
+    private let metaOutput = AVCaptureMetadataOutput()
+    private let metaQueue = DispatchQueue(label: "pra.camera.meta")
+    private var cinematicActive = false
+    private var manualFocus = false
+    private var faceLocked = false
+    private var lastFaceSeen = Date.distantPast
+    private var lastFacePoint = CGPoint(x: -1, y: -1)
 
     override init() {
         previewLayer = AVCaptureVideoPreviewLayer(session: session)
@@ -191,6 +201,26 @@ final class CameraController: NSObject, ObservableObject, AVCaptureFileOutputRec
             }
         }
 
+        // Face detection drives focus (and tells Cinematic who to keep sharp).
+        if !session.outputs.contains(metaOutput), session.canAddOutput(metaOutput) {
+            session.addOutput(metaOutput)
+            metaOutput.setMetadataObjectsDelegate(self, queue: metaQueue)
+        }
+        if session.outputs.contains(metaOutput) {
+            let avail = metaOutput.availableMetadataObjectTypes
+            var types: [AVMetadataObject.ObjectType] = []
+            if #available(iOS 26.0, *), cinematicOn { types = metaOutput.requiredMetadataObjectTypesForCinematicVideoCapture }
+            if types.isEmpty { types = [.face] }
+            metaOutput.metadataObjectTypes = types.filter { avail.contains($0) }
+        }
+        cinematicActive = cinematicOn
+        faceLocked = false
+        if !cinematicOn, (try? device.lockForConfiguration()) != nil {
+            if device.isFocusModeSupported(.continuousAutoFocus) { device.focusMode = .continuousAutoFocus }
+            if device.isExposureModeSupported(.continuousAutoExposure) { device.exposureMode = .continuousAutoExposure }
+            device.unlockForConfiguration()
+        }
+
         if let conn = movieOutput.connection(with: .video) {
             if movieOutput.availableVideoCodecTypes.contains(.hevc) {
                 movieOutput.setOutputSettings([AVVideoCodecKey: AVVideoCodecType.hevc], for: conn)
@@ -211,6 +241,69 @@ final class CameraController: NSObject, ObservableObject, AVCaptureFileOutputRec
         DispatchQueue.main.async {
             self.formatLabel = label
             self.warning = warn ?? (self.micAllowed ? nil : "Microphone access is off — video will have no sound.")
+        }
+    }
+
+    // MARK: focus
+
+    /// Faces arrive in device coordinates (0...1). Lock focus on the biggest one unless Lee tapped somewhere.
+    func metadataOutput(_ output: AVCaptureMetadataOutput, didOutput objects: [AVMetadataObject], from connection: AVCaptureConnection) {
+        guard !manualFocus, videoInput != nil else { return }
+        let faces = objects.filter { $0.type == .face }
+        guard let face = faces.max(by: { $0.bounds.width * $0.bounds.height < $1.bounds.width * $1.bounds.height }) else {
+            if Date().timeIntervalSince(lastFaceSeen) > 1 { faceLocked = false }
+            return
+        }
+        lastFaceSeen = Date()
+        let c = CGPoint(x: face.bounds.midX, y: face.bounds.midY)
+        if cinematicActive {
+            // Cinematic keeps tracking the face once told to; only re-tell it after the face was lost.
+            guard !faceLocked else { return }
+            faceLocked = true
+            setFocus(at: c, cinematicTracking: true)
+        } else {
+            // Re-aim when the face moved noticeably (continuous AF keeps it sharp in between).
+            guard abs(c.x - lastFacePoint.x) > 0.04 || abs(c.y - lastFacePoint.y) > 0.04 else { return }
+            lastFacePoint = c
+            setFocus(at: c, cinematicTracking: true)
+        }
+    }
+
+    /// Tap on the picture (layer point, same as screen points).
+    func focusTap(layerPoint: CGPoint) {
+        let p = previewLayer.captureDevicePointConverted(fromLayerPoint: layerPoint)
+        guard p.x >= 0, p.x <= 1, p.y >= 0, p.y <= 1 else { return }
+        metaQueue.async {
+            self.manualFocus = true
+            self.setFocus(at: p, cinematicTracking: true)
+        }
+    }
+
+    /// Back to following the face.
+    func focusAuto() {
+        metaQueue.async {
+            self.manualFocus = false
+            self.faceLocked = false
+            self.lastFacePoint = CGPoint(x: -1, y: -1)
+            if !self.cinematicActive { self.setFocus(at: CGPoint(x: 0.5, y: 0.5), cinematicTracking: false) }
+        }
+    }
+
+    private func setFocus(at p: CGPoint, cinematicTracking: Bool) {
+        guard let device = videoInput?.device, (try? device.lockForConfiguration()) != nil else { return }
+        defer { device.unlockForConfiguration() }
+        if #available(iOS 26.0, *), cinematicActive {
+            device.setCinematicVideoTrackingFocus(at: p, focusMode: .strong)
+            return
+        }
+        if device.isFocusPointOfInterestSupported {
+            device.focusPointOfInterest = p
+            if device.isFocusModeSupported(.continuousAutoFocus) { device.focusMode = .continuousAutoFocus }
+            else if device.isFocusModeSupported(.autoFocus) { device.focusMode = .autoFocus }
+        }
+        if device.isExposurePointOfInterestSupported {
+            device.exposurePointOfInterest = p
+            if device.isExposureModeSupported(.continuousAutoExposure) { device.exposureMode = .continuousAutoExposure }
         }
     }
 
