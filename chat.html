@@ -1615,6 +1615,7 @@
               <div class="mk-attach">
                 <button type="button" class="mk-attach-btn" id="mkAttachFiles"><svg viewBox="0 0 24 24" fill="none"><rect x="3" y="4" width="18" height="16" rx="2.5" stroke="#fff" stroke-width="1.6"/><circle cx="9" cy="9.5" r="1.8" stroke="#009bff" stroke-width="1.5"/><path d="M4 17l5-5 4 4 3-3 4 4" stroke="#009bff" stroke-width="1.6" stroke-linejoin="round"/></svg><span>Photos &amp; videos</span></button>
                 <button type="button" class="mk-attach-btn" id="mkAttachCamera"><svg viewBox="0 0 24 24" fill="none"><path d="M4 8.5a2 2 0 0 1 2-2h2l1.2-1.8a1 1 0 0 1 .8-.4h4a1 1 0 0 1 .8.4L16 6.5h2a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8.5Z" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/><circle cx="12" cy="12.5" r="3.4" stroke="#009bff" stroke-width="1.6"/></svg><span>Camera</span></button>
+                <button type="button" class="mk-attach-btn" id="mkAttachLinks" style="display:none"><svg viewBox="0 0 24 24" fill="none"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1-1" stroke="#009bff" stroke-width="1.6" stroke-linecap="round"/></svg><span>Links</span></button>
               </div>
             </div>
             <div class="mk-tabs">
@@ -6146,6 +6147,16 @@ function setupComposer() {
   setupMkLinks(textInput);
   document.getElementById('mkAttachFiles').onclick = () => { closeMediaKb(false); fileInput.click(); };
   document.getElementById('mkAttachCamera').onclick = () => { closeMediaKb(false); cameraGymMode = false; openCameraCapture(); };
+  // Staff: the student's page links (was in the typing box's long-press menu,
+  // which now leaves the phone's own Copy/Paste/Select all alone).
+  const mkLinksTile = document.getElementById('mkAttachLinks');
+  mkLinksTile.onclick = () => {
+    const ta = document.getElementById('textInput'), r = ta.getBoundingClientRect();
+    closeMediaKb(false);
+    openComposerMenu(r.left + 20, r.top);
+    document.querySelector('#composerMenu [data-act="links"]')?.click();
+  };
+  setInterval(() => { mkLinksTile.style.display = isStaffMe() && activeConvoId ? '' : 'none'; }, 1000);
   document.getElementById('templateNewBtn').onclick = () => {
     const f = document.getElementById('templateAddForm');
     f.style.display = f.style.display === 'none' ? '' : 'none';
@@ -9781,15 +9792,9 @@ function wireComposerMenu() {
   const ta = document.getElementById('textInput');
   if (!ta || ta.dataset.menuWired) return;
   ta.dataset.menuWired = '1';
-  let timer = null, sx = 0, sy = 0;
-  ta.addEventListener('contextmenu', (e) => { e.preventDefault(); clearTimeout(timer); timer = null; openComposerMenu(e.clientX, e.clientY); });
-  ta.addEventListener('touchstart', (e) => {
-    const t = e.touches[0]; sx = t.clientX; sy = t.clientY;
-    clearTimeout(timer);
-    timer = setTimeout(() => { timer = null; if (!document.getElementById('composerMenu')) openComposerMenu(sx, sy); }, 550);
-  }, { passive: true });
-  ta.addEventListener('touchmove', (e) => { const t = e.touches[0]; if (Math.hypot(t.clientX - sx, t.clientY - sy) > 10) { clearTimeout(timer); timer = null; } }, { passive: true });
-  ta.addEventListener('touchend', () => { clearTimeout(timer); timer = null; });
+  // Long-press / right-click in the typing box = the phone's or browser's
+  // own Cut, Copy, Paste, Select all (Lee, 2026-12-10). Pasting a
+  // screenshot stages it above the box (see the paste listener).
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeComposerMenu(); });
 }
 wireComposerMenu();
