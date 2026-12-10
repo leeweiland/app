@@ -688,6 +688,7 @@ export function getConfig() {
   if (cfg.traineeWelcomeByProduct.hc21 === undefined) cfg.traineeWelcomeByProduct.hc21 = cfg.traineeWelcomeText;
   if (cfg.traineeWelcomeByProduct.bsp21 === undefined) cfg.traineeWelcomeByProduct.bsp21 = "Hey {{firstName}}, welcome to the Bodyweight Strength Protocol! This is your private chat with me and Alexis. Start with Day 1, and send us a video any time you want feedback.";
   if (cfg.traineeWelcomeByProduct["hc21-gym"] === undefined) cfg.traineeWelcomeByProduct["hc21-gym"] = cfg.traineeWelcomeByProduct.hc21;
+  if (cfg.traineeWelcomeByProduct["bmss-gym"] === undefined) cfg.traineeWelcomeByProduct["bmss-gym"] = "Hey {{firstName}}, welcome! Pick your Body Mastery Super Session time from the link in your email. This is your private chat with me and Alexis. Try your 6 moves and send us a video any time.";
   if (cfg.traineeRefundMakeUser === undefined) cfg.traineeRefundMakeUser = true;
   if (cfg.traineeCrosscheckEnabled === undefined) cfg.traineeCrosscheckEnabled = true;
   if (!cfg.productPrograms || typeof cfg.productPrograms !== "object") cfg.productPrograms = {};
@@ -5045,6 +5046,8 @@ const PRODUCTS = {
   bsp21: { templateName: "Bodyweight Strength Protocol", bumps: ["bsp_knees", "bsp_spine", "bsp_neck"] },
   // The Handstand Protocol: Anchorage (2026-12-03): the gym duplicate of hc21, same add-ons, its own program template.
   "hc21-gym": { templateName: "Powerbatics Handstand Protocol: Anchorage", bumps: ["wrist", "shoulder", "hips"] },
+  // Body Mastery Super Session: Anchorage (2026-12-10): $17 1-on-1 in-person session, 6-move page. Bumps: +1 person, session film, Handstand Protocol (the CRM also grants hc21-gym).
+  "bmss-gym": { templateName: "Body Mastery Super Session: Anchorage", bumps: ["ss_partner", "ss_film", "ss_hc"] },
 };
 const productOf = (sku) => PRODUCTS[String(sku || "hc21")] ? String(sku || "hc21") : null;
 // Refund (CRM -> /api/bridge/trainee/revoke, or the Admin Panel's Refund):
