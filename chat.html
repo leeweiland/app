@@ -2841,6 +2841,7 @@ async function loadConversations() {
   if (conversationsLoaded && raw === lastConversationsRaw) {
     if (activeConvoId) refreshThread(false);
     handleIncomingCallPoll(d.incomingCall);
+    pollOffThreadCall();
     return;
   }
   lastConversationsRaw = raw;
@@ -2857,6 +2858,7 @@ async function loadConversations() {
   renderConvoList();
   if (activeConvoId) refreshThread(false);
   handleIncomingCallPoll(d.incomingCall);
+  pollOffThreadCall();
 }
 
 // Every contact you're allowed to message appears here, whether or not a
@@ -10397,7 +10399,11 @@ async function startCall() {
   // No push/native ringing yet (see header comment) -- the other side only
   // sees this if they already have the app open, so a call that's gone
   // unanswered this long is treated the same as declined.
-  callRingTimeout = setTimeout(() => { if (currentCall?.status === 'ringing') endCall(); }, 45000);
+  // Never while someone else is actually in the room: the 'ringing' status
+  // here can be stale (2026-12-10, Alfred -> Dora: he opened another chat
+  // mid-call, nothing told his screen she'd answered, and this hung up a
+  // live call at 45s).
+  callRingTimeout = setTimeout(() => { if (currentCall?.status === 'ringing' && !remoteInCall()) endCall(); }, 45000);
 }
 
 // ── Call video load (2026-12-04, Konrad's iPhone call) ─────────────────
@@ -10737,6 +10743,47 @@ function renderCallParticipants() {
     recordingStarted = true;
     dailyCallObject.startRecording().catch(e => { recordingStarted = false; console.error('[call] startRecording failed', e); });
   }
+
+  // Someone else joined the room = answered, straight from Daily -- no
+  // waiting on a thread poll (which only runs for the chat that's open).
+  if (currentCall?.status === 'ringing' && participants.length >= 2) {
+    currentCall = { ...currentCall, status: 'active' };
+    clearTimeout(callRingTimeout);
+    document.getElementById('callStatusSub').textContent = '';
+  }
+}
+function remoteInCall() {
+  try { return Object.values(dailyCallObject?.participants() || {}).some(p => !p.local); } catch { return false; }
+}
+// The call's chat isn't the one open (the coach is typing in another chat
+// mid-call): refreshThread polls that other chat, so check the call itself
+// to learn it was answered or hung up.
+let offThreadCallPolling = false;
+async function pollOffThreadCall() {
+  if (!currentCall || !currentCallConvoId || currentCallConvoId === activeConvoId || offThreadCallPolling) return;
+  offThreadCallPolling = true;
+  try {
+    const convoId = currentCallConvoId;
+    const r = await fetch(`/api/chat/conversations/${convoId}/call`);
+    const d = r.ok ? await r.json().catch(() => null) : null;
+    if (d && currentCallConvoId === convoId && convoId !== activeConvoId) applyCurrentCallStatus(d.call || null);
+  } catch {} finally { offThreadCallPolling = false; }
+}
+
+// The other side's phone keeps ringing after they answer: Android plays the
+// call push's ~28s ringtone until that notification goes away, and answering
+// in the app didn't remove it (2026-12-10, Dora). Clears call notifications
+// whenever the incoming call is answered, declined or over.
+function clearCallNotifications() {
+  try {
+    if (!(window.Capacitor && Capacitor.getPlatform && Capacitor.getPlatform() === 'android')) return;
+    const P = Capacitor.Plugins.PushNotifications;
+    if (!P?.getDeliveredNotifications) return;
+    P.getDeliveredNotifications().then(({ notifications = [] } = {}) => {
+      const calls = notifications.filter(n => /is calling|Incoming video call/i.test(`${n.title || ''} ${n.body || ''}`));
+      if (calls.length) P.removeDeliveredNotifications({ notifications: calls }).catch(() => {});
+    }).catch(() => {});
+  } catch {}
 }
 
 // loadConversations' poll (runs regardless of which/whether a thread is
@@ -10781,6 +10828,7 @@ function stopRingtone() {
 function handleIncomingCallPoll(incomingCall) {
   const banner = document.getElementById('incomingCallBanner');
   if (currentCall || !incomingCall) {
+    if (ringTimer || pendingIncomingCall) clearCallNotifications();
     stopRingtone();
     banner.classList.remove('show');
     if (!incomingCall) pendingIncomingCall = null;
@@ -10811,11 +10859,19 @@ function handleActiveCallPoll(activeCall, convoId) {
   document.getElementById('startCallBtn')?.classList.toggle('call-live', !!live);
   document.getElementById('startCallBtn')?.setAttribute('title', live ? 'Join the live call' : 'Video call');
   if (!currentCall || currentCallConvoId !== convoId) return;
+  applyCurrentCallStatus(activeCall);
+}
+function applyCurrentCallStatus(activeCall) {
+  if (!currentCall) return;
   if (!activeCall || activeCall.id !== currentCall.id || activeCall.status === 'ended' || activeCall.status === 'declined') {
     closeCallScreen();
     return;
   }
+  // Daily already showed the other person in the room: a server answer
+  // that hasn't caught up yet mustn't put 'Calling…' back.
+  if (activeCall.status === 'ringing' && remoteInCall()) return;
   currentCall = activeCall;
+  if (activeCall.status === 'active') clearTimeout(callRingTimeout);
   document.getElementById('callStatusSub').textContent = activeCall.status === 'active' ? '' : 'Calling…';
 }
 
@@ -11164,6 +11220,7 @@ function setupCallUI() {
     if (!pendingIncomingCall) return;
     const call = pendingIncomingCall, convoId = call.conversationId, name = pendingIncomingCallName;
     stopRingtone();
+    clearCallNotifications();
     endNativeCall(call.id);
     document.getElementById('incomingCallBanner').classList.remove('show');
     pendingIncomingCall = null;
@@ -11176,6 +11233,7 @@ function setupCallUI() {
     if (!pendingIncomingCall) return;
     const call = pendingIncomingCall;
     stopRingtone();
+    clearCallNotifications();
     endNativeCall(call.id);
     document.getElementById('incomingCallBanner').classList.remove('show');
     pendingIncomingCall = null;
