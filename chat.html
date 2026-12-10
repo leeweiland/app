@@ -1114,6 +1114,12 @@
   .video-choice .vc-opt:disabled { opacity: .5; cursor: default; }
   #startCallBtn.call-live { background: #22c55e; border-color: #22c55e; opacity: 1; box-shadow: 0 0 12px rgba(34,197,94,.7); }
   #startCallBtn.call-live svg * { stroke: #fff !important; }
+  /* A live call to join (Lee 2026-12-10): green, glowing, pulsing -- the
+     thread's Join Call button and the small Join pill in the sidebar row. */
+  @keyframes joinCallGlow { 0%, 100% { box-shadow: 0 0 4px rgba(34,197,94,.55); } 50% { box-shadow: 0 0 14px 3px rgba(34,197,94,.95); } }
+  #startCallBtn.call-join { animation: joinCallGlow 1.4s ease-in-out infinite; }
+  .convo-join-call { display: inline-block; vertical-align: middle; margin: 0 5px 0 0; padding: 1px 8px; border: 0; border-radius: 999px; background: #22c55e; color: #fff; font-family: inherit; font-size: .68rem; font-weight: 700; line-height: 1.5; cursor: pointer; animation: joinCallGlow 1.4s ease-in-out infinite; }
+  .convo-join-call:hover { background: #16a34a; }
   .call-screen { position: fixed; inset: 0; background: #0a0a0f; z-index: 10000; display: none; flex-direction: column; }
   /* A page opened during a call (protocol link, nav icon) loads in here
      instead of navigating away, which would hang up. Sits under the
@@ -2258,6 +2264,7 @@ let favoritedFileIds = new Set();
 // coachQuotaBadgeHtml). Populated once at init, not per-thread-open.
 let coachMonthlyStats = { counts: {}, goal: 20 };
 let conversations = [];
+let threadLiveCall = null; // the open chat's call to join (setStartCallBtnLive)
 // False until the first /api/chat/conversations answer: the contacts directory
 // can arrive first, and painting the list from contacts alone flashed a
 // wrong-order list of people before the real one (Lee, 2026-11-24).
@@ -2898,6 +2905,7 @@ function buildDirectory() {
       renewal: c.renewal || null,
       hold: c.hold || null,
       futureStart: c.futureStart || null,
+      liveCall: c.liveCall || null,
       // Only ever set when the last message was mine (see the backend's
       // lastMessage.status) — used to show a read-receipt tick in the
       // unread-count badge's slot once there's nothing left to count.
@@ -3022,7 +3030,7 @@ function convoItemHtml(i) {
           </div>
         </div>
         <div class="convo-row">
-          <div class="convo-preview">${fs ? `<span class="fs-tag">Starts ${fmtStartDate(fs.startDate)}</span> ` : ''}${hd ? `<span class="renew-tag renew-yellow">${hd.kind === 'reconnect' ? 'Reconnect' : 'Resumes'} ${fmtRenewDate(hd.date)}</span> ` : ''}${rn ? `<span class="renew-tag renew-${rn.level}">Renew by ${fmtRenewDate(rn.endDate)}</span> ` : ''}${i.preview}</div>
+          <div class="convo-preview">${i.liveCall ? `<button class="convo-join-call" data-join-convo="${i.convoId}" data-call-id="${i.liveCall.id}" title="Join the live video call"${currentCall?.id === i.liveCall.id ? ' style="display:none"' : ''}>Join call</button>` : ''}${fs ? `<span class="fs-tag">Starts ${fmtStartDate(fs.startDate)}</span> ` : ''}${hd ? `<span class="renew-tag renew-yellow">${hd.kind === 'reconnect' ? 'Reconnect' : 'Resumes'} ${fmtRenewDate(hd.date)}</span> ` : ''}${rn ? `<span class="renew-tag renew-${rn.level}">Renew by ${fmtRenewDate(rn.endDate)}</span> ` : ''}${i.preview}</div>
           <div class="convo-actions-row">
             ${channelBtn}
             ${pinBtn}
@@ -3073,7 +3081,7 @@ function wireConvoItems(wrap, items) {
     const item = items.find(i => i.key === el.dataset.key);
     if (!item) return;
     el.onclick = (e) => {
-      if (e.target.closest('.convo-fav-btn, .convo-pin-btn, .convo-channel-btn')) return; // handled separately below
+      if (e.target.closest('.convo-fav-btn, .convo-pin-btn, .convo-channel-btn, .convo-join-call')) return; // handled separately below
       if (bulkSelectMode) { toggleBulkSelection(item); return; }
       // Coaches/admins: tapping the avatar opens the person's profile; the
       // name/preview still opens the chat. (Students already only ever get
@@ -3089,6 +3097,16 @@ function wireConvoItems(wrap, items) {
       // chat can still be started from the "Message" button inside it.
       if (item.virtual) { openLevelsModal(item.avatarUser); }
       else openConvo(item.convoId);
+    };
+  });
+  wrap.querySelectorAll('.convo-join-call').forEach(btn => {
+    btn.onclick = async (e) => {
+      e.stopPropagation();
+      if (currentCall) return;
+      const convoId = btn.dataset.joinConvo;
+      const item = items.find(i => i.key === btn.closest('.convo-item')?.dataset.key);
+      if (activeConvoId !== convoId) await openConvo(convoId);
+      if (activeConvoId === convoId) { const lc = item?.liveCall || { id: btn.dataset.callId, status: 'active' }; answerOrJoinCall(convoId, { ...lc, offered: lc.status === 'ringing' }); }
     };
   });
   wrap.querySelectorAll('.convo-fav-btn').forEach(btn => {
@@ -3871,6 +3889,7 @@ async function openConvo(id, { restoreScrollTop } = {}) {
   // Only a coach/admin can PLACE a call -- a client can still receive one
   // (handleIncomingCallPoll doesn't check role), just not start it.
   document.getElementById('startCallBtn').style.display = isStaffMe() ? '' : 'none';
+  threadLiveCall = null; setStartCallBtnLive(null); // this chat's call state comes with its first poll
   document.getElementById('groupInfoBtn').style.display = (convo.type === 'group' && isStaffMe()) ? '' : 'none';
   const canToggleThreadChannel = convo.type === 'group' && isAdminMe() && (convo.isChannel || !convo.participants.some(p => isClientRole(p.role)));
   const threadChannelBtn = document.getElementById('threadChannelBtn');
@@ -10387,7 +10406,9 @@ function closeVideoChoice() {
 function onVideoChoiceOutside(e) { if (videoChoiceEl && !videoChoiceEl.contains(e.target) && e.target.id !== 'startCallBtn') closeVideoChoice(); }
 function onVideoCallBtn(e) {
   const btn = document.getElementById('startCallBtn');
+  if (btn.classList.contains('call-live') && threadLiveCall && !currentCall) { closeVideoChoice(); answerOrJoinCall(activeConvoId, threadLiveCall); return; }
   if (btn.classList.contains('call-live') || currentCall) { closeVideoChoice(); startCall(); return; }
+  if (!isStaffMe()) return; // students only ever get Join Call
   if (videoChoiceEl) { closeVideoChoice(); return; }
   const zoomLink = (me?.zoomLink || '').trim();
   const el = document.createElement('div');
@@ -10451,6 +10472,29 @@ function onVideoCallBtn(e) {
   setTimeout(() => { document.addEventListener('mousedown', onVideoChoiceOutside, true); document.addEventListener('touchstart', onVideoChoiceOutside, true); }, 0);
 }
 
+function threadCallName() {
+  const nameNode = document.getElementById('threadName').firstChild;
+  return (nameNode?.nodeType === Node.TEXT_NODE ? nameNode.textContent.trim() : nameNode?.classList?.contains('thread-name-btn') ? nameNode.firstChild.textContent.trim() : '') || 'Calling…';
+}
+// Join Call (thread button or sidebar pill): a call ringing for me is
+// answered (accept -- /call/start would join the room without answering,
+// and the call would still time out as missed); a live one is joined.
+async function answerOrJoinCall(convoId, call) {
+  if (currentCall || !call) return;
+  if (call.status === 'ringing' && call.offered) {
+    stopRingtone(); clearCallNotifications(); endNativeCall(call.id);
+    document.getElementById('incomingCallBanner').classList.remove('show');
+    pendingIncomingCall = null;
+    const r = await fetch(`/api/chat/conversations/${convoId}/call/${call.id}/accept`, { method: 'POST' });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { await alertDialog(d.error || 'Could not join the call.'); return; }
+    await joinCall(d.call, d.token, convoId, threadCallName());
+    setStartCallBtnLive(null);
+    return;
+  }
+  startCall();
+}
+
 async function startCall() {
   if (!activeConvoId || currentCall) return;
   // threadName's own textContent isn't just the name -- it also carries a
@@ -10463,7 +10507,7 @@ async function startCall() {
   const d = await r.json();
   if (!r.ok) { await alertDialog(d.error || 'Could not start the call.'); return; }
   await joinCall(d.call, d.token, activeConvoId, displayName);
-  document.getElementById('startCallBtn')?.classList.remove('call-live');
+  setStartCallBtnLive(null);
   clearTimeout(callRingTimeout);
   // Joined someone else's call (the green button) -- it's theirs to time out.
   if (d.call.initiatorId !== me.id) return;
@@ -10519,6 +10563,7 @@ function onCallCpuLoad(e) {
 async function joinCall(call, token, convoId, displayName) {
   clearTimeout(callCpuRestoreTimer); callCpuRestoreTimer = null; callCpuHighAt = 0;
   currentCall = call;
+  syncJoinCallPills();
   currentCallConvoId = convoId;
   document.getElementById('incomingCallBanner').classList.remove('show');
   setCallMinimized(false); // a fresh call always starts full-screen
@@ -10745,6 +10790,7 @@ function closeCallScreen() {
     dailyCallObject = null;
   }
   currentCall = null;
+  syncJoinCallPills();
   currentCallConvoId = null;
   recordingStarted = false;
   clearCallWarnings();
@@ -10923,12 +10969,35 @@ function handleIncomingCallPoll(incomingCall) {
 // learns the other side declined, or either side hung up, before ever
 // getting a Daily event of their own -- e.g. a decline that happens before
 // the callee has joined the room at all has no Daily-side signal.
+// The thread's Video Call button: green 'Join Call' (pulsing) while a call
+// someone answered is live in this chat, green 'Video Call' while one rings.
+// Students never get a Video Call button -- only Join Call, while a coach
+// is calling them or is in the call waiting for them.
+function setStartCallBtnLive(status) {
+  const btn = document.getElementById('startCallBtn');
+  if (!btn) return;
+  if (!isStaffMe()) { const show = status === 'active' || status === 'ringing'; if (btn.style.display !== (show ? '' : 'none')) btn.style.display = show ? '' : 'none'; if (show) status = 'active'; }
+  btn.classList.toggle('call-live', !!status);
+  btn.classList.toggle('call-join', status === 'active');
+  const label = status === 'active' ? 'Join Call' : 'Video Call';
+  if (btn.textContent !== label) btn.textContent = label;
+  btn.setAttribute('title', status ? 'Join the live call' : 'Video call');
+}
+function syncJoinCallPills() {
+  document.querySelectorAll('.convo-join-call').forEach(el => { el.style.display = currentCall && el.dataset.callId === currentCall.id ? 'none' : ''; });
+}
 function handleActiveCallPoll(activeCall, convoId) {
   // A call already live in this thread (someone else's) lights the video
   // button bright green -- tapping it joins that call instead of dialing.
   const live = !currentCall && convoId === activeConvoId && activeCall && (activeCall.status === 'active' || activeCall.status === 'ringing');
-  document.getElementById('startCallBtn')?.classList.toggle('call-live', !!live);
-  document.getElementById('startCallBtn')?.setAttribute('title', live ? 'Join the live call' : 'Video call');
+  // For a student, a ringing call only counts once it's being offered to
+  // them (not one they already declined).
+  const cv = live ? conversations.find(c => c.id === convoId) : null;
+  const offered = !!live && activeCall.status === 'ringing' && activeCall.initiatorId !== me.id && !activeCall.joinedIds?.includes(me.id) && !activeCall.declinedIds?.includes(me.id)
+    && (cv?.autoGroupType !== 'student' || cv.autoGroupUserId === me.id);
+  const forMe = live && (isStaffMe() || activeCall.status === 'active' || offered);
+  threadLiveCall = forMe ? { ...activeCall, offered } : null;
+  setStartCallBtnLive(forMe ? activeCall.status : null);
   if (!currentCall || currentCallConvoId !== convoId) return;
   applyCurrentCallStatus(activeCall);
 }

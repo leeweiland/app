@@ -10338,6 +10338,19 @@ export async function handleChatRequest(req, res, url) {
       if (isStaff(user)) { try { holds = await crmOnHoldContacts(); } catch { holds = null; } }
       let futureStarts = null;
       if (isStaff(user)) { try { futureStarts = await computeFutureStarts(); } catch { futureStarts = null; } }
+      // A video call to join in a chat -> the sidebar row's glowing green
+      // Join button (Lee 2026-12-10): one that's live (someone answered), or
+      // one ringing for YOU (a coach calling a student and waiting) -- same
+      // callee rule as ringCallees, so the other coaches in a student's
+      // group only see it once it's live.
+      const liveCallByConvo = new Map();
+      for (const lc of readJson(CALLS_FILE, [])) {
+        if (lc.selfTest) continue;
+        if (lc.status === "active") { liveCallByConvo.set(lc.conversationId, { id: lc.id, status: "active" }); continue; }
+        if (lc.status !== "ringing" || lc.initiatorId === user.id || lc.joinedIds.includes(user.id) || lc.declinedIds.includes(user.id)) continue;
+        const cv = convos.find(x => x.id === lc.conversationId);
+        if (cv && (cv.autoGroupType !== "student" || cv.autoGroupUserId === user.id)) liveCallByConvo.set(lc.conversationId, { id: lc.id, status: "ringing" });
+      }
       const enriched = convos.map(c => {
         const last = lastByConvo.get(c.id) || null;
         const lastReadAt = readState[c.id];
@@ -10358,6 +10371,7 @@ export async function handleChatRequest(req, res, url) {
           renewal: (() => { const r = renewalForConvo(c, users, user, renewalEligibility); return r ? { level: r.level, endDate: r.endDate, unhandled: r.unhandled } : null; })(),
           hold: isStaff(user) ? holdForStudent(renewalStudentFor(c, users, user.id), user, holds) : null,
           futureStart: futureStartForConvo(c, user, futureStarts),
+          liveCall: liveCallByConvo.get(c.id) || null,
         };
       }).sort((a, b) => {
         if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
