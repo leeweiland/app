@@ -340,10 +340,7 @@
      count — same slot, but it's not a count, so the green pill background
      has to go or it'd look like an unread badge that just failed to show
      a number. */
-  .convo-unread-badge.ticks-only { background: transparent; padding: 0; min-width: 0; height: auto; gap: 4px; }
-  /* Who read it: initials after the blue ticks (Lee 2026-12-10). */
-  .convo-readby { display: inline-flex; gap: 3px; font: 700 .6rem/1 var(--font-primary, sans-serif); letter-spacing: .02em; color: #4fa3ff; white-space: nowrap; }
-  .convo-readby .more { color: var(--pra-dim); }
+  .convo-unread-badge.ticks-only { background: transparent; padding: 0; min-width: 0; height: auto; }
   /* .role-tag / .role-tag-* now live in pra-design-system.css, shared with the map popup. */
   .convo-preview { font-family: Arial, sans-serif; font-weight: 400; font-size: .74rem; color: var(--pra-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
   .convo-preview-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
@@ -559,7 +556,10 @@
      timestamp text as a single inline run, no flex needed. */
   .bubble-ticks { display: inline-flex; align-items: center; gap: 3px; vertical-align: -1px; margin-left: 4px; cursor: pointer; }
   .bubble-ticks svg { display: block; }
-  .bubble-tick { display: inline-block; }
+  .bubble-tick { display: inline-flex; align-items: center; gap: 2px; }
+  /* Initials after each person's tick, blue once they've read it (Lee 2026-12-10). */
+  .bubble-tick .tick-ini { font: 700 .58rem/1 var(--font-primary, sans-serif); letter-spacing: .02em; color: var(--pra-dim); margin-right: 3px; }
+  .bubble-tick.read .tick-ini { color: #4fa3ff; }
 
   /* ── Reactions ── */
   .bubble-wrap { position: relative; display: inline-block; max-width: 100%; }
@@ -2911,7 +2911,6 @@ function buildDirectory() {
       // lastMessage.status) — used to show a read-receipt tick in the
       // unread-count badge's slot once there's nothing left to count.
       lastMessageStatus: c.lastMessage?.status,
-      lastReadBy: c.lastMessage?.readBy || null,
     };
   });
   const dmContactIds = new Set(
@@ -2969,12 +2968,6 @@ function convoTimeLabel(iso) {
     : d.toLocaleDateString([], { month: 'short', day: 'numeric' });
 }
 
-function readByHtml(list) {
-  if (!list || !list.length) return '';
-  const shown = list.slice(0, 2).map(r => `<span title="Read by ${escapeHtml(r.n)}">${escapeHtml(r.i)}</span>`).join('');
-  const more = list.length > 2 ? `<span class="more" title="${escapeHtml(list.slice(2).map(r => r.n).join(', '))}">+${list.length - 2}</span>` : '';
-  return `<span class="convo-readby">${shown}${more}</span>`;
-}
 function convoItemHtml(i) {
   // Every icon/badge slot is always rendered — just hidden (visibility, not
   // display, so its space stays reserved) when it doesn't apply to this row
@@ -3001,7 +2994,7 @@ function convoItemHtml(i) {
   const showReceiptTick = i.unreadCount === 0 && i.lastMessageStatus && !showR && !showS;
   const unreadBadgeContent = i.unreadCount > 0
     ? (i.unreadCount > 99 ? '99+' : i.unreadCount)
-    : (showS ? 'S' : showR ? 'R' : (showReceiptTick ? readReceiptTicksHtml({ status: i.lastMessageStatus }, true) + readByHtml(i.lastReadBy) : ''));
+    : (showS ? 'S' : showR ? 'R' : (showReceiptTick ? readReceiptTicksHtml({ status: i.lastMessageStatus }, true) : ''));
   const unreadBadge = `<div class="convo-unread-badge${fs ? ' fs-start' : rn ? ' renew-' + rn.level : ''}${(i.unreadCount > 0 || showReceiptTick || showR || showS) ? '' : ' empty'}${showReceiptTick ? ' ticks-only' : ''}"${fs ? ` title="Starts ${fmtStartDate(fs.startDate)}"` : ''}>${unreadBadgeContent}</div>`;
   const timeLabel = i.timestamp ? convoTimeLabel(i.timestamp) : '';
   const pinnedMark = i.pinned ? `<span class="convo-pinned-mark" title="Pinned">${PIN_ICON}</span>` : '';
@@ -5322,7 +5315,8 @@ function readReceiptTicksHtml(m, mine) {
     const name = `${r.first} ${r.last}`.trim() || 'Someone';
     const label = r.read ? 'Read' : r.delivered ? 'Delivered' : 'Sent';
     const svg = r.read ? svgTick(true, '#009bff') : r.delivered ? svgTick(true, 'var(--pra-dim)') : svgTick(false, 'var(--pra-dim)');
-    return `<span class="bubble-tick" title="${escapeHtml(name)} · ${label}">${svg}</span>`;
+    const ini = ((r.first || '').trim().charAt(0) + (r.last || '').trim().charAt(0)).toUpperCase();
+    return `<span class="bubble-tick${r.read ? ' read' : ''}" title="${escapeHtml(name)} · ${label}">${svg}${ini ? `<span class="tick-ini">${escapeHtml(ini)}</span>` : ''}</span>`;
   }).join('');
   return `<span class="bubble-ticks" data-mid="${m.id}">${ticksHtml}</span>`;
 }
