@@ -2537,15 +2537,22 @@ function setupSidebarResize() {
 // doesn't open big. The cap persists across visits, same convention as
 // setupSidebarResize.
 function fitComposer(textInput) {
-  textInput.style.height = 'auto';
+  // Measured on an off-screen copy: collapsing the real box to 'auto' on
+  // every key made the cursor and page jump on phones (Lee, 2026-12-10).
+  const cs = getComputedStyle(textInput);
+  let m = document.getElementById('composerMeasure');
+  if (!m) { m = document.createElement('textarea'); m.id = 'composerMeasure'; m.setAttribute('aria-hidden', 'true'); m.tabIndex = -1; m.style.cssText = 'position:fixed;left:-9999px;top:0;visibility:hidden;height:0;min-height:0;max-height:none;overflow:hidden;'; document.body.appendChild(m); }
+  for (const k of ['boxSizing', 'fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'paddingTop', 'paddingBottom', 'paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth', 'borderTopWidth', 'borderBottomWidth', 'whiteSpace', 'wordBreak', 'overflowWrap', 'tabSize']) m.style[k] = cs[k];
+  m.style.width = textInput.getBoundingClientRect().width + 'px';
+  m.value = textInput.value;
   // scrollHeight includes the padding, but style.height on this content-box
   // textarea doesn't -- without subtracting it every size ran half a line tall.
-  const cs = getComputedStyle(textInput);
   const pad = cs.boxSizing === 'border-box' ? 0 : parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
   // Never shorter than one full line: Android's WebView can report a smaller
   // scrollHeight, which left "Type a message…" hanging out the bottom of the box.
   const line = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.35;
-  textInput.style.height = Math.max(textInput.scrollHeight - pad, line + (cs.boxSizing === 'border-box' ? parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) : 0)) + 'px';
+  const h = Math.max(m.scrollHeight - pad, line + (cs.boxSizing === 'border-box' ? parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) : 0)) + 'px';
+  if (textInput.style.height !== h) { const st = textInput.scrollTop; textInput.style.height = h; textInput.scrollTop = st; }
 }
 function setupComposerResize() {
   const resizer = document.getElementById('composerResizer');
