@@ -5727,8 +5727,17 @@ function syncDefaultGroups() {
   // first created — not on every later sync (role changes, roster drift,
   // etc. all re-run this same function and must never re-send it).
   const newlyCreatedGroups = [];
+  // A student whose account has `sharedGroupWith` = another active student's
+  // id (a family member, e.g. Merle in Josh Owens Group) joins that student's
+  // group instead of getting one of their own.
+  const sharers = new Map();
+  active.forEach(u => {
+    const host = u.sharedGroupWith && active.find(h => h.id === u.sharedGroupWith && isClientRole(h.role));
+    if (host && isClientRole(u.role)) sharers.set(host.id, [...(sharers.get(host.id) || []), u.id]);
+  });
   function ensurePersonalGroup(person, autoType, staffIds) {
-    const desired = Array.from(new Set([person.id, ...staffIds]));
+    const extra = autoType === "student" ? (sharers.get(person.id) || []) : [];
+    const desired = Array.from(new Set([person.id, ...extra, ...staffIds]));
     const name = `${titleCase(person.first)} ${titleCase(person.last)} Group`;
     let convo = convos.find(c => c.autoGroupType === autoType && c.autoGroupUserId === person.id);
     // User Management can switch off creating NEW student groups (existing ones stay).
@@ -5739,6 +5748,7 @@ function syncDefaultGroups() {
       newlyCreatedGroups.push({ convo, person, staffIds });
     } else {
       convo.name = name;
+      if (extra.length) convo.sharedUserIds = extra; else delete convo.sharedUserIds;
       if (JSON.stringify([...convo.participantIds].sort()) !== JSON.stringify([...desired].sort())) {
         convo.participantIds = desired;
       }
@@ -5749,6 +5759,8 @@ function syncDefaultGroups() {
     // Plain "user" accounts (a free/unpaid signup) get no group at all —
     // only actually becoming an online/gym client creates one, including
     // every admin/admin2/coach.
+    const sharesGroup = u.sharedGroupWith && active.some(h => h.id === u.sharedGroupWith && isClientRole(h.role));
+    if (isClientRole(u.role) && sharesGroup) return;
     if (isClientRole(u.role)) ensurePersonalGroup(u, "student", [...adminIds, ...coachIds]);
     // Handstand Protocol trainee: their own group with Lee + Alexis only.
     // Left as-is (frozen) if they later become a student or user.
@@ -5978,7 +5990,7 @@ function ringCallees(callId, caller) {
   // In a student's coaching group only the student is being called -- the
   // other coaches/admins in that group don't need their phones ringing.
   const convo = readJson(CONVOS_FILE, []).find(c => c.id === call.conversationId);
-  const callees = convo?.autoGroupType === "student" ? [convo.autoGroupUserId] : call.participantIds;
+  const callees = convo?.autoGroupType === "student" ? [convo.autoGroupUserId, ...(convo.sharedUserIds || [])] : call.participantIds;
   const waiting = new Set(callees.filter(id => !call.joinedIds.includes(id) && !call.declinedIds.includes(id)));
   // iPhones on a CallKit build ring with the native call screen instead
   // (once per call -- CallKit keeps ringing on its own), so they skip the
@@ -6089,7 +6101,7 @@ function createCallMessage(call) {
   // Only the people actually called hear about it -- in a student's group
   // that's the student, not every coach in it (same rule as ringCallees).
   const convo = readJson(CONVOS_FILE, []).find(c => c.id === call.conversationId);
-  const notifyIds = new Set((convo?.autoGroupType === "student" ? [convo.autoGroupUserId] : call.participantIds).filter(id => id !== call.initiatorId));
+  const notifyIds = new Set((convo?.autoGroupType === "student" ? [convo.autoGroupUserId, ...(convo.sharedUserIds || [])] : call.participantIds).filter(id => id !== call.initiatorId));
   sendPushToTargets(readJson(PUSH_FILE, []).filter(t => notifyIds.has(t.userId)), {
     title: "Video call", body: outcome === "missed" ? "Missed video call" : "Video call ended", conversationId: call.conversationId,
   }).catch(() => {});
@@ -10349,7 +10361,7 @@ export async function handleChatRequest(req, res, url) {
         if (lc.status === "active") { liveCallByConvo.set(lc.conversationId, { id: lc.id, status: "active" }); continue; }
         if (lc.status !== "ringing" || lc.initiatorId === user.id || lc.joinedIds.includes(user.id) || lc.declinedIds.includes(user.id)) continue;
         const cv = convos.find(x => x.id === lc.conversationId);
-        if (cv && (cv.autoGroupType !== "student" || cv.autoGroupUserId === user.id)) liveCallByConvo.set(lc.conversationId, { id: lc.id, status: "ringing" });
+        if (cv && (cv.autoGroupType !== "student" || cv.autoGroupUserId === user.id || (cv.sharedUserIds || []).includes(user.id))) liveCallByConvo.set(lc.conversationId, { id: lc.id, status: "ringing" });
       }
       const enriched = convos.map(c => {
         const last = lastByConvo.get(c.id) || null;
@@ -10390,7 +10402,7 @@ export async function handleChatRequest(req, res, url) {
         if (c.status !== "ringing" || !myOpenConvoIds.has(c.conversationId)) return false;
         if (!c.participantIds.includes(user.id) || c.joinedIds.includes(user.id) || c.declinedIds.includes(user.id)) return false;
         const cv = convos.find(x => x.id === c.conversationId);
-        return cv?.autoGroupType !== "student" || cv.autoGroupUserId === user.id;
+        return cv?.autoGroupType !== "student" || cv.autoGroupUserId === user.id || (cv.sharedUserIds || []).includes(user.id);
       });
       return sendJson(res, 200, { conversations: enriched, incomingCall: incomingCall ? { ...publicCall(incomingCall), fromConversation: enriched.find(c => c.id === incomingCall.conversationId) } : null });
     }
