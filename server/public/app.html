@@ -97,16 +97,39 @@
   .banner { position: absolute; left: 50%; transform: translateX(-50%); z-index: 6; max-width: 86%; padding: 9px 14px; border-radius: 12px; font-size: .82rem; line-height: 1.35; text-align: center; box-shadow: 0 6px 20px rgba(0,0,0,.4); }
   #count { position: absolute; inset: 0; display: none; place-items: center; z-index: 7; font-family: var(--font2); font-size: 140px; color: #fff; text-shadow: 0 0 30px var(--blue-glow); pointer-events: none; }
 
-  /* portrait controls */
-  .cp { left: calc(10px + var(--sl)); right: calc(10px + var(--sr)); bottom: calc(6px + var(--sb)); display: flex; flex-direction: column; gap: 8px; }
-  .cp .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  .cp .bar { padding: 10px 14px; display: flex; flex-direction: column; gap: 10px; }
-  /* landscape controls (column away from the camera) */
-  .cl { top: 8px; bottom: 8px; width: 112px; padding: 8px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; }
-  .cl .pair { display: flex; gap: 8px; }
-  .cl .pill { white-space: normal; font-size: .56rem; padding: 4px 6px; max-width: 100%; }
-  .cl .speed { width: 100%; gap: 4px; }
-  .cl .speed b { min-width: 20px; font-size: .62rem; }
+  /* layout as it was in the native app: top bar, bottom bar (portrait) / side column (landscape) */
+  #prompter .ibtn { width: 50px; height: 50px; background: rgba(0,0,0,.55); border-color: rgba(255,255,255,.12); }
+  #prompter .ibtn svg { width: 24px; height: 24px; }
+  #prompter .ibtn.blue { background: var(--blue); border-color: var(--blue); }
+  #prompter .ibtn.on { background: rgba(0,0,0,.55); border-color: var(--blue); color: var(--blue); }
+  #prompter .ibtn.off { opacity: .3; pointer-events: none; }
+  #topbar { position: absolute; z-index: 5; display: flex; align-items: center; gap: 10px; opacity: .95; }
+  #topbar .mid { flex: 1; display: flex; justify-content: center; min-width: 0; }
+  #topbar .pill { font-size: .72rem; padding: 8px 12px; border: 1px solid rgba(0,155,255,.6); white-space: normal; line-height: 1.25; max-width: 100%; }
+  body:not(.land) #topbar .pill { font-size: .6rem; padding: 6px 10px; }
+  body:not(.land) #prompter .ibtn { width: 44px; height: 44px; }
+  body:not(.land) #topbar { gap: 8px; }
+  #topbar .pill.rec { border-color: transparent; background: rgba(0,0,0,.55); font-size: .9rem; }
+  #topbar .pill.rec u { text-decoration: none; color: var(--red); }
+  .aa { font-family: var(--font2); line-height: 1; }
+  .cp { left: calc(12px + var(--sl)); right: calc(12px + var(--sr)); bottom: calc(8px + var(--sb)); padding: 12px 10px; display: flex; flex-direction: column; gap: 10px; }
+  .cp .row { display: flex; align-items: center; gap: 8px; }
+  @media (max-width: 385px) { body:not(.land) #prompter .ibtn { width: 40px; height: 40px; } .cp .rec-btn { width: 62px; height: 62px; } .cp .rec-btn i { width: 46px; height: 46px; } }
+  .cp .row .sp { flex: 1; }
+  .cp .speed svg { width: 22px; height: 22px; color: var(--dim); flex: none; }
+  .cl { top: 64px; bottom: 6px; padding: 8px 10px; display: flex; gap: 10px; }
+  .cl .ibtn { width: 46px !important; height: 46px !important; }
+  .cl .rec-btn { width: 64px; height: 64px; }
+  .cl .rec-btn i { width: 48px; height: 48px; }
+  .cl .rec-btn.on i { width: 24px; height: 24px; }
+  .cl .vcol { width: 40px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: var(--dim); }
+  .cl .vcol svg { width: 22px; height: 22px; }
+  .cl .vslide { width: 40px; height: 160px; position: relative; flex: none; }
+  .cl .vslide input { position: absolute; width: 160px; left: -60px; top: 68px; transform: rotate(-90deg); accent-color: var(--blue); margin: 0; }
+  .cl .vcol b { font-family: var(--font2); font-weight: 400; color: #fff; font-size: .7rem; }
+  .cl .bcol { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .cl .bcol .sp { flex: 1; min-height: 0; }
+  .dimmed { opacity: .35; pointer-events: none; }
 
   /* ---------- settings ---------- */
   #sheet { position: fixed; inset: 0; z-index: 10; background: rgba(0,0,0,.6); display: none; }
@@ -176,6 +199,7 @@
     <div id="clip" style="position:absolute;inset:0"><div id="words"><div id="wordsInner"></div></div></div>
   </div>
   <div class="grip" id="grip"><i></i></div>
+  <div id="topbar"></div>
   <div id="controls"></div>
   <div id="banners"></div>
   <div id="count"></div>
@@ -204,6 +228,8 @@ const svg = {
   mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
   play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5l11 7-11 7z"/></svg>',
   pause: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6.5" y="5" width="4" height="14" rx="1"/><rect x="13.5" y="5" width="4" height="14" rx="1"/></svg>',
+  tortoise: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 15.5c0-4.2 3.6-7.5 8-7.5s8 3.3 8 7.5z"/><circle cx="20.6" cy="13.4" r="2.1"/><rect x="4.5" y="15" width="3.2" height="3.6" rx="1.2"/><rect x="13.8" y="15" width="3.2" height="3.6" rx="1.2"/></svg>',
+  hare: '<svg viewBox="0 0 24 24" fill="currentColor"><ellipse cx="10" cy="16.5" rx="7" ry="4.6"/><circle cx="17.6" cy="12.6" r="3.2"/><path d="M16.4 10c-.6-3-.3-6.2 1-7.4 1 1.1 1 4.3.5 7.4zM18.9 10.1c.3-3 1.4-5.8 2.8-6.4.5 1.4-.4 4.2-1.7 6.8z"/></svg>',
   restart: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="3" height="14" rx="1"/><path d="M19 5L9 12l10 7z"/></svg>',
 };
 
@@ -519,41 +545,45 @@ function layoutPrompter() {
 }
 
 function renderControls(land, side) {
-  const ctr = $("controls");
+  const ctr = $("controls"), top = $("topbar");
   const recOn = NS.recording;
-  const pill = recOn ? `<div class="pill rec" id="pill">REC ${fmtTime()}</div>` : `<div class="pill" id="pill">${NS.format || (native ? "STARTING CAMERA…" : "NO CAMERA (BROWSER)")}</div>`;
-  const speedRow = voiceOn
-    ? `<div class="vg ${voiceListening ? "" : "idle"}" id="vg">${voiceListening ? "VOICEGLIDE · LISTENING" : "VOICEGLIDE · TAP PLAY"}</div>`
-    : `<div class="speed"><span class="tx">SLOW</span><input type="range" id="speed" min="5" max="200" step="1" value="${S.speed}"><span class="tx">FAST</span><b id="speedV">${Math.round(S.speed)}</b></div>`;
-  const playIco = (voiceOn ? voiceListening : playing) ? svg.pause : svg.play;
   const b = (id, ico, cls = "") => `<button class="ibtn ${cls}" id="${id}">${ico}</button>`;
+  const lock = recOn ? "off" : "";
+  const pill = recOn ? `<div class="pill rec" id="pill"><u>&#9679;</u> ${fmtTime()}</div>`
+    : (NS.format || !native) ? `<div class="pill" id="pill">${NS.format || "NO CAMERA (BROWSER)"}</div>` : "";
+  const playIco = (voiceOn ? voiceListening : playing) ? svg.pause : svg.play;
+  const smaller = '<span class="aa" style="font-size:15px">A</span>', bigger = '<span class="aa" style="font-size:23px">A</span>';
+
+  // Top bar: close · camera format / rec timer · VoiceGlide · edit · settings
+  top.style.cssText = land
+    ? "top:6px; left:calc(14px + var(--sl)); right:calc(14px + var(--sr))"
+    : "top:calc(var(--st) + 6px); left:calc(14px + var(--sl)); right:calc(14px + var(--sr))";
+  top.innerHTML = `${b("cClose", svg.x, lock)}<div class="mid">${pill}</div>${b("cVoice", svg.mic, voiceOn ? "on" : "")}${b("cEdit", svg.edit, lock)}${b("cSet", svg.gear, lock)}`;
+
+  const speedDim = voiceOn ? "dimmed" : "";
   if (!land) {
-    ctr.className = "cp";
+    ctr.className = "cp bar";
     ctr.style.cssText = "";
     ctr.innerHTML = `
-      <div class="row">${b("cClose", svg.x)}${pill}<div style="display:flex;gap:8px">${b("cEdit", svg.edit)}${b("cSet", svg.gear)}</div></div>
-      <div class="bar">
-        ${speedRow}
-        <div class="row">${b("cSmaller", '<span class="tx">A−</span>')}${b("cBigger", '<span class="tx">A+</span>')}${b("cRestart", svg.restart)}
-          <button class="rec-btn ${recOn ? "on" : ""}" id="cRec"><i></i></button>
-          ${b("cPlay", playIco, "blue")}${b("cVoice", svg.mic, voiceOn ? "on" : "")}</div>
-      </div>`;
+      ${voiceOn ? `<div class="vg ${voiceListening ? "" : "idle"}">${voiceListening ? "VOICEGLIDE · LISTENING" : "VOICEGLIDE · TAP PLAY"}</div>` : ""}
+      <div class="speed ${speedDim}">${svg.tortoise}<input type="range" id="speed" min="5" max="200" step="1" value="${S.speed}">${svg.hare}<b id="speedV">${Math.round(S.speed)}</b></div>
+      <div class="row">${b("cSmaller", smaller)}${b("cBigger", bigger)}<span class="sp"></span>
+        <button class="rec-btn ${recOn ? "on" : ""}" id="cRec"><i></i></button><span class="sp"></span>
+        ${b("cRestart", svg.restart)}${b("cPlay", playIco, "blue")}</div>`;
   } else {
+    // Side column on the side away from the camera: vertical speed slider + play/restart/record/text size.
     ctr.className = "cl bar";
     const onLeft = side === "left";
-    ctr.style.cssText = onLeft ? "right: calc(8px + var(--sr)); left:auto" : "left: calc(8px + var(--sl)); right:auto";
+    ctr.style.cssText = onLeft ? "right:calc(10px + var(--sr)); left:auto" : "left:calc(10px + var(--sl)); right:auto";
     ctr.innerHTML = `
-      <div class="pair">${b("cClose", svg.x)}${b("cSet", svg.gear)}</div>
-      <div class="pair">${b("cEdit", svg.edit)}${b("cVoice", svg.mic, voiceOn ? "on" : "")}</div>
-      ${pill}
-      <div class="pair">${b("cRestart", svg.restart)}${b("cPlay", playIco, "blue")}</div>
-      <button class="rec-btn ${recOn ? "on" : ""}" id="cRec"><i></i></button>
-      <div class="pair">${b("cSmaller", '<span class="tx">A−</span>')}${b("cBigger", '<span class="tx">A+</span>')}</div>
-      ${speedRow.replace('<span class="tx">SLOW</span>', "").replace('<span class="tx">FAST</span>', "")}`;
+      <div class="vcol ${speedDim}">${svg.hare}<div class="vslide"><input type="range" id="speed" min="5" max="200" step="1" value="${S.speed}"></div>${svg.tortoise}<b id="speedV">${Math.round(S.speed)}</b></div>
+      <div class="bcol">${b("cPlay", playIco, "blue")}${b("cRestart", svg.restart)}<span class="sp"></span>
+        <button class="rec-btn ${recOn ? "on" : ""}" id="cRec"><i></i></button><span class="sp"></span>
+        ${b("cBigger", bigger)}${b("cSmaller", smaller)}</div>`;
   }
-  $("cClose").onclick = closePrompter;
-  $("cSet").onclick = openSettings;
-  $("cEdit").onclick = () => { stopVoice(); playing = false; if (NS.recording) return; send("camera", { on: false }); openEditor(prId, "prompter"); };
+  $("cClose").onclick = () => { if (!NS.recording) closePrompter(); };
+  $("cSet").onclick = () => { if (!NS.recording) openSettings(); };
+  $("cEdit").onclick = () => { if (NS.recording) return; stopVoice(); playing = false; send("camera", { on: false }); openEditor(prId, "prompter"); };
   $("cRestart").onclick = () => { send("haptic"); pos = target = 0; cursor = 0; markSaid(); playing = false; renderControls(innerWidth > innerHeight, side); };
   $("cPlay").onclick = togglePlay;
   $("cRec").onclick = recordTapped;
@@ -568,15 +598,17 @@ function renderControls(land, side) {
 function renderBanners() {
   const box = $("banners"); box.innerHTML = "";
   const land = innerWidth > innerHeight;
-  let y = land ? 12 : Math.round(innerHeight * S.band) + 8;
+  const ctr = $("controls");
+  let y = land ? innerHeight - 14 : ctr.getBoundingClientRect().top - 10;
   const add = (text, color) => {
     const d = document.createElement("div");
-    d.className = "banner"; d.style.top = y + "px"; d.style.background = color; d.textContent = text;
-    box.appendChild(d); y += 52;
+    d.className = "banner"; d.style.background = color; d.textContent = text;
+    box.appendChild(d);
+    y -= d.offsetHeight; d.style.top = y + "px"; y -= 8;
   };
-  if (NS.problem) add(NS.problem, "var(--red)");
-  if (NS.warning) add(NS.warning, "var(--orange)");
   if (NS.toast) add(NS.toast, "var(--blue)");
+  if (NS.warning) add(NS.warning, "var(--orange)");
+  if (NS.problem) add(NS.problem, "var(--red)");
 }
 
 function fmtTime() {
@@ -584,7 +616,7 @@ function fmtTime() {
   const s = Math.max(0, Math.floor((Date.now() - NS.recordingSince) / 1000));
   return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
 }
-setInterval(() => { const p = $("pill"); if (p && NS.recording) p.textContent = "REC " + fmtTime(); }, 500);
+setInterval(() => { const p = $("pill"); if (p && NS.recording) p.innerHTML = "<u>&#9679;</u> " + fmtTime(); }, 500);
 
 function keepPlaceAfterResize() {
   // Keep the same word on the reading line when the text size changes.
