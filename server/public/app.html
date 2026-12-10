@@ -1,0 +1,863 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>PRA Teleprompter</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Aldrich&family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --black: #000; --panel: #101014; --panel-2: #16161c; --border: #26262e;
+    --white: #fff; --dim: #9a9aa5; --blue: #009bff; --blue-glow: rgba(0,155,255,.55); --blue-dim: rgba(0,155,255,.14);
+    --red: #ff3b4a; --orange: #ff9f0a;
+    --font: 'Century Gothic', 'Poppins', 'Trebuchet MS', sans-serif;
+    --font2: 'Aldrich', 'Century Gothic', 'Poppins', sans-serif;
+    --st: env(safe-area-inset-top); --sb: env(safe-area-inset-bottom); --sl: env(safe-area-inset-left); --sr: env(safe-area-inset-right);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; color: var(--white); font-family: var(--font); font-weight: 600; overscroll-behavior: none; }
+  body.web { background: #222; }
+  button { font: inherit; color: inherit; border: none; background: none; padding: 0; cursor: pointer; }
+  svg { display: block; }
+  .screen { position: fixed; inset: 0; display: none; }
+  .screen.on { display: block; }
+  .opaque { background: var(--black); }
+  .bg { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+  .bg span { position: absolute; border-radius: 50%; filter: blur(80px); opacity: .32; background: var(--blue); }
+  .bg span:nth-child(1) { width: 380px; height: 380px; left: -160px; top: -170px; }
+  .bg span:nth-child(2) { width: 320px; height: 320px; right: -150px; bottom: -120px; opacity: .2; }
+
+  /* ---------- list ---------- */
+  .top { position: relative; display: flex; align-items: center; gap: 10px; padding: calc(var(--st) + 10px) calc(16px + var(--sr)) 12px calc(16px + var(--sl)); }
+  .logo { font-family: var(--font2); font-size: 1.05rem; letter-spacing: .08em; text-shadow: 0 0 14px var(--blue-glow); flex: 1; }
+  .logo b { color: var(--blue); font-weight: 400; }
+  .ibtn { width: 40px; height: 40px; border-radius: 50%; background: rgba(22,22,28,.85); border: 1px solid var(--border); display: grid; place-items: center; flex: none; }
+  .ibtn svg { width: 20px; height: 20px; }
+  .ibtn.blue { background: var(--blue); border-color: var(--blue); box-shadow: 0 0 16px var(--blue-glow); }
+  .ibtn.on { border-color: var(--blue); color: var(--blue); box-shadow: 0 0 12px var(--blue-dim); }
+  .ibtn:active { transform: scale(.94); }
+  .search { position: relative; margin: 0 calc(16px + var(--sr)) 10px calc(16px + var(--sl)); }
+  input, textarea { font-family: var(--font); font-weight: 600; color: var(--white); outline: none; }
+  .search input { width: 100%; background: rgba(16,16,20,.9); border: 1px solid var(--border); border-radius: 12px; padding: 11px 14px; font-size: 16px; }
+  .search input:focus { border-color: var(--blue); }
+  .list { position: absolute; left: 0; right: 0; bottom: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 0 calc(12px + var(--sr)) calc(24px + var(--sb)) calc(12px + var(--sl)); }
+  .item { display: flex; align-items: center; gap: 10px; padding: 14px 14px; border-radius: 14px; background: rgba(16,16,20,.75); border: 1px solid var(--border); margin-bottom: 8px; }
+  .item:active { border-color: var(--blue); }
+  .item .txt { flex: 1; min-width: 0; }
+  .item .t { font-weight: 700; font-size: 1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item .m { font-family: var(--font2); font-size: .66rem; color: var(--dim); margin-top: 5px; letter-spacing: .05em; }
+  .item .ibtn { width: 36px; height: 36px; }
+  .note { color: var(--dim); text-align: center; font-size: .9rem; line-height: 1.55; padding: 34px 22px; }
+  .note h2 { color: var(--white); font-family: var(--font2); letter-spacing: .06em; font-size: 1.05rem; margin: 0 0 8px; font-weight: 400; }
+  .syncline { font-family: var(--font2); font-size: .62rem; letter-spacing: .06em; color: var(--dim); text-align: center; padding: 0 0 8px; }
+  .syncline.err { color: var(--orange); }
+
+  /* ---------- editor ---------- */
+  #editor .wrap { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: 10px; padding: 0 calc(16px + var(--sr)) calc(12px + var(--sb)) calc(16px + var(--sl)); }
+  #edTitle { background: transparent; border: none; border-bottom: 1px solid var(--border); font-size: 1.35rem; font-weight: 700; padding: 6px 0 10px; }
+  #edTitle:focus { border-bottom-color: var(--blue); }
+  #edBody { flex: 1; resize: none; background: rgba(10,10,13,.8); border: 1px solid var(--border); border-radius: 14px; font-size: 17px; line-height: 1.55; padding: 14px 16px; }
+  #edBody:focus { border-color: var(--blue); }
+  .edbar { display: flex; align-items: center; gap: 10px; font-family: var(--font2); font-size: .66rem; color: var(--dim); letter-spacing: .05em; }
+  .edbar .grow { flex: 1; }
+  .pbtn { font-family: var(--font2); font-size: .78rem; letter-spacing: .06em; text-transform: uppercase; padding: 10px 16px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--border); }
+  .pbtn.blue { background: var(--blue); border-color: var(--blue); box-shadow: 0 0 16px var(--blue-glow); }
+  .pbtn.red { color: var(--red); }
+
+  /* ---------- prompter ---------- */
+  #prompter { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; }
+  #prompter.nocam { background: #000; }
+  #panel { position: absolute; overflow: hidden; }
+  #panelBg { position: absolute; inset: 0; pointer-events: none; }
+  #words { position: absolute; left: 0; right: 0; top: 0; will-change: transform; }
+  #wordsInner { padding: 0 18px; font-family: 'Poppins', var(--font); font-weight: 600; color: #fff; text-shadow: 0 1px 6px rgba(0,0,0,.6); white-space: normal; overflow-wrap: break-word; }
+  #wordsInner p { margin: 0 0 .7em; }
+  #wordsInner .w.said { color: rgba(255,255,255,.45); }
+  #wordsInner .w.now { color: var(--blue); }
+  .grip { position: absolute; display: grid; place-items: center; z-index: 3; }
+  .grip i { display: block; background: rgba(255,255,255,.75); border-radius: 3px; }
+  .grip.drag i { background: #fff; box-shadow: 0 0 10px var(--blue-glow); }
+
+  #controls { position: absolute; z-index: 4; }
+  .bar { background: rgba(0,0,0,.55); border: 1px solid rgba(255,255,255,.08); border-radius: 22px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  .pill { font-family: var(--font2); font-size: .66rem; letter-spacing: .06em; padding: 5px 10px; border-radius: 20px; background: rgba(0,0,0,.55); color: #fff; white-space: nowrap; text-align: center; }
+  .pill.rec { background: var(--red); }
+  .rec-btn { width: 68px; height: 68px; border-radius: 50%; border: 4px solid #fff; display: grid; place-items: center; flex: none; }
+  .rec-btn i { display: block; width: 52px; height: 52px; border-radius: 50%; background: var(--red); transition: .2s; }
+  .rec-btn.on i { width: 26px; height: 26px; border-radius: 6px; }
+  .speed { display: flex; align-items: center; gap: 8px; color: var(--dim); }
+  .speed input { flex: 1; min-width: 0; accent-color: var(--blue); }
+  .speed b { font-family: var(--font2); font-weight: 400; color: #fff; font-size: .72rem; min-width: 26px; text-align: right; }
+  .vg { font-family: var(--font2); font-size: .7rem; letter-spacing: .08em; color: var(--blue); text-align: center; text-shadow: 0 0 10px var(--blue-glow); }
+  .vg.idle { color: var(--dim); text-shadow: none; }
+  .tx { font-family: var(--font2); font-size: .8rem; }
+  .banner { position: absolute; left: 50%; transform: translateX(-50%); z-index: 6; max-width: 86%; padding: 9px 14px; border-radius: 12px; font-size: .82rem; line-height: 1.35; text-align: center; box-shadow: 0 6px 20px rgba(0,0,0,.4); }
+  #count { position: absolute; inset: 0; display: none; place-items: center; z-index: 7; font-family: var(--font2); font-size: 140px; color: #fff; text-shadow: 0 0 30px var(--blue-glow); pointer-events: none; }
+
+  /* portrait controls */
+  .cp { left: calc(10px + var(--sl)); right: calc(10px + var(--sr)); bottom: calc(6px + var(--sb)); display: flex; flex-direction: column; gap: 8px; }
+  .cp .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .cp .bar { padding: 10px 14px; display: flex; flex-direction: column; gap: 10px; }
+  /* landscape controls (column away from the camera) */
+  .cl { top: 8px; bottom: 8px; width: 112px; padding: 8px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; }
+  .cl .pair { display: flex; gap: 8px; }
+  .cl .pill { white-space: normal; font-size: .56rem; padding: 4px 6px; max-width: 100%; }
+  .cl .speed { width: 100%; gap: 4px; }
+  .cl .speed b { min-width: 20px; font-size: .62rem; }
+
+  /* ---------- settings ---------- */
+  #sheet { position: fixed; inset: 0; z-index: 10; background: rgba(0,0,0,.6); display: none; }
+  #sheet.on { display: block; }
+  #sheet .card { position: absolute; left: 0; right: 0; bottom: 0; max-height: 88%; overflow-y: auto; background: var(--panel); border-top: 1px solid var(--border); border-radius: 22px 22px 0 0; padding: 14px calc(18px + var(--sr)) calc(24px + var(--sb)) calc(18px + var(--sl)); }
+  body.land #sheet .card { left: auto; top: 0; width: min(440px, 70%); max-height: none; border-radius: 0; border-top: none; border-left: 1px solid var(--border); }
+  #sheet h3 { font-family: var(--font2); font-weight: 400; letter-spacing: .08em; font-size: .74rem; color: var(--blue); margin: 18px 0 6px; }
+  .srow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--border); font-size: .92rem; }
+  .srow small { display: block; color: var(--dim); font-size: .74rem; font-weight: 400; margin-top: 2px; }
+  .srow input[type=range] { width: 46%; accent-color: var(--blue); }
+  .seg { display: flex; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+  .seg button { padding: 7px 11px; font-family: var(--font2); font-size: .72rem; }
+  .seg button.on { background: var(--blue); }
+  .tog { width: 50px; height: 30px; border-radius: 15px; background: #2a2a33; position: relative; flex: none; transition: .2s; }
+  .tog::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: .2s; }
+  .tog.on { background: var(--blue); box-shadow: 0 0 10px var(--blue-glow); }
+  .tog.on::after { left: 23px; }
+  .sheethead { display: flex; align-items: center; justify-content: space-between; }
+  .sheethead b { font-family: var(--font2); font-weight: 400; letter-spacing: .08em; }
+</style>
+</head>
+<body>
+
+<!-- connect -->
+<section class="screen opaque" id="connect">
+  <div class="bg"><span></span><span></span></div>
+  <div class="top"><div class="logo">PRA <b>TELEPROMPTER</b></div></div>
+  <div class="note">
+    <h2>CONNECT TO YOUR SCRIPTS</h2>
+    On your computer open the script page, click <b style="color:var(--blue)">Connect iPhone</b> and scan the code with your iPhone camera.
+    <div style="margin-top:22px"><input id="keyIn" placeholder="or paste the access key" style="width:100%;background:#101014;border:1px solid var(--border);border-radius:12px;padding:12px;font-size:16px"></div>
+    <div style="margin-top:12px"><button class="pbtn blue" id="keyGo">Connect</button></div>
+  </div>
+</section>
+
+<!-- list -->
+<section class="screen opaque" id="list">
+  <div class="bg"><span></span><span></span></div>
+  <div class="top">
+    <div class="logo">PRA <b>TELEPROMPTER</b></div>
+    <button class="ibtn" id="syncBtn" aria-label="Sync"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.35-5.65"/><path d="M20 4v5h-5"/></svg></button>
+    <button class="ibtn blue" id="newBtn" aria-label="New script"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+  </div>
+  <div class="search"><input id="search" placeholder="Search scripts" autocomplete="off"></div>
+  <div class="syncline" id="syncline"></div>
+  <div class="list" id="items"></div>
+</section>
+
+<!-- editor -->
+<section class="screen opaque" id="editor">
+  <div class="top">
+    <button class="ibtn" id="edBack" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <div class="logo" style="font-size:.9rem">EDIT <b>SCRIPT</b></div>
+    <button class="pbtn blue" id="edPrompt">Prompt</button>
+  </div>
+  <div class="wrap" id="edWrap">
+    <input id="edTitle" placeholder="Title" autocomplete="off">
+    <textarea id="edBody" placeholder="Paste your script here"></textarea>
+    <div class="edbar"><span id="edStats"></span><span class="grow"></span><span id="edSaved" style="color:var(--blue)">SAVED</span><button class="pbtn red" id="edDel">Delete</button></div>
+  </div>
+</section>
+
+<!-- prompter -->
+<section class="screen" id="prompter">
+  <div id="panel">
+    <div id="panelBg"></div>
+    <div id="clip" style="position:absolute;inset:0"><div id="words"><div id="wordsInner"></div></div></div>
+  </div>
+  <div class="grip" id="grip"><i></i></div>
+  <div id="controls"></div>
+  <div id="banners"></div>
+  <div id="count"></div>
+</section>
+
+<!-- settings -->
+<div id="sheet"><div class="card" id="sheetCard"></div></div>
+
+<script>
+"use strict";
+// ======================================================================
+// Bridge to the native shell (camera / recording / speech). In a desktop
+// browser there is no shell; everything else still works for testing.
+// ======================================================================
+const native = (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.tp) || null;
+const send = (cmd, extra = {}) => { try { native && native.postMessage({ cmd, ...extra }); } catch (e) {} };
+if (!native) document.body.classList.add("web");
+let NS = { cameraSide: "top", landscape: innerWidth > innerHeight, cameraOn: false, format: "", recording: false };
+
+const $ = (id) => document.getElementById(id);
+const LS = { key: "praTpKey", cache: "tp.cache", settings: "tp.settings" };
+const svg = {
+  x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h9M18 7h2M4 17h3M12 17h8"/><circle cx="15.5" cy="7" r="2.5"/><circle cx="9.5" cy="17" r="2.5"/></svg>',
+  edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
+  mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
+  play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5l11 7-11 7z"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6.5" y="5" width="4" height="14" rx="1"/><rect x="13.5" y="5" width="4" height="14" rx="1"/></svg>',
+  restart: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="3" height="14" rx="1"/><path d="M19 5L9 12l10 7z"/></svg>',
+};
+
+// ======================================================================
+// Settings
+// ======================================================================
+const DEFAULTS = {
+  fontSize: 34, lineHeight: 1.35, speed: 45, mirrorText: false,
+  band: 0.45, bandLandscape: 0.5, dim: 0.55,
+  lensGapP: 50, lensGapL: 52,            // px between the camera edge and the words
+  readP: 0.0, readL: 0.5,                // reading line: 0 = right at the lens edge (portrait) / 0.5 = level with the lens (landscape)
+  countdown: 3, scrollWithRec: true, showPreview: true, voice: false,
+  want4K: true, fps: 30, cinematic: true, hdr: true, blur: 0.5, mirrorRecording: false,
+};
+let S = { ...DEFAULTS };
+try { Object.assign(S, JSON.parse(localStorage.getItem(LS.settings) || "{}")); } catch {}
+const saveSettings = () => { try { localStorage.setItem(LS.settings, JSON.stringify(S)); } catch {} };
+const camOpts = () => ({ want4K: S.want4K, fps: S.fps, cinematic: S.cinematic, hdr: S.hdr, blur: S.blur, mirrorRecording: S.mirrorRecording });
+
+// ======================================================================
+// Scripts: cached on the phone, synced with the server
+// ======================================================================
+let KEY = "";
+try {
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get("k")) { localStorage.setItem(LS.key, h.get("k")); history.replaceState(null, "", location.pathname); }
+  KEY = localStorage.getItem(LS.key) || "";
+} catch {}
+
+let all = [];                // [{id,title,body,createdAt,updatedAt,deleted,dirty}]
+try { all = JSON.parse(localStorage.getItem(LS.cache) || "[]"); } catch { all = []; }
+const persist = () => { try { localStorage.setItem(LS.cache, JSON.stringify(all)); } catch {} };
+const visible = () => all.filter((s) => !s.deleted).sort((a, b) => b.updatedAt - a.updatedAt);
+const byId = (id) => all.find((s) => s.id === id);
+const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)).toUpperCase();
+const wordCount = (t) => (t.trim().match(/\S+/g) || []).length;
+const readTime = (w) => { const s = Math.round(w / 140 * 60); return s < 60 ? s + "s" : Math.floor(s / 60) + "m " + String(s % 60).padStart(2, "0") + "s"; };
+const ago = (t) => { const d = (Date.now() - t) / 1000; if (d < 60) return "just now"; if (d < 3600) return Math.floor(d / 60) + "m ago"; if (d < 86400) return Math.floor(d / 3600) + "h ago"; return new Date(t).toLocaleDateString(); };
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, { ...opts, cache: "no-store", headers: { "Content-Type": "application/json", Authorization: "Bearer " + KEY, ...(opts.headers || {}) } });
+  if (r.status === 401) { const e = new Error("unauthorized"); e.auth = true; throw e; }
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  return r.json();
+}
+
+let syncing = false, syncAgain = false, syncErr = "", lastSync = 0, pushTimer = null;
+function schedulePush() { clearTimeout(pushTimer); pushTimer = setTimeout(sync, 800); }
+
+async function sync() {
+  if (!KEY) return;
+  if (syncing) { syncAgain = true; return; }
+  syncing = true;
+  try {
+    for (const s of all.filter((x) => x.dirty)) {
+      if (s.deleted) {
+        await api("/api/scripts/" + encodeURIComponent(s.id), { method: "DELETE" });
+        s.dirty = false;
+      } else {
+        const sent = s.updatedAt;
+        const { dirty, ...out } = s;
+        const r = await api("/api/scripts/" + encodeURIComponent(s.id), { method: "PUT", body: JSON.stringify(out) });
+        const cur = byId(s.id);
+        if (cur && cur.updatedAt <= sent) { Object.assign(cur, r.script, { dirty: false }); }
+      }
+    }
+    const r = await api("/api/scripts");
+    const remoteIds = new Set();
+    for (const rs of r.scripts) {
+      remoteIds.add(rs.id);
+      const cur = byId(rs.id);
+      if (cur) { if (!cur.dirty && rs.updatedAt >= cur.updatedAt) Object.assign(cur, rs, { dirty: false }); }
+      else if (!rs.deleted) all.push({ ...rs, dirty: false });
+    }
+    all = all.filter((s) => !(s.deleted && !s.dirty));
+    // The server keeps tombstones, so anything we have that it doesn't was lost there: send it back.
+    let lost = false;
+    for (const s of all) if (!s.dirty && !remoteIds.has(s.id)) { s.dirty = true; lost = true; }
+    persist();
+    syncErr = ""; lastSync = Date.now();
+    if (lost) schedulePush();
+  } catch (e) {
+    syncErr = e.auth ? "This phone's access key was rejected. Reconnect from the script page." : "Offline — changes are saved on this phone and will sync later.";
+  } finally {
+    syncing = false;
+    if (screen === "list") renderList();
+    if (screen === "editor" && edId) refreshEditorFromStore();
+    if (syncAgain) { syncAgain = false; sync(); }
+  }
+}
+
+function upsert(s) {
+  const cur = byId(s.id);
+  if (cur) Object.assign(cur, s); else all.push(s);
+  persist(); schedulePush();
+}
+
+// Scripts kept by the old all-native version of the app (handed over once by the shell).
+window.tpLegacy = (data) => {
+  const arr = Array.isArray(data) ? data : (data && data.scripts) || [];
+  let n = 0;
+  for (const s of arr) {
+    if (!s || !s.id || s.deleted || s.title === "Welcome to PRA Teleprompter") continue;
+    const cur = byId(s.id);
+    if (!cur || (s.updatedAt || 0) > cur.updatedAt) {
+      upsert({ id: s.id, title: s.title || "", body: s.body || "", createdAt: s.createdAt || Date.now(), updatedAt: s.updatedAt || Date.now(), deleted: false, dirty: true });
+      n++;
+    }
+  }
+  send("legacyDone");
+  if (n && screen === "list") renderList();
+};
+
+// ======================================================================
+// Screens
+// ======================================================================
+let screen = "";
+function show(name) {
+  screen = name;
+  for (const el of document.querySelectorAll(".screen")) el.classList.toggle("on", el.id === name);
+  if (name === "list") renderList();
+}
+
+// ---------- connect ----------
+$("keyGo").onclick = () => {
+  let v = $("keyIn").value.trim();
+  const m = v.match(/[?&#]k=([^&]+)/); if (m) v = decodeURIComponent(m[1]);
+  if (!v) return;
+  KEY = v; try { localStorage.setItem(LS.key, KEY); } catch {}
+  show("list"); sync();
+};
+
+// ---------- list ----------
+$("search").oninput = renderList;
+$("syncBtn").onclick = () => { send("haptic"); sync(); };
+$("newBtn").onclick = () => {
+  const now = Date.now();
+  const s = { id: uuid(), title: "", body: "", createdAt: now, updatedAt: now, deleted: false, dirty: true };
+  all.push(s); persist();
+  openEditor(s.id, "list");
+};
+
+function layoutList() {
+  const top = $("syncline").getBoundingClientRect().bottom;
+  $("items").style.top = top + "px";
+}
+
+function renderList() {
+  const q = $("search").value.trim().toLowerCase();
+  const list = visible().filter((s) => !q || s.title.toLowerCase().includes(q) || s.body.toLowerCase().includes(q));
+  const sl = $("syncline");
+  const pending = all.some((s) => s.dirty);
+  sl.className = "syncline" + (syncErr ? " err" : "");
+  sl.textContent = syncErr || (syncing ? "SYNCING…" : pending ? "WAITING TO SYNC" : lastSync ? "SYNCED " + ago(lastSync).toUpperCase() : "");
+  const box = $("items");
+  box.innerHTML = "";
+  if (!list.length) {
+    box.innerHTML = q ? '<div class="note">No matches</div>' :
+      '<div class="note"><h2>NO SCRIPTS YET</h2>Paste one on the script page on your computer, or tap + to write one here.</div>';
+  }
+  for (const s of list) {
+    const d = document.createElement("div");
+    d.className = "item";
+    const w = wordCount(s.body);
+    d.innerHTML = `<div class="txt"><div class="t"></div><div class="m">${w} WORDS · ${readTime(w)} · ${ago(s.updatedAt).toUpperCase()}${s.dirty ? " · NOT SYNCED" : ""}</div></div><button class="ibtn" aria-label="Edit">${svg.edit}</button>`;
+    d.querySelector(".t").textContent = s.title || "Untitled";
+    d.querySelector(".ibtn").onclick = (e) => { e.stopPropagation(); openEditor(s.id, "list"); };
+    d.onclick = () => openPrompter(s.id);
+    box.appendChild(d);
+  }
+  layoutList();
+}
+
+// ---------- editor ----------
+let edId = null, edFrom = "list", edTimer = null;
+function openEditor(id, from) {
+  edId = id; edFrom = from;
+  const s = byId(id);
+  $("edTitle").value = s.title; $("edBody").value = s.body;
+  edStats(); $("edSaved").textContent = "SAVED";
+  show("editor"); layoutEditor();
+  if (!s.title && !s.body) setTimeout(() => $("edTitle").focus(), 50);
+}
+function layoutEditor() { $("edWrap").style.top = document.querySelector("#editor .top").getBoundingClientRect().bottom + "px"; }
+function edStats() { const w = wordCount($("edBody").value); $("edStats").textContent = `${w} WORDS · ${readTime(w)}`; }
+function edSave() {
+  clearTimeout(edTimer); edTimer = null;
+  const s = byId(edId); if (!s) return;
+  const t = $("edTitle").value, b = $("edBody").value;
+  if (t === s.title && b === s.body) return;
+  upsert({ id: s.id, title: t, body: b, updatedAt: Date.now(), dirty: true });
+  $("edSaved").textContent = "SAVED";
+}
+function refreshEditorFromStore() {
+  if (edTimer) return;                                   // typing: keep what's in the boxes
+  const s = byId(edId); if (!s) return;
+  if ($("edTitle").value !== s.title && document.activeElement !== $("edTitle")) $("edTitle").value = s.title;
+  if ($("edBody").value !== s.body && document.activeElement !== $("edBody")) $("edBody").value = s.body;
+}
+$("edTitle").oninput = $("edBody").oninput = () => { edStats(); $("edSaved").textContent = "EDITING"; clearTimeout(edTimer); edTimer = setTimeout(edSave, 700); };
+function leaveEditor(to) {
+  edSave();
+  const s = byId(edId);
+  if (s && !s.title.trim() && !s.body.trim()) { s.deleted = true; s.dirty = true; persist(); schedulePush(); }
+  document.activeElement && document.activeElement.blur();
+  if (to === "prompter" && s && !s.deleted) openPrompter(s.id); else show("list");
+}
+$("edBack").onclick = () => leaveEditor(edFrom);
+$("edPrompt").onclick = () => leaveEditor("prompter");
+$("edDel").onclick = () => {
+  if (!confirm("Delete this script?")) return;
+  const s = byId(edId); if (!s) return;
+  s.deleted = true; s.dirty = true; s.updatedAt = Date.now(); persist(); schedulePush();
+  edId = null; show("list");
+};
+
+// ======================================================================
+// Prompter
+// ======================================================================
+let prId = null, pos = 0, target = 0, playing = false, lastT = 0, rafOn = false;
+let wordEls = [], wordNorm = [], cursor = 0, voiceOn = false, voiceListening = false;
+let geo = { readY: 0, panelH: 0, contentH: 0 };
+let counting = false;
+
+function openPrompter(id) {
+  prId = id;
+  const s = byId(id); if (!s) return show("list");
+  buildWords(s);
+  pos = 0; target = 0; cursor = 0; playing = false;
+  show("prompter");
+  layoutPrompter();
+  send("camera", { on: true, options: camOpts() });
+  send("preview", { show: S.showPreview });
+  if (!rafOn) { rafOn = true; lastT = performance.now(); requestAnimationFrame(tick); }
+}
+
+function closePrompter() {
+  stopVoice(); playing = false;
+  if (NS.recording) send("record", { on: false });
+  send("camera", { on: false });
+  prId = null; show("list"); sync();
+}
+
+const NUMS = { zero: "0", one: "1", two: "2", three: "3", four: "4", five: "5", six: "6", seven: "7", eight: "8", nine: "9", ten: "10", eleven: "11", twelve: "12", twenty: "20", thirty: "30", forty: "40", fifty: "50", hundred: "100" };
+function norm(w) {
+  let t = w.toLowerCase().replace(/[’']/g, "").replace(/[^a-z0-9]/g, "");
+  return NUMS[t] || t;
+}
+
+function buildWords(s) {
+  const text = [s.title, s.body].filter((x) => x && x.trim()).join("\n\n");
+  const box = $("wordsInner");
+  box.innerHTML = "";
+  wordEls = []; wordNorm = [];
+  for (const para of text.split(/\n+/)) {
+    if (!para.trim()) continue;
+    const p = document.createElement("p");
+    for (const tok of para.split(/(\s+)/)) {
+      if (!tok) continue;
+      if (/^\s+$/.test(tok)) { p.appendChild(document.createTextNode(" ")); continue; }
+      const sp = document.createElement("span");
+      sp.className = "w"; sp.textContent = tok;
+      const n = norm(tok);
+      if (n) { sp.dataset.i = wordEls.length; wordEls.push(sp); wordNorm.push(n); }
+      p.appendChild(sp);
+    }
+    box.appendChild(p);
+  }
+}
+
+function layoutPrompter() {
+  if (screen !== "prompter") return;
+  const W = innerWidth, H = innerHeight;
+  const land = W > H;
+  document.body.classList.toggle("land", land);
+  const side = land ? (NS.landscape ? NS.cameraSide : "left") : "top";
+  const panel = $("panel"), bg = $("panelBg"), grip = $("grip"), ctr = $("controls");
+  const inner = $("wordsInner");
+  inner.style.fontSize = S.fontSize + "px";
+  inner.style.lineHeight = S.lineHeight;
+  inner.style.transform = S.mirrorText ? "scaleX(-1)" : "";
+  $("prompter").classList.toggle("nocam", !native || !S.showPreview);
+  const lineH = S.fontSize * S.lineHeight;
+  let readY;
+  if (!land) {
+    const h = Math.round(H * S.band);
+    Object.assign(panel.style, { left: "0", right: "0", top: "0", bottom: "", width: "", height: h + "px" });
+    bg.style.background = `linear-gradient(to bottom, rgba(0,0,0,${S.dim}) 0%, rgba(0,0,0,${S.dim * 0.9}) 80%, rgba(0,0,0,0) 100%)`;
+    inner.style.padding = `0 18px`;
+    readY = S.lensGapP + S.readP * Math.max(0, h - S.lensGapP - lineH);
+    Object.assign(grip.style, { left: "50%", top: (h - 18) + "px", width: "110px", height: "36px", marginLeft: "-55px", right: "", bottom: "" });
+    grip.firstChild.style.cssText = "width:48px;height:5px";
+  } else {
+    const w = Math.round(W * S.bandLandscape);
+    const onLeft = side === "left";
+    Object.assign(panel.style, { top: "0", bottom: "0", height: "", width: w + "px", left: onLeft ? "0" : "", right: onLeft ? "" : "0" });
+    bg.style.background = `linear-gradient(to ${onLeft ? "right" : "left"}, rgba(0,0,0,${S.dim}) 0%, rgba(0,0,0,${S.dim * 0.85}) 100%)`;
+    inner.style.padding = onLeft ? `0 14px 0 ${S.lensGapL}px` : `0 ${S.lensGapL}px 0 14px`;
+    readY = S.readL * H - lineH / 2;
+    Object.assign(grip.style, { top: "50%", marginTop: "-55px", width: "36px", height: "110px", marginLeft: "", left: onLeft ? (w - 18) + "px" : "", right: onLeft ? "" : (w - 18) + "px", bottom: "" });
+    grip.firstChild.style.cssText = "width:5px;height:48px";
+  }
+  geo.readY = readY;
+  geo.panelH = panel.clientHeight;
+  geo.contentH = $("words").scrollHeight;
+  // Words above the reading line fade so the eye stays on the line by the lens.
+  const fadeTo = Math.max(0, readY - 4), fadeFrom = Math.max(0, readY - lineH * 1.6);
+  const mask = `linear-gradient(to bottom, rgba(0,0,0,.28) 0px, rgba(0,0,0,.28) ${fadeFrom}px, #000 ${fadeTo}px)`;
+  $("clip").style.webkitMaskImage = mask;
+  $("clip").style.maskImage = mask;
+  renderControls(land, side);
+  applyPos();
+}
+
+function renderControls(land, side) {
+  const ctr = $("controls");
+  const recOn = NS.recording;
+  const pill = recOn ? `<div class="pill rec" id="pill">REC ${fmtTime()}</div>` : `<div class="pill" id="pill">${NS.format || (native ? "STARTING CAMERA…" : "NO CAMERA (BROWSER)")}</div>`;
+  const speedRow = voiceOn
+    ? `<div class="vg ${voiceListening ? "" : "idle"}" id="vg">${voiceListening ? "VOICEGLIDE · LISTENING" : "VOICEGLIDE · TAP PLAY"}</div>`
+    : `<div class="speed"><span class="tx">SLOW</span><input type="range" id="speed" min="5" max="200" step="1" value="${S.speed}"><span class="tx">FAST</span><b id="speedV">${Math.round(S.speed)}</b></div>`;
+  const playIco = (voiceOn ? voiceListening : playing) ? svg.pause : svg.play;
+  const b = (id, ico, cls = "") => `<button class="ibtn ${cls}" id="${id}">${ico}</button>`;
+  if (!land) {
+    ctr.className = "cp";
+    ctr.style.cssText = "";
+    ctr.innerHTML = `
+      <div class="row">${b("cClose", svg.x)}${pill}<div style="display:flex;gap:8px">${b("cEdit", svg.edit)}${b("cSet", svg.gear)}</div></div>
+      <div class="bar">
+        ${speedRow}
+        <div class="row">${b("cSmaller", '<span class="tx">A−</span>')}${b("cBigger", '<span class="tx">A+</span>')}${b("cRestart", svg.restart)}
+          <button class="rec-btn ${recOn ? "on" : ""}" id="cRec"><i></i></button>
+          ${b("cPlay", playIco, "blue")}${b("cVoice", svg.mic, voiceOn ? "on" : "")}</div>
+      </div>`;
+  } else {
+    ctr.className = "cl bar";
+    const onLeft = side === "left";
+    ctr.style.cssText = onLeft ? "right: calc(8px + var(--sr)); left:auto" : "left: calc(8px + var(--sl)); right:auto";
+    ctr.innerHTML = `
+      <div class="pair">${b("cClose", svg.x)}${b("cSet", svg.gear)}</div>
+      <div class="pair">${b("cEdit", svg.edit)}${b("cVoice", svg.mic, voiceOn ? "on" : "")}</div>
+      ${pill}
+      <div class="pair">${b("cRestart", svg.restart)}${b("cPlay", playIco, "blue")}</div>
+      <button class="rec-btn ${recOn ? "on" : ""}" id="cRec"><i></i></button>
+      <div class="pair">${b("cSmaller", '<span class="tx">A−</span>')}${b("cBigger", '<span class="tx">A+</span>')}</div>
+      ${speedRow.replace('<span class="tx">SLOW</span>', "").replace('<span class="tx">FAST</span>', "")}`;
+  }
+  $("cClose").onclick = closePrompter;
+  $("cSet").onclick = openSettings;
+  $("cEdit").onclick = () => { stopVoice(); playing = false; if (NS.recording) return; send("camera", { on: false }); openEditor(prId, "prompter"); };
+  $("cRestart").onclick = () => { send("haptic"); pos = target = 0; cursor = 0; markSaid(); playing = false; renderControls(innerWidth > innerHeight, side); };
+  $("cPlay").onclick = togglePlay;
+  $("cRec").onclick = recordTapped;
+  $("cSmaller").onclick = () => { S.fontSize = Math.max(16, S.fontSize - 2); saveSettings(); keepPlaceAfterResize(); };
+  $("cBigger").onclick = () => { S.fontSize = Math.min(96, S.fontSize + 2); saveSettings(); keepPlaceAfterResize(); };
+  $("cVoice").onclick = () => { S.voice = !S.voice; saveSettings(); setVoiceMode(S.voice); };
+  const sp = $("speed");
+  if (sp) sp.oninput = () => { S.speed = +sp.value; $("speedV").textContent = Math.round(S.speed); saveSettings(); };
+  renderBanners();
+}
+
+function renderBanners() {
+  const box = $("banners"); box.innerHTML = "";
+  const land = innerWidth > innerHeight;
+  let y = land ? 12 : Math.round(innerHeight * S.band) + 8;
+  const add = (text, color) => {
+    const d = document.createElement("div");
+    d.className = "banner"; d.style.top = y + "px"; d.style.background = color; d.textContent = text;
+    box.appendChild(d); y += 52;
+  };
+  if (NS.problem) add(NS.problem, "var(--red)");
+  if (NS.warning) add(NS.warning, "var(--orange)");
+  if (NS.toast) add(NS.toast, "var(--blue)");
+}
+
+function fmtTime() {
+  if (!NS.recordingSince) return "00:00";
+  const s = Math.max(0, Math.floor((Date.now() - NS.recordingSince) / 1000));
+  return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
+}
+setInterval(() => { const p = $("pill"); if (p && NS.recording) p.textContent = "REC " + fmtTime(); }, 500);
+
+function keepPlaceAfterResize() {
+  // Keep the same word on the reading line when the text size changes.
+  const frac = geo.contentH ? pos / geo.contentH : 0;
+  layoutPrompter();
+  pos = target = frac * geo.contentH;
+  applyPos();
+}
+
+function maxPos() { return Math.max(0, geo.contentH - S.fontSize * S.lineHeight); }
+function applyPos() { $("words").style.transform = `translate3d(0, ${Math.round(geo.readY - pos)}px, 0)`; }
+
+function tick(t) {
+  const dt = Math.min(0.1, (t - lastT) / 1000); lastT = t;
+  if (screen === "prompter") {
+    if (voiceOn) {
+      if (Math.abs(target - pos) > 0.5) { pos += (target - pos) * Math.min(1, dt * 5); applyPos(); }
+    } else if (playing && !dragging) {
+      pos = Math.min(maxPos(), pos + S.speed * dt); target = pos;
+      applyPos();
+      if (pos >= maxPos()) { playing = false; renderControls(innerWidth > innerHeight, NS.cameraSide); }
+    }
+  }
+  requestAnimationFrame(tick);
+}
+
+function togglePlay() {
+  send("haptic");
+  if (voiceOn) { voiceListening ? stopListening() : startListening(); }
+  else { playing = !playing; }
+  renderControls(innerWidth > innerHeight, NS.cameraSide);
+}
+
+function recordTapped() {
+  if (counting) return;
+  if (NS.recording) {
+    send("record", { on: false });
+    playing = false; stopListening();
+    renderControls(innerWidth > innerHeight, NS.cameraSide);
+    return;
+  }
+  const go = () => {
+    send("record", { on: true });
+    if (voiceOn) startListening();
+    else if (S.scrollWithRec) playing = true;
+    renderControls(innerWidth > innerHeight, NS.cameraSide);
+  };
+  let n = +S.countdown;
+  if (!n) return go();
+  counting = true;
+  const c = $("count");
+  c.style.display = "grid";
+  const step = () => {
+    if (screen !== "prompter") { counting = false; c.style.display = "none"; return; }
+    if (n === 0) { counting = false; c.style.display = "none"; return go(); }
+    c.textContent = n; send("haptic"); n--; setTimeout(step, 1000);
+  };
+  step();
+}
+
+// ---------- drag to scroll, tap to play/pause ----------
+let dragging = false, dragStartY = 0, dragStartPos = 0, dragMoved = false;
+const panelEl = $("panel");
+panelEl.addEventListener("touchstart", (e) => { dragging = true; dragMoved = false; dragStartY = e.touches[0].clientY; dragStartPos = pos; }, { passive: true });
+panelEl.addEventListener("touchmove", (e) => {
+  const dy = e.touches[0].clientY - dragStartY;
+  if (Math.abs(dy) > 6) dragMoved = true;
+  if (dragMoved) { pos = target = Math.max(0, Math.min(maxPos(), dragStartPos - dy)); applyPos(); if (voiceOn) syncCursorToPos(); }
+}, { passive: true });
+panelEl.addEventListener("touchend", () => { dragging = false; if (!dragMoved) togglePlay(); });
+panelEl.addEventListener("mousedown", (e) => { if ("ontouchstart" in window) return; dragging = true; dragMoved = false; dragStartY = e.clientY; dragStartPos = pos;
+  const mv = (ev) => { const dy = ev.clientY - dragStartY; if (Math.abs(dy) > 6) dragMoved = true; if (dragMoved) { pos = target = Math.max(0, Math.min(maxPos(), dragStartPos - dy)); applyPos(); } };
+  const up = () => { dragging = false; removeEventListener("mousemove", mv); removeEventListener("mouseup", up); if (!dragMoved) togglePlay(); };
+  addEventListener("mousemove", mv); addEventListener("mouseup", up); });
+
+// ---------- resize grip ----------
+(() => {
+  const g = $("grip");
+  let base = 0, sx = 0, sy = 0, active = false;
+  const startDrag = (x, y) => { active = true; sx = x; sy = y; base = innerWidth > innerHeight ? S.bandLandscape : S.band; g.classList.add("drag"); };
+  const moveDrag = (x, y) => {
+    if (!active) return;
+    if (innerWidth > innerHeight) {
+      const dir = NS.cameraSide === "right" ? -1 : 1;
+      S.bandLandscape = Math.max(0.25, Math.min(0.8, base + dir * (x - sx) / innerWidth));
+    } else {
+      S.band = Math.max(0.2, Math.min(0.9, base + (y - sy) / innerHeight));
+    }
+    layoutPrompter();
+  };
+  const endDrag = () => { if (!active) return; active = false; g.classList.remove("drag"); saveSettings(); };
+  g.addEventListener("touchstart", (e) => { e.stopPropagation(); startDrag(e.touches[0].clientX, e.touches[0].clientY); }, { passive: true });
+  g.addEventListener("touchmove", (e) => moveDrag(e.touches[0].clientX, e.touches[0].clientY), { passive: true });
+  g.addEventListener("touchend", endDrag);
+  g.addEventListener("mousedown", (e) => { startDrag(e.clientX, e.clientY);
+    const mv = (ev) => moveDrag(ev.clientX, ev.clientY);
+    const up = () => { endDrag(); removeEventListener("mousemove", mv); removeEventListener("mouseup", up); };
+    addEventListener("mousemove", mv); addEventListener("mouseup", up); });
+})();
+
+// ======================================================================
+// VoiceGlide: follow the script as you speak
+// ======================================================================
+function setVoiceMode(on) {
+  voiceOn = on;
+  playing = false;
+  if (!on) stopListening();
+  else { syncCursorToPos(); if (NS.recording) startListening(); }
+  renderControls(innerWidth > innerHeight, NS.cameraSide);
+}
+function hints() {
+  const seen = new Set(), out = [];
+  for (const w of wordNorm) if (w.length > 6 && !seen.has(w)) { seen.add(w); out.push(w); }
+  return out.slice(0, 100);
+}
+function startListening() { if (!voiceOn) return; voiceListening = true; send("voice", { on: true, hints: hints() }); renderControls(innerWidth > innerHeight, NS.cameraSide); }
+function stopListening() { if (!voiceListening) return; voiceListening = false; send("voice", { on: false }); if (screen === "prompter") renderControls(innerWidth > innerHeight, NS.cameraSide); }
+function stopVoice() { stopListening(); }
+
+function lev(a, b) {
+  if (Math.abs(a.length - b.length) > 2) return 3;
+  const m = a.length, n = b.length, d = Array.from({ length: m + 1 }, (_, i) => [i]);
+  for (let j = 1; j <= n; j++) d[0][j] = j;
+  for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++)
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[m][n];
+}
+function same(a, b) {
+  if (a === b) return true;
+  if (a.length < 4 || b.length < 4) return false;
+  return lev(a, b) <= (Math.max(a.length, b.length) >= 7 ? 2 : 1);
+}
+
+let lastSpeech = "";
+window.tpSpeech = (text, seg) => {
+  if (!voiceOn || screen !== "prompter") return;
+  const key = seg + "|" + text; if (key === lastSpeech) return; lastSpeech = key;
+  const T = text.split(/\s+/).map(norm).filter(Boolean);
+  if (!T.length || !wordNorm.length) return;
+  const tail = T.slice(-6);
+  const L = tail.length;
+  let best = -1, bestScore = 0;
+  const from = Math.max(0, cursor - 6), to = Math.min(wordNorm.length - 1, cursor + 40);
+  for (let j = from; j <= to; j++) {
+    if (!same(tail[L - 1], wordNorm[j])) continue;
+    let score = 2;
+    // walk back through what was said, allowing one skipped/misheard word
+    let wi = j - 1, ti = L - 2, misses = 0;
+    while (ti >= 0 && wi >= 0 && misses < 2) {
+      if (same(tail[ti], wordNorm[wi])) { score += 1; ti--; wi--; }
+      else if (wi > 0 && same(tail[ti], wordNorm[wi - 1])) { score += 0.6; ti--; wi -= 2; misses++; }
+      else { ti--; misses++; }
+    }
+    score -= Math.max(0, j - cursor - 6) * 0.04;
+    if (score > bestScore || (score === bestScore && Math.abs(j - cursor) < Math.abs(best - cursor))) { best = j; bestScore = score; }
+  }
+  if (best < 0) return;
+  const near = best >= cursor - 1 && best <= cursor + 4;
+  const ok = bestScore >= 3 || (near && bestScore >= 2 && wordNorm[best].length >= 3);
+  if (!ok) return;
+  if (best < cursor - 1 && bestScore < 4) return;     // only jump back on a strong match
+  cursor = best + 1;
+  markSaid();
+  const el = wordEls[best];
+  target = Math.max(0, Math.min(maxPos(), el.offsetTop));
+};
+
+function markSaid() {
+  for (let i = 0; i < wordEls.length; i++) {
+    wordEls[i].classList.toggle("said", voiceOn && i < cursor);
+  }
+}
+function syncCursorToPos() {
+  // After a manual drag, continue matching from the line at the reading line.
+  let i = 0;
+  while (i < wordEls.length && wordEls[i].offsetTop < pos - 2) i++;
+  cursor = i; markSaid();
+}
+
+// ======================================================================
+// Settings sheet
+// ======================================================================
+function openSettings() {
+  const land = innerWidth > innerHeight;
+  const card = $("sheetCard");
+  const tog = (k, label, sub = "") => `<div class="srow"><div>${label}${sub ? `<small>${sub}</small>` : ""}</div><button class="tog ${S[k] ? "on" : ""}" data-tog="${k}"></button></div>`;
+  const rng = (k, label, min, max, step, sub = "") => `<div class="srow"><div>${label}${sub ? `<small>${sub}</small>` : ""}</div><input type="range" data-rng="${k}" min="${min}" max="${max}" step="${step}" value="${S[k]}"></div>`;
+  const seg = (k, label, opts) => `<div class="srow"><div>${label}</div><div class="seg">${opts.map((o) => `<button data-seg="${k}" data-v="${o}" class="${S[k] == o ? "on" : ""}">${o}</button>`).join("")}</div></div>`;
+  card.innerHTML = `
+    <div class="sheethead"><b>SETTINGS</b><button class="ibtn" id="sClose">${svg.x}</button></div>
+    <h3>CAMERA</h3>
+    ${tog("want4K", "4K", "Front camera at 3840×2160")}
+    ${seg("fps", "Frame rate", [24, 25, 30])}
+    ${tog("cinematic", "Cinematic", "Apple's real depth blur, recorded into the video")}
+    ${rng("blur", "Blur amount", 0, 1, 0.05, "More = softer background")}
+    ${tog("hdr", "HDR", "10-bit Dolby Vision / HLG")}
+    ${tog("mirrorRecording", "Mirror the recording")}
+    ${tog("showPreview", "Show camera behind the words")}
+    <h3>VOICEGLIDE</h3>
+    ${tog("voice", "VoiceGlide", "Scrolls with your voice instead of a set speed")}
+    <h3>WORDS</h3>
+    ${rng("fontSize", "Text size", 16, 96, 1)}
+    ${rng("lineHeight", "Line spacing", 1.05, 2, 0.05)}
+    ${land ? rng("lensGapL", "Gap from the lens", 0, 140, 1, "Move the words closer to or further from the camera") : rng("lensGapP", "Gap below the lens", 0, 160, 1, "Where the first line sits under the camera")}
+    ${land ? rng("readL", "Reading line height", 0.1, 0.9, 0.01, "Middle = level with the lens") : rng("readP", "Reading line", 0, 0.8, 0.01, "Top = right under the lens")}
+    ${land ? rng("bandLandscape", "Words panel width", 0.25, 0.8, 0.01) : rng("band", "Words panel height", 0.2, 0.9, 0.01)}
+    ${rng("dim", "Panel darkness", 0, 0.95, 0.05)}
+    ${tog("mirrorText", "Mirror the words", "For a beam-splitter rig")}
+    <h3>RECORDING</h3>
+    ${seg("countdown", "Countdown", [0, 3, 5])}
+    ${tog("scrollWithRec", "Start scrolling when recording starts")}
+    <div class="note" style="padding:18px 0 0;font-size:.72rem">${NS.format ? "Camera now: " + NS.format : ""}</div>`;
+  $("sheet").classList.add("on");
+  $("sClose").onclick = closeSettings;
+  $("sheet").onclick = (e) => { if (e.target.id === "sheet") closeSettings(); };
+  const CAM = ["want4K", "fps", "cinematic", "blur", "hdr", "mirrorRecording"];
+  const changed = (k) => {
+    saveSettings();
+    if (CAM.includes(k)) camChanged();
+    if (k === "showPreview") send("preview", { show: S.showPreview });
+    if (k === "voice") setVoiceMode(S.voice);
+    else layoutPrompter();
+  };
+  card.querySelectorAll("[data-tog]").forEach((b) => b.onclick = () => { const k = b.dataset.tog; S[k] = !S[k]; b.classList.toggle("on", S[k]); changed(k); });
+  card.querySelectorAll("[data-rng]").forEach((r) => r.oninput = () => { S[r.dataset.rng] = +r.value; changed(r.dataset.rng); });
+  card.querySelectorAll("[data-seg]").forEach((b) => b.onclick = () => {
+    const k = b.dataset.seg; S[k] = +b.dataset.v;
+    card.querySelectorAll(`[data-seg="${k}"]`).forEach((x) => x.classList.toggle("on", x === b)); changed(k);
+  });
+}
+let camTimer = null;
+function camChanged() { clearTimeout(camTimer); camTimer = setTimeout(() => { if (!NS.recording) send("options", { options: camOpts() }); }, 500); }
+function closeSettings() { $("sheet").classList.remove("on"); layoutPrompter(); }
+
+// ======================================================================
+// Native → web
+// ======================================================================
+window.tpState = (st) => {
+  const sideChanged = st.cameraSide !== NS.cameraSide;
+  NS = { ...NS, ...st };
+  if (!st.warning) delete NS.warning;
+  if (!st.toast) delete NS.toast;
+  if (!st.problem) delete NS.problem;
+  if (screen === "prompter") {
+    if (sideChanged) layoutPrompter();
+    else renderControls(innerWidth > innerHeight, NS.cameraSide);
+  }
+};
+
+let appVersion = null;
+async function checkVersion(reloadIfNew) {
+  try {
+    const r = await fetch("/api/version", { cache: "no-store" });
+    const { v } = await r.json();
+    if (appVersion === null) appVersion = v;
+    else if (v !== appVersion && reloadIfNew && screen === "list" && !NS.recording) location.reload();
+  } catch {}
+}
+window.tpActive = () => { if (screen !== "prompter") sync(); checkVersion(true); };
+
+addEventListener("resize", () => {
+  if (screen === "prompter") keepPlaceAfterResize();
+  if (screen === "list") layoutList();
+  if (screen === "editor") layoutEditor();
+});
+
+// ======================================================================
+// Boot
+// ======================================================================
+voiceOn = !!S.voice;
+if (KEY) { show("list"); sync(); } else show("connect");
+checkVersion(false);
+send("ready");
+</script>
+</body>
+</html>

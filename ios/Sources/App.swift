@@ -1,27 +1,22 @@
 import SwiftUI
 
+/// Native shell: only the camera (4K Cinematic front capture), recording and speech live in Swift.
+/// Everything on screen is the web app at <server>/app.html, so UI changes ship with a Railway deploy.
 @main
 struct PRATeleprompterApp: App {
-    @StateObject private var store = ScriptStore()
-
     var body: some Scene {
         WindowGroup {
-            RootView()
-                .environmentObject(store)
+            ShellView()
+                .ignoresSafeArea()
+                .statusBarHidden(true)
+                .persistentSystemOverlays(.hidden)
                 .preferredColorScheme(.dark)
-                .tint(PRA.blue)
-                .onOpenURL { store.handle($0) }
+                .onOpenURL { ShellViewController.current?.handle(url: $0) }
         }
     }
 }
 
-struct RootView: View {
-    @EnvironmentObject var store: ScriptStore
-    @Environment(\.scenePhase) private var phase
-
-    var body: some View {
-        ScriptListView()
-            .onChange(of: phase) { _, p in if p == .active { Task { await store.sync() } } }
-            .task { await store.sync() }
-    }
+struct ShellView: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> ShellViewController { ShellViewController() }
+    func updateUIViewController(_ vc: ShellViewController, context: Context) {}
 }

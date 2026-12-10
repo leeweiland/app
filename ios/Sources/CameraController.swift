@@ -51,7 +51,13 @@ final class CameraController: NSObject, ObservableObject, AVCaptureFileOutputRec
                 return
             }
             if !micAllowed { warning = "Microphone access is off — video will have no sound." }
+            // Share one app audio session so VoiceGlide (AVAudioEngine) can listen while we record.
+            let audio = AVAudioSession.sharedInstance()
+            try? audio.setCategory(.playAndRecord, mode: .videoRecording, options: [.defaultToSpeaker, .mixWithOthers])
+            try? audio.setActive(true)
             queue.async {
+                self.session.automaticallyConfiguresApplicationAudioSession = false
+                self.session.usesApplicationAudioSession = true
                 self.configure(options)
                 if !self.session.isRunning { self.session.startRunning() }
                 DispatchQueue.main.async { self.ready = true; self.setupRotation() }

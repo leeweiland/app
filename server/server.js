@@ -69,6 +69,12 @@ http.createServer(async (req, res) => {
   const p = url.pathname;
 
   if (p === "/health") return send(res, 200, { ok: true });
+  // The phone app reloads itself when this changes (new web UI deployed).
+  if (p === "/api/version") {
+    let v = 0;
+    try { v = Math.round(fs.statSync(path.join(PUBLIC_DIR, "app.html")).mtimeMs); } catch {}
+    return send(res, 200, { v });
+  }
 
   if (p.startsWith("/api/")) {
     if (!authed(req)) return send(res, 401, { error: "unauthorized" });

@@ -45,7 +45,8 @@ targets:
           - Poppins-SemiBold.ttf
           - Poppins-Bold.ttf
         NSCameraUsageDescription: Records you with the front camera while your script scrolls.
-        NSMicrophoneUsageDescription: Records your voice with the video.
+        NSMicrophoneUsageDescription: Records your voice with the video and lets VoiceGlide follow along as you read.
+        NSSpeechRecognitionUsageDescription: VoiceGlide listens as you read so the script scrolls with your voice.
         NSPhotoLibraryAddUsageDescription: Saves your recordings to Photos.
         CFBundleURLTypes:
           - CFBundleURLName: com.pacificrimathletics.teleprompter
