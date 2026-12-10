@@ -1,25 +1,38 @@
 import AVFoundation
 import Speech
 
-/// VoiceGlide: on-device speech recognition from the mic. Sends the running transcript to the web
-/// app, which matches it against the script and scrolls. Keeps restarting while it's on.
+/// VoiceGlide: on-device speech recognition. Sends the running transcript to the web app, which
+/// matches it against the script and scrolls.
+///
+/// Audio comes from the camera session's own mic feed (append(_:)), so recognition and recording
+/// share one microphone. A separate AVAudioEngine kept going deaf when the camera started or
+/// reconfigured (Lee, 2026-12-10), so it's only a fallback now: used when the camera feed sends
+/// nothing for 2.5 s.
 final class SpeechController {
     var onText: ((String, Int) -> Void)?      // (transcript of the current segment, segment number)
     var onProblem: ((String) -> Void)?
+    var onStatus: (([String: Any]) -> Void)?  // once a second while on: what the mic and recognizer are doing
 
     private let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
     private let engine = AVAudioEngine()
+    private let lock = NSLock()
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
     private var running = false
     private var segment = 0
     private var hints: [String] = []
-    // The camera shares the mic. When it reconfigures or starts recording, iOS stops this engine
-    // without an error and VoiceGlide goes deaf (Lee, 2026-12-10: "it doesn't go with my speech").
-    // So: restart on configuration changes, and a watchdog restarts it if no audio arrives.
-    private var lastBuffer = Date()
-    private var watchdog: Timer?
+
+    private enum Source: String { case camera, engine }
+    private var source: Source = .camera
+    private var lastAudio = Date()
+    private var startedAt = Date()
+    private var audioCount = 0
+    private var textCount = 0
+    private var lastError = ""
+    private var timer: Timer?
     private var observer: NSObjectProtocol?
+
+    // MARK: on / off
 
     func start(hints: [String]) {
         self.hints = Array(hints.prefix(100))
@@ -33,9 +46,17 @@ final class SpeechController {
                 AVAudioApplication.requestRecordPermission { ok in
                     DispatchQueue.main.async {
                         guard ok else { self.onProblem?("Microphone access is off. Turn it on in Settings › Prompter."); return }
+                        guard let r = self.recognizer, r.isAvailable else {
+                            self.onProblem?("Speech recognition isn't available right now.")
+                            return
+                        }
                         self.running = true
-                        self.startEngine()
-                        self.startWatchdog()
+                        self.source = .camera
+                        self.startedAt = Date()
+                        self.lastAudio = Date()
+                        self.audioCount = 0; self.textCount = 0; self.lastError = ""
+                        self.newTask()
+                        self.startTimer()
                     }
                 }
             }
@@ -44,89 +65,105 @@ final class SpeechController {
 
     func stop() {
         running = false
-        watchdog?.invalidate(); watchdog = nil
-        if let o = observer { NotificationCenter.default.removeObserver(o); observer = nil }
+        timer?.invalidate(); timer = nil
+        stopEngine()
+        lock.lock()
         task?.cancel(); task = nil
         request?.endAudio(); request = nil
-        if engine.isRunning { engine.stop() }
-        engine.inputNode.removeTap(onBus: 0)
+        lock.unlock()
     }
 
-    private func startWatchdog() {
-        if observer == nil {
-            observer = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
-                self?.restartEngine()
-            }
-        }
-        watchdog?.invalidate()
-        lastBuffer = Date()
-        watchdog = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            guard let self, self.running else { return }
-            if !self.engine.isRunning || Date().timeIntervalSince(self.lastBuffer) > 1.5 { self.restartEngine() }
-        }
-    }
+    // MARK: audio in
 
-    private func restartEngine() {
-        guard running else { return }
-        if engine.isRunning { engine.stop() }
-        engine.inputNode.removeTap(onBus: 0)
-        engine.reset()
-        lastBuffer = Date()
-        startEngine()
+    /// Mic samples from the camera session (audio queue).
+    func append(_ sb: CMSampleBuffer) {
+        guard running, source == .camera else { return }
+        lock.lock(); let req = request; lock.unlock()
+        req?.appendAudioSampleBuffer(sb)
+        DispatchQueue.main.async { self.lastAudio = Date(); self.audioCount += 1 }
     }
 
     private func startEngine() {
-        guard let recognizer, recognizer.isAvailable else {
-            onProblem?("Speech recognition isn't available right now.")
-            running = false
-            return
-        }
+        stopEngine()
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
-        guard format.sampleRate > 0 else {
-            onProblem?("Couldn't open the microphone for VoiceGlide.")
-            running = false
-            return
-        }
-        input.removeTap(onBus: 0)
+        guard format.sampleRate > 0 else { lastError = "mic format 0 Hz"; return }
         input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buf, _ in
             guard let self else { return }
-            self.lastBuffer = Date()
-            self.request?.append(buf)
+            self.lock.lock(); let req = self.request; self.lock.unlock()
+            req?.append(buf)
+            DispatchQueue.main.async { self.lastAudio = Date(); self.audioCount += 1 }
         }
         engine.prepare()
-        do { try engine.start() } catch {
-            // Usually the mic is busy for a moment while the camera reconfigures: the watchdog retries.
-            return
+        do { try engine.start() } catch { lastError = "engine: \(error.localizedDescription)" }
+        if observer == nil {
+            observer = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
+                guard let self, self.running, self.source == .engine else { return }
+                self.startEngine()
+            }
         }
-        if task == nil || request == nil { newTask() }
     }
+
+    private func stopEngine() {
+        if engine.isRunning { engine.stop() }
+        engine.inputNode.removeTap(onBus: 0)
+        if let o = observer { NotificationCenter.default.removeObserver(o); observer = nil }
+    }
+
+    private func startTimer() {
+        timer?.invalidate()
+        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            guard let self, self.running else { return }
+            let silent = Date().timeIntervalSince(self.lastAudio)
+            if silent > 2.5 {
+                // No audio arriving: switch source (camera feed → engine), or restart the engine.
+                self.source = .engine
+                self.lastAudio = Date()
+                self.startEngine()
+            }
+            if self.task == nil { self.newTask() }
+            self.onStatus?([
+                "source": self.source.rawValue,
+                "audio": self.audioCount,
+                "heard": self.textCount,
+                "silent": silent > 1.5,
+                "error": self.lastError,
+            ])
+        }
+    }
+
+    // MARK: recognition
 
     private func newTask() {
         guard running, let recognizer else { return }
+        lock.lock()
         task?.cancel()
+        request?.endAudio()
         let req = SFSpeechAudioBufferRecognitionRequest()
         req.shouldReportPartialResults = true
         if recognizer.supportsOnDeviceRecognition { req.requiresOnDeviceRecognition = true }
         req.contextualStrings = hints
         request = req
+        lock.unlock()
         segment += 1
         let seg = segment
-        task = recognizer.recognitionTask(with: req) { [weak self] result, error in
+        let t = recognizer.recognitionTask(with: req) { [weak self] result, error in
             guard let self else { return }
             if let r = result {
                 let text = r.bestTranscription.formattedString
-                DispatchQueue.main.async { self.onText?(text, seg) }
+                DispatchQueue.main.async { self.textCount += 1; self.onText?(text, seg) }
             }
             if error != nil || (result?.isFinal ?? false) {
                 DispatchQueue.main.async {
-                    self.task = nil
-                    // Recognition segments end on long pauses or time limits: start a fresh one.
+                    if let e = error as NSError?, e.code != 1110, e.code != 216 { self.lastError = "speech \(e.code): \(e.localizedDescription)" }
+                    // Segments end on long pauses or time limits: start a fresh one.
                     if self.running && self.segment == seg {
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { self.newTask() }
+                        self.lock.lock(); self.task = nil; self.lock.unlock()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { if self.running && self.segment == seg { self.newTask() } }
                     }
                 }
             }
         }
+        lock.lock(); task = t; lock.unlock()
     }
 }

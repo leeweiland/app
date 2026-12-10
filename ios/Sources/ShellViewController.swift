@@ -76,6 +76,9 @@ final class ShellViewController: UIViewController, WKScriptMessageHandler, WKNav
 
         speech.onText = { [weak self] text, seg in self?.js("window.tpSpeech && window.tpSpeech(\(Self.json(text)), \(seg))") }
         speech.onProblem = { [weak self] msg in self?.speechProblem = msg; self?.sendState() }
+        speech.onStatus = { [weak self] st in self?.js("window.tpVoice && window.tpVoice(\(Self.json(st)))") }
+        let sp = speech
+        camera.onAudio = { sb in sp.append(sb) }
 
         camera.objectWillChange
             .debounce(for: .milliseconds(30), scheduler: RunLoop.main)
@@ -174,9 +177,11 @@ final class ShellViewController: UIViewController, WKScriptMessageHandler, WKNav
         case "voice":
             if body["on"] as? Bool ?? false {
                 speechProblem = nil
+                camera.setAudioFeed(true)
                 speech.start(hints: body["hints"] as? [String] ?? [])
             } else {
                 speech.stop()
+                camera.setAudioFeed(false)
             }
             sendState()
         case "focus":
@@ -218,6 +223,7 @@ final class ShellViewController: UIViewController, WKScriptMessageHandler, WKNav
     private func stopCamera() {
         cameraOn = false
         speech.stop()
+        camera.setAudioFeed(false)
         UIApplication.shared.isIdleTimerDisabled = false
         previewHost.isHidden = true
         setNeedsUpdateOfHomeIndicatorAutoHidden()
@@ -232,7 +238,7 @@ final class ShellViewController: UIViewController, WKScriptMessageHandler, WKNav
         // Front camera is at the top edge in portrait. landscapeRight puts it on the left.
         let side = !landscape ? "top" : (o == .landscapeLeft ? "right" : "left")
         var st: [String: Any] = [
-            "native": 3,
+            "native": 4,
             "cameraOn": cameraOn,
             "cameraSide": side,
             "landscape": landscape,

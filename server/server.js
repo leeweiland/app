@@ -19,6 +19,7 @@ fs.mkdirSync(DATA_DIR, { recursive: true });
 let scripts = {};
 try { scripts = JSON.parse(fs.readFileSync(DATA_FILE, "utf8")); } catch { scripts = {}; }
 
+const DIAG = [];
 let saveTimer = null;
 function save() {
   clearTimeout(saveTimer);
@@ -69,6 +70,21 @@ http.createServer(async (req, res) => {
   const p = url.pathname;
 
   if (p === "/health") return send(res, 200, { ok: true });
+  // VoiceGlide diagnostics from the phone (in memory, last 400 lines; read with the key).
+  if (p === "/api/diag") {
+    if (!authed(req)) return send(res, 401, { error: "unauthorized" });
+    if (req.method === "POST") {
+      let raw = "";
+      req.on("data", (c) => { raw += c; if (raw.length > 200000) req.destroy(); });
+      req.on("end", () => {
+        try { for (const e of [].concat(JSON.parse(raw))) DIAG.push(e); } catch {}
+        while (DIAG.length > 400) DIAG.shift();
+        send(res, 200, { ok: true });
+      });
+      return;
+    }
+    return send(res, 200, { diag: DIAG });
+  }
   // The phone app reloads itself when this changes (new web UI deployed).
   if (p === "/api/version") {
     let v = 0;

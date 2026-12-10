@@ -3,7 +3,7 @@ import Photos
 import UIKit
 
 /// Front (TrueDepth) camera, 4K, Cinematic (iOS 26 capture API), HDR, straight to Photos.
-final class CameraController: NSObject, ObservableObject, AVCaptureFileOutputRecordingDelegate, AVCaptureMetadataOutputObjectsDelegate {
+final class CameraController: NSObject, ObservableObject, AVCaptureFileOutputRecordingDelegate, AVCaptureMetadataOutputObjectsDelegate, AVCaptureAudioDataOutputSampleBufferDelegate {
 
     struct Options: Equatable {
         var want4K = true
@@ -33,6 +33,34 @@ final class CameraController: NSObject, ObservableObject, AVCaptureFileOutputRec
     private var rotationObservation: NSKeyValueObservation?
     private var applied: Options?
     private var micAllowed = false
+
+    // VoiceGlide listens to the camera's own mic feed, so speech recognition and the recording
+    // never fight over the microphone (a separate AVAudioEngine went deaf: Lee, 2026-12-10).
+    private let audioData = AVCaptureAudioDataOutput()
+    private let audioQueue = DispatchQueue(label: "pra.camera.audio")
+    var onAudio: ((CMSampleBuffer) -> Void)?
+
+    /// Add/remove the mic feed for VoiceGlide. Never while recording (a session change would stop it).
+    func setAudioFeed(_ on: Bool) {
+        queue.async {
+            let has = self.session.outputs.contains(self.audioData)
+            guard on != has, !self.movieOutput.isRecording else { return }
+            self.session.beginConfiguration()
+            if on {
+                if self.audioInput != nil, self.session.canAddOutput(self.audioData) {
+                    self.session.addOutput(self.audioData)
+                    self.audioData.setSampleBufferDelegate(self, queue: self.audioQueue)
+                }
+            } else {
+                self.session.removeOutput(self.audioData)
+            }
+            self.session.commitConfiguration()
+        }
+    }
+
+    func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+        if output === audioData { onAudio?(sampleBuffer) }
+    }
 
     // Focus: by default it follows Lee's face (Cinematic tracks it with strong focus);
     // a tap on the picture focuses there until "auto" is tapped again (Lee, 2026-12-10).

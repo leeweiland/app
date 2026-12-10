@@ -139,6 +139,8 @@
   .cl .bcol { display: flex; flex-direction: column; align-items: center; gap: 8px; }
   .cl .bcol .sp { flex: 1; min-height: 0; }
   .dimmed { opacity: .35; pointer-events: none; }
+  #vstrip { position: absolute; z-index: 5; top: 62px; left: 50%; transform: translateX(-50%); max-width: 46%; padding: 6px 12px; border-radius: 14px; background: rgba(0,0,0,.55); display: none; pointer-events: none; }
+  #vstrip .heard { max-width: 100%; }
 
   /* ---------- settings ---------- */
   #sheet { position: fixed; inset: 0; z-index: 10; background: rgba(0,0,0,.6); display: none; }
@@ -212,6 +214,7 @@
   </div>
   <div class="grip" id="grip"><i></i></div>
   <div id="topbar"></div>
+  <div id="vstrip"></div>
   <div id="controls"></div>
   <div id="banners"></div>
   <div id="count"></div>
@@ -478,6 +481,7 @@ function openPrompter(id) {
   send("camera", { on: true, options: camOpts() });
   send("preview", { show: S.showPreview });
   if (!rafOn) { rafOn = true; lastT = performance.now(); requestAnimationFrame(tick); }
+  if (voiceOn) setTimeout(() => { if (screen === "prompter" && prId === id && voiceOn) { syncCursorToPos(); startListening(); } }, 1500);
 }
 
 function closePrompter() {
@@ -613,9 +617,10 @@ function renderControls(land, side) {
   const speedDim = voiceOn ? "dimmed" : "";
   if (!land) {
     ctr.className = "cp bar";
+    $("vstrip").style.display = "none"; $("vstrip").innerHTML = "";
     ctr.style.cssText = "";
     ctr.innerHTML = `
-      ${voiceOn ? `<div class="vg ${voiceListening ? "" : "idle"}">${voiceListening ? "VOICEGLIDE · LISTENING" : "VOICEGLIDE · TAP PLAY"}</div><div class="heard" id="heard">${heardText}</div>` : ""}
+      ${voiceOn ? `<div class="vg ${voiceListening ? "" : "idle"}" id="vgline">${voiceLine()}</div><div class="heard" id="heard">${heardText}</div>` : ""}
       <div class="speed ${speedDim}">${svg.tortoise}<input type="range" id="speed" min="5" max="200" step="1" value="${S.speed}">${svg.hare}<b id="speedV">${Math.round(S.speed)}</b></div>
       <div class="row">${b("cSmaller", smaller)}${b("cBigger", bigger)}<span class="sp"></span>
         <button class="rec-btn ${recOn ? "on" : ""}" id="cRec"><i></i></button><span class="sp"></span>
@@ -623,6 +628,9 @@ function renderControls(land, side) {
   } else {
     // Side column on the side away from the camera: vertical speed slider + play/restart/record/text size.
     ctr.className = "cl bar";
+    const vs = $("vstrip");
+    vs.style.display = voiceOn ? "block" : "none";
+    vs.innerHTML = voiceOn ? `<div class="vg ${voiceListening ? "" : "idle"}" id="vgline">${voiceLine()}</div><div class="heard" id="heard">${heardText}</div>` : "";
     const onLeft = side === "left";
     ctr.style.cssText = onLeft ? "right:calc(10px + var(--sr)); left:auto" : "left:calc(10px + var(--sl)); right:auto";
     ctr.innerHTML = `
@@ -704,14 +712,14 @@ function recordTapped() {
   if (counting) return;
   if (NS.recording) {
     send("record", { on: false });
-    playing = false; stopListening();
+    playing = false;
     renderControls(innerWidth > innerHeight, NS.cameraSide);
     return;
   }
   const go = () => {
+    if (voiceOn && !voiceListening) startListening();
     send("record", { on: true });
-    if (voiceOn) startListening();
-    else if (S.scrollWithRec) playing = true;
+    if (!voiceOn && S.scrollWithRec) playing = true;
     renderControls(innerWidth > innerHeight, NS.cameraSide);
   };
   let n = +S.countdown;
@@ -774,7 +782,7 @@ function setVoiceMode(on) {
   voiceOn = on;
   playing = false;
   if (!on) stopListening();
-  else { syncCursorToPos(); if (NS.recording) startListening(); }
+  else { syncCursorToPos(); startListening(); }
   renderControls(innerWidth > innerHeight, NS.cameraSide);
 }
 function hints() {
@@ -782,8 +790,8 @@ function hints() {
   for (const w of wordNorm) if (w.length > 6 && !seen.has(w)) { seen.add(w); out.push(w); }
   return out.slice(0, 100);
 }
-function startListening() { if (!voiceOn) return; voiceListening = true; send("voice", { on: true, hints: hints() }); renderControls(innerWidth > innerHeight, NS.cameraSide); }
-function stopListening() { if (!voiceListening) return; voiceListening = false; send("voice", { on: false }); if (screen === "prompter") renderControls(innerWidth > innerHeight, NS.cameraSide); }
+function startListening() { if (!voiceOn) return; voiceListening = true; voiceStat = null; diag("event", { what: "listen on", native: NS.native || 0 }); send("voice", { on: true, hints: hints() }); renderControls(innerWidth > innerHeight, NS.cameraSide); }
+function stopListening() { if (!voiceListening) return; voiceListening = false; diag("event", { what: "listen off" }); send("voice", { on: false }); if (screen === "prompter") renderControls(innerWidth > innerHeight, NS.cameraSide); }
 function stopVoice() { stopListening(); }
 
 function lev(a, b) {
@@ -801,6 +809,33 @@ function same(a, b) {
 }
 
 let lastSpeech = "";
+let voiceStat = null;
+window.tpVoice = (st) => {
+  voiceStat = st;
+  diag("voice", st);
+  const el = $("vstat"); if (el) el.innerHTML = voiceLine();
+  const v = $("vgline"); if (v) v.innerHTML = voiceLine();
+};
+function voiceLine() {
+  if (!voiceListening) return "VOICEGLIDE · TAP PLAY";
+  if (!voiceStat) return "VOICEGLIDE · STARTING MIC…";
+  if (voiceStat.silent) return "VOICEGLIDE · NO MIC SOUND" + (voiceStat.error ? " · " + voiceStat.error : "");
+  return "VOICEGLIDE · LISTENING";
+}
+
+// Diagnostics for fixing VoiceGlide remotely: a few lines a second at most, kept in memory on the server.
+let diagBuf = [], diagTimer = null, diagLast = {};
+function diag(kind, data) {
+  const now = Date.now();
+  if (kind !== "event" && diagLast[kind] && now - diagLast[kind] < 1500) return;
+  diagLast[kind] = now;
+  diagBuf.push({ t: now, kind, ...data });
+  if (!diagTimer) diagTimer = setTimeout(() => {
+    const b = diagBuf; diagBuf = []; diagTimer = null;
+    if (KEY) fetch("/api/diag", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + KEY }, body: JSON.stringify(b) }).catch(() => {});
+  }, 3000);
+}
+
 window.tpSpeech = (text, seg) => {
   if (!voiceOn || screen !== "prompter") return;
   const key = seg + "|" + text; if (key === lastSpeech) return; lastSpeech = key;
@@ -809,10 +844,11 @@ window.tpSpeech = (text, seg) => {
   const h = $("heard"); if (h) h.textContent = heardText;
   const T = text.split(/\s+/).map(norm).filter(Boolean);
   if (!T.length || !wordNorm.length) return;
-  const tail = T.slice(-6);
-  const L = tail.length;
   let best = -1, bestScore = 0;
   const from = Math.max(0, cursor - 6), to = Math.min(wordNorm.length - 1, cursor + 40);
+  for (let drop = 0; drop <= 1 && T.length - drop > 0; drop++) {
+  const tail = T.slice(Math.max(0, T.length - drop - 6), T.length - drop);
+  const L = tail.length;
   for (let j = from; j <= to; j++) {
     if (!same(tail[L - 1], wordNorm[j])) continue;
     let score = 2;
@@ -823,9 +859,11 @@ window.tpSpeech = (text, seg) => {
       else if (wi > 0 && same(tail[ti], wordNorm[wi - 1])) { score += 0.6; ti--; wi -= 2; misses++; }
       else { ti--; misses++; }
     }
-    score -= Math.max(0, j - cursor - 6) * 0.04;
+    score -= Math.max(0, j - cursor - 6) * 0.04 + drop * 0.5;
     if (score > bestScore || (score === bestScore && Math.abs(j - cursor) < Math.abs(best - cursor))) { best = j; bestScore = score; }
   }
+  }
+  diag("match", { text: text.split(/\s+/).slice(-6).join(" "), cursor, best, score: +bestScore.toFixed(2), word: best >= 0 ? wordNorm[best] : "" });
   if (best < 0) return;
   const near = best >= cursor - 1 && best <= cursor + 4;
   const ok = bestScore >= 3 || (near && bestScore >= 2 && wordNorm[best].length >= 3);
