@@ -5427,7 +5427,7 @@ function renderBubble(m, convo) {
       ? `<div class="pra-muted" style="font-size:.78rem;padding:6px 0">Original video no longer available.</div>`
       : mediaIsImage
         ? `<img class="video-note-player" data-src="/api/chat/media/${mediaFileId}"/>`
-        : `<div class="video-wrap vbox"><video class="video-note-player" data-src="/api/chat/media/${mediaFileId}#t=0.5" preload="metadata" playsinline></video><button class="expand-video-btn" title="Expand" data-orig="${original && original.type === 'video' ? original.id : ''}" data-src="/api/chat/media/${mediaFileId}">⤢</button><div class="vc"><button type="button" class="vc-play" aria-label="Play"></button><div class="vc-track"><div class="vc-fill"></div><div class="vc-knob"></div></div></div></div>`;
+        : `<div class="video-wrap vbox"><video class="video-note-player" data-src="/api/chat/media/${mediaFileId}#t=0.5" poster="${original?.posterFileId && original.driveFileId === mediaFileId ? `/api/chat/media/${original.posterFileId}` : `/api/chat/media/${mediaFileId}?thumb=1`}" preload="metadata" playsinline></video><button class="expand-video-btn" title="Expand" data-orig="${original && original.type === 'video' ? original.id : ''}" data-src="/api/chat/media/${mediaFileId}">⤢</button><div class="vc"><button type="button" class="vc-play" aria-label="Play"></button><div class="vc-track"><div class="vc-fill"></div><div class="vc-knob"></div></div></div></div>`;
     // No timestamp badge on an image note, or on a note sent without one
     // (plain "good job"-style reply, added straight to Send with no time
     // attached) — "time" only means anything for video, and omitting it
