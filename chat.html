@@ -10644,7 +10644,7 @@ async function joinCall(call, token, convoId, displayName) {
 
   dailyCallObject = Daily.createCallObject(callMediaOptions());
   dailyCallObject.on('cpu-load-change', onCallCpuLoad);
-  dailyCallObject.on('participant-joined', renderCallParticipants);
+  dailyCallObject.on('participant-joined', onCallParticipantJoined);
   dailyCallObject.on('participant-updated', renderCallParticipants);
   dailyCallObject.on('participant-left', renderCallParticipants);
   dailyCallObject.on('left-meeting', closeCallScreen);
@@ -10878,10 +10878,28 @@ async function endCall() {
   }
 }
 
+// Me joining the same call from another screen/page (2026-12-11, Alfred
+// with Konrad: an old session of his stayed in the room 5 min and showed his
+// own video twice). The newer join wins: this older screen hangs itself up.
+// The server also ejects my old sessions before handing out the new token.
+function onCallParticipantJoined(e) {
+  const p = e?.participant;
+  if (p && !p.local && me?.id && p.user_id === me.id) {
+    closeCallScreen();
+    const t = document.createElement('div');
+    t.textContent = 'Call moved to your other screen';
+    t.style.cssText = 'position:fixed;left:50%;bottom:110px;transform:translateX(-50%);z-index:9999;background:rgba(20,20,26,0.95);border:1px solid var(--pra-border);color:#fff;padding:8px 16px;border-radius:999px;font-size:.82rem;pointer-events:none;font-family:var(--font-primary, sans-serif)';
+    document.body.appendChild(t);
+    setTimeout(() => t.remove(), 2600);
+    return;
+  }
+  renderCallParticipants();
+}
 function renderCallParticipants() {
   if (!dailyCallObject) return;
   const grid = document.getElementById('callVideoGrid');
-  const participants = Object.values(dailyCallObject.participants());
+  // Never a second tile of myself (a stale session of mine still in the room).
+  const participants = Object.values(dailyCallObject.participants()).filter(p => p.local || !me?.id || p.user_id !== me.id);
   const seen = new Set();
   participants.forEach(p => {
     seen.add(p.session_id);
@@ -10937,7 +10955,7 @@ function renderCallParticipants() {
   }
 }
 function remoteInCall() {
-  try { return Object.values(dailyCallObject?.participants() || {}).some(p => !p.local); } catch { return false; }
+  try { return Object.values(dailyCallObject?.participants() || {}).some(p => !p.local && p.user_id !== me?.id); } catch { return false; }
 }
 // The call's chat isn't the one open (the coach is typing in another chat
 // mid-call): refreshThread polls that other chat, so check the call itself
@@ -11242,6 +11260,7 @@ function openCallSidePage(href) {
   document.body.appendChild(panel);
   if (!callMinimized) setCallMinimized(true);
 }
+window.praCallSidePage = (href) => { if (!dailyCallObject) return false; openCallSidePage(href); return true; };
 document.addEventListener('click', (e) => {
   if (!dailyCallObject) return;
   const a = e.target.closest('a[href]');

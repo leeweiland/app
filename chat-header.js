@@ -816,6 +816,9 @@ window.PRABack = (function () {
       }
       const next = pages()[activeIndex() + dir];
       if (!next) { els.forEach(clear); return; }
+      // Mid-call on the chat page: open the next page over the chat (call keeps
+      // running) -- navigating away hung up Alfred's call with Konrad 2026-12-11.
+      try { if (typeof window.praCallSidePage === 'function' && window.praCallSidePage(next.href)) { els.forEach(clear); return; } } catch {}
       busy = true;
       els.forEach(el => { el.style.transition = `transform 170ms ${EASE}, opacity 170ms`; el.style.transform = `translateX(${-dir * W}px)`; el.style.opacity = '0'; });
       try { sessionStorage.setItem('cahSlideIn', String(dir)); } catch {}

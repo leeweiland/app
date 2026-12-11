@@ -1359,6 +1359,12 @@ async function createDailyMeetingToken(roomName, userId, userName, isOwner) {
   });
   return d.token;
 }
+// Rejoining a call I'm already counted in: kick my old session(s) out of the
+// room first, so a page that died (or another screen) doesn't stay in as a
+// second me (2026-12-11, Alfred/Konrad). Best effort -- 404 = nobody there.
+async function ejectDailyUser(roomName, userId) {
+  try { await dailyApiRequest(`/rooms/${encodeURIComponent(roomName)}/eject`, "POST", { user_ids: [userId] }); } catch {}
+}
 async function listDailyRecordings(roomName) {
   const d = await dailyApiRequest(`/recordings?room_name=${encodeURIComponent(roomName)}`, "GET");
   return d.data || [];
@@ -10630,6 +10636,7 @@ export async function handleChatRequest(req, res, url) {
           if (existing) {
             // Joining a call that's already live (a coach tapping the green
             // video button) -- count them as on the call.
+            if (existing.joinedIds.includes(user.id)) await ejectDailyUser(existing.dailyRoomName, user.id);
             if (existing.status === "active" && !existing.joinedIds.includes(user.id)) {
               const all = readJson(CALLS_FILE, []);
               const c = all.find(x => x.id === existing.id);
@@ -10707,11 +10714,13 @@ export async function handleChatRequest(req, res, url) {
 
         if (action === "accept") {
           if (call.status !== "ringing" && call.status !== "active") return sendJson(res, 400, { error: "Call already ended" });
+          const rejoining = call.joinedIds.includes(user.id);
           if (!call.joinedIds.includes(user.id)) call.joinedIds.push(user.id);
           if (call.status === "ringing" && (call.joinedIds.length >= 2 || call.selfTest)) { call.status = "active"; call.startedAt = new Date().toISOString(); }
           writeJson(CALLS_FILE, calls);
           cancelVoipRing(call, call.status === "active" ? undefined : user.id);
           try {
+            if (rejoining) await ejectDailyUser(call.dailyRoomName, user.id);
             const token = await createDailyMeetingToken(call.dailyRoomName, user.id, `${user.first} ${user.last}`, user.id === call.initiatorId);
             return sendJson(res, 200, { call: publicCall(call), token });
           } catch (e) {
