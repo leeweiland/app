@@ -167,7 +167,7 @@
     const hasAccount = !!user.id;
     const isSelf = !!(me && hasAccount && user.id === me.id);
     const staff = isStaff(me);
-    const state = { user, isSelf, entries: [], archetype: { title: null, image: null, gender: null } };
+    const state = { user, isSelf, me, entries: [], archetype: { title: null, image: null, gender: null } };
     // The Levels page renders hundreds of these at once (opts.preload) -- no kata thumbnails there.
     state.noKatas = !!opts.preload;
 
@@ -262,14 +262,40 @@
     const wrap = root.querySelector('.pp-actions');
     const u = state.user;
     // Trainees (Handstand Protocol buyers) can be promoted to Online/Gym too.
-    if (!staff || !u.id || !(QUICK_ROLES.includes(u.role) || u.role === 'trainee')) { wrap.innerHTML = ''; return; }
+    const adminMe = isAdmin(state.me);
+    const staffTarget = u.role === 'coach' || u.role === 'admin' || u.role === 'admin2';
+    // Admins: Make Coach / Make Admin on anyone, Remove Coach / Remove Admin
+    // turns it back off (server restores the role they had before).
+    const staffBtns = !adminMe || !u.id || state.isSelf ? '' : staffTarget
+      ? (u.role === 'coach' ? `<button class="pra-btn pra-btn-ghost pp-staff-btn" data-role="revert" style="flex:1;font-size:.78rem">Remove Coach</button><button class="pra-btn pra-btn-ghost pp-staff-btn" data-role="admin" style="flex:1;font-size:.78rem">Make Admin</button>`
+        : `<button class="pra-btn pra-btn-ghost pp-staff-btn" data-role="revert" style="flex:1;font-size:.78rem">Remove Admin</button>`)
+      : `<button class="pra-btn pra-btn-ghost pp-staff-btn" data-role="coach" style="flex:1;font-size:.78rem">Make Coach</button><button class="pra-btn pra-btn-ghost pp-staff-btn" data-role="admin" style="flex:1;font-size:.78rem">Make Admin</button>`;
+    const bindStaff = () => wrap.querySelectorAll('.pp-staff-btn').forEach(btn => {
+      btn.onclick = async () => {
+        const name = `${u.first || ''} ${u.last || ''}`.trim() || 'them';
+        const role = btn.dataset.role;
+        const msg = role === 'coach' ? `Make ${name} a coach?\n\nThey'll be added to every online and gym student group and can see those chats.`
+          : role === 'admin' ? `Make ${name} an admin?\n\nThey'll get full admin access, including the Admin panel, and be added to every student group.`
+          : `Remove ${name} as ${u.role === 'coach' ? 'coach' : 'admin'}?\n\nThey go back to the role they had before and leave the student groups.`;
+        if (!(await confirmBox(msg, role === 'revert' ? 'Yes, remove' : 'Yes'))) return;
+        const r = await fetch(`/api/admin/users/${u.id}/role`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ role }) });
+        if (!r.ok) { const d = await r.json().catch(() => ({})); await alertBox(d.error || 'Could not change role.'); return; }
+        u.role = (await r.json()).user.role;
+        root.querySelector('.pp-role').innerHTML = roleBadgeHtml(u);
+        renderAccountActions(root, state, staff);
+        notifyChanged();
+      };
+    });
+    if (!staff || !u.id || !(QUICK_ROLES.includes(u.role) || u.role === 'trainee')) { wrap.innerHTML = staffBtns; bindStaff(); return; }
     const label = (r) => r === 'user' ? 'a User' : r === 'online' ? 'Online' : r === 'trainee' ? 'Trainee' : 'Gym';
     // Make Trainee: put a User/student down to Trainee (Handstand-buyer level).
     const roles = [...QUICK_ROLES, 'trainee'];
     // "Mark Finished" (role user) also sets their CRM status to FINISHED --
     // same action as the Students panel (chat_backend.js students-overview/action).
     wrap.innerHTML = roles.filter(r => r !== u.role && !(u.role === 'trainee' && r === 'user')).map(r => `<button class="pra-btn pra-btn-ghost pp-role-btn" data-role="${r}" style="flex:1;font-size:.78rem">${r === 'user' ? 'Mark Finished' : 'Make ' + label(r)}</button>`).join('')
-      + (u.archived ? `<button class="pra-btn pra-btn-ghost pp-archive-btn" style="flex:1;font-size:.78rem" title="Blacklisted -- let them log in again">Restore account</button>` : '');
+      + (u.archived ? `<button class="pra-btn pra-btn-ghost pp-archive-btn" style="flex:1;font-size:.78rem" title="Blacklisted -- let them log in again">Restore account</button>` : '')
+      + staffBtns;
+    bindStaff();
     wrap.querySelectorAll('.pp-role-btn').forEach(btn => {
       btn.onclick = async () => {
         if (btn.dataset.role === 'user') {

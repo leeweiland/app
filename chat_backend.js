@@ -7977,11 +7977,16 @@ export async function handleChatRequest(req, res, url) {
     const roleMatch = p.match(/^\/api\/admin\/users\/([^/]+)\/role$/);
     if (roleMatch && req.method === "POST") {
       if (!isAdmin(user)) return sendJson(res, 403, { error: "Admins only" });
-      const { role } = await readJsonBody(req);
-      if (["user", "trainee", "online", "gym", "coach", "admin", "admin2"].indexOf(role) === -1) return sendJson(res, 400, { error: "role must be 'user', 'trainee', 'online', 'gym', 'coach', 'admin', or 'admin2'" });
+      let { role } = await readJsonBody(req);
       const users = readJson(USERS_FILE, []);
       const target = users.find(u => u.id === roleMatch[1]);
       if (!target) return sendJson(res, 404, { error: "User not found" });
+      // "revert" = Remove Coach / Remove Admin: back to the role they had
+      // before they were made staff (profile panel buttons).
+      if (role === "revert") role = isStaff(target) ? (target.roleBeforeStaff || "user") : target.role;
+      if (["user", "trainee", "online", "gym", "coach", "admin", "admin2"].indexOf(role) === -1) return sendJson(res, 400, { error: "role must be 'user', 'trainee', 'online', 'gym', 'coach', 'admin', or 'admin2'" });
+      if (!isStaff(target) && isStaff({ role })) target.roleBeforeStaff = target.role;
+      else if (isStaff(target) && !isStaff({ role })) delete target.roleBeforeStaff;
       // The only guard left: an admin can't demote themselves out of
       // admin-level access — locking themselves out is unrecoverable
       // without going into the file by hand. Demoting/promoting anyone
