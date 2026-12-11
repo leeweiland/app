@@ -603,6 +603,7 @@
   .mab-action.mab-keyed { width: auto; padding: 0 9px; border-radius: 17px; gap: 4px; }
   .mab-action .mab-key { font-size: .72rem; font-weight: 800; color: #9aa3ad; letter-spacing: .02em; }
   .mab-action.mab-danger { color: #ff6b6b; }
+  .mab-action.mab-bug { color: #ffb020; }
   .mab-action svg { width: 18px; height: 18px; }
   .mab-action.starred svg .star-fill { fill: #ffd54a; stroke: #ffd54a; }
   /* Quoted-message block shown above a reply's own content, and the small
@@ -1566,6 +1567,7 @@
           <div class="mab-row mab-actions-row">
             <button class="mab-action" id="mabStarBtn" title="Star"></button>
             <button class="mab-action" id="mabLevelTestBtn" title="Forward to Online Level Tests"></button>
+            <button class="mab-action mab-bug" id="mabBugBtn" title="Send to Claude to fix"></button>
             <button class="mab-action" id="mabCopyBtn" title="Copy"></button>
             <button class="mab-action" id="mabForwardBtn" title="Forward (F)"></button>
             <button class="mab-action" id="mabReplyBtn" title="Reply (R)"></button>
@@ -4429,6 +4431,7 @@ document.getElementById('mabReplyBtn').classList.add('mab-keyed');
 document.getElementById('mabEditBtn').innerHTML = '<svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M4.5 19.5l1-4L15.8 5.2a1.8 1.8 0 0 1 2.5 0l.5.5a1.8 1.8 0 0 1 0 2.5L8.5 18.5l-4 1Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M13.5 7.5l3 3" stroke="#009bff" stroke-width="1.7" stroke-linecap="round"/></svg>';
 document.getElementById('mabDeleteBtn').innerHTML = '<svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M5 7h14M10 7V5h4v2M7 7l.8 12a1.5 1.5 0 0 0 1.5 1.4h5.4a1.5 1.5 0 0 0 1.5-1.4L17 7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M10.5 11v6M13.5 11v6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
 document.getElementById('mabLevelTestBtn').innerHTML = svgLevelTest();
+document.getElementById('mabBugBtn').innerHTML = '<svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 3.5 2.8 19.5h18.4L12 3.5Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M12 10v4.2" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="12" cy="16.9" r="1.1" fill="currentColor"/></svg>';
 document.getElementById('mabStarBtn').innerHTML = svgStar();
 document.getElementById('videoReplyStarBtn').innerHTML = svgStar();
 document.getElementById('scheduleBtn').textContent = 'Schedule'; // a word, like the rest of the row (2026-11-24)
@@ -7822,6 +7825,23 @@ function openMsgMoreMenu(anchorEl, mid) {
   positionMessagePopupNear(menu, anchorEl);
   menu.classList.add('show');
 }
+// Staff alert icon: flags this message as a bug for Claude to fix (Lee 2026-12-11).
+document.getElementById('mabBugBtn').onclick = async () => {
+  const mid = actionBarMessageId;
+  clearActionSelection();
+  if (!mid || !isStaffMe()) return;
+  let d = {};
+  try {
+    const r = await fetch('/api/chat/bug-reports', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messageId: mid }) });
+    d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || 'failed');
+  } catch (e) { await alertDialog('Could not send it: ' + (e.message || 'failed')); return; }
+  const t = document.createElement('div');
+  t.textContent = d.already ? 'Already sent to Claude' : 'Sent to Claude to fix';
+  t.style.cssText = 'position:fixed;left:50%;bottom:110px;transform:translateX(-50%);z-index:9999;background:rgba(20,20,26,0.95);border:1px solid var(--pra-border);color:#fff;padding:8px 16px;border-radius:999px;font-size:.82rem;pointer-events:none;font-family:var(--font-primary, sans-serif)';
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 2200);
+};
 document.getElementById('msgMoreReportBtn').onclick = async () => {
   const mid = moreMenuMessageId;
   document.getElementById('msgMoreMenu').classList.remove('show');
@@ -7974,6 +7994,7 @@ function openMsgActionBar(anchorEl, mid, positionEl, overModal) {
   starBtn.style.display = canStar ? '' : 'none';
   if (canStar) starBtn.classList.toggle('starred', favoritedFileIds.has(m.driveFileId));
   document.getElementById('mabLevelTestBtn').style.display = canLevelTest ? '' : 'none';
+  document.getElementById('mabBugBtn').style.display = isStaffMe() ? '' : 'none';
   document.getElementById('mabForwardBtn').style.display = canReplyForward ? '' : 'none';
   document.getElementById('mabReplyBtn').style.display = canReplyForward ? '' : 'none';
   document.getElementById('mabCopyBtn').style.display = canCopyMessage(m) ? '' : 'none';

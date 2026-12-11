@@ -111,6 +111,8 @@ const BUILDER_PROTOCOL_ID = "__builder__";
 const FAVORITES_FILE = "chat_favorites.json";
 const BLOCKS_FILE = "chat_blocks.json";
 const REPORTS_FILE = "chat_reports.json";
+// Staff "send to Claude" bug flags from the message toolbar (alert icon).
+const BUG_REPORTS_FILE = "chat_bug_reports.json";
 const MESSAGE_TEMPLATES_FILE = "chat_message_templates.json";
 const PROTOCOL_STEP_TEMPLATES_FILE = "chat_protocol_step_templates.json";
 // Whole reusable protocols (named, full step graph) a coach can apply to
@@ -10250,6 +10252,41 @@ export async function handleChatRequest(req, res, url) {
         body: `${user.first} ${user.last} reported ${type === "user" ? "a user" : "a message"} from ${target ? `${target.first} ${target.last}` : "someone"}.`,
       }).catch(e => console.error("[report] admin notify failed:", e.message));
       return sendJson(res, 200, { ok: true });
+    }
+
+    // Staff alert icon on a message (Lee 2026-12-11): files it as a bug for
+    // Claude to pick up and fix -- the message, the 10 before it, who sent it
+    // and which app(s) they're on. Read back with GET (staff) or straight
+    // from /data/chat_bug_reports.json.
+    if (p === "/api/chat/bug-reports" && req.method === "POST") {
+      if (!isStaff(user)) return sendJson(res, 403, { error: "Staff only" });
+      const body = await readJsonBody(req);
+      const msg = body.messageId ? MessagesDB.getMessageById(body.messageId) : null;
+      if (!msg) return sendJson(res, 404, { error: "Message not found" });
+      const bugs = readJson(BUG_REPORTS_FILE, []);
+      const dupe = bugs.find(b => b.messageId === msg.id);
+      if (dupe) return sendJson(res, 200, { ok: true, already: true, id: dupe.id });
+      const users = readJson(USERS_FILE, []);
+      const nameOf = (id) => { const u = users.find(x => x.id === id); return u ? `${u.first} ${u.last}`.trim() : id; };
+      const sender = users.find(u => u.id === msg.senderId);
+      const snap = (m) => ({ id: m.id, at: m.createdAt, from: nameOf(m.senderId), type: m.type, text: m.text || "", driveFileId: m.driveFileId || undefined });
+      let before = [];
+      try { before = MessagesDB.getConversationMessages(msg.conversationId, { before: msg.createdAt, limit: 10 }).map(snap); } catch {}
+      const platforms = [...new Set(readJson(PUSH_FILE, []).filter(s => s.userId === msg.senderId).map(s => s.nativeToken?.platform || "web"))];
+      const bug = {
+        id: randomUUID(), status: "open", createdAt: new Date().toISOString(),
+        flaggedBy: `${user.first} ${user.last}`.trim(), flaggedById: user.id,
+        conversationId: msg.conversationId, messageId: msg.id,
+        sender: { id: msg.senderId, name: nameOf(msg.senderId), role: sender?.role || null, email: sender?.email || null, platforms },
+        message: snap(msg), before, note: String(body.note || "").slice(0, 1000),
+      };
+      bugs.push(bug);
+      writeJson(BUG_REPORTS_FILE, bugs);
+      return sendJson(res, 200, { ok: true, id: bug.id });
+    }
+    if (p === "/api/chat/bug-reports" && req.method === "GET") {
+      if (!isStaff(user)) return sendJson(res, 403, { error: "Staff only" });
+      return sendJson(res, 200, { bugs: readJson(BUG_REPORTS_FILE, []) });
     }
 
     // ─── Conversations ─────────────────────────────────────────────────
