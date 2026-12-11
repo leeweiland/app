@@ -1898,7 +1898,7 @@
        are unreliable inside the Capacitor/WKWebView-wrapped iOS app (no
        guarantee the native panel ever renders, and the call blocks the JS
        thread while it waits). See confirmDialog()/promptDialog() below. -->
-  <div class="modal-backdrop" id="genericDialogModal">
+  <div class="modal-backdrop" id="genericDialogModal" style="z-index:100000">
     <div class="pra-panel modal-box" style="max-width:360px">
       <div class="pra-h2" id="genericDialogMessage" style="margin-bottom:14px;font-size:.95rem;font-weight:600;white-space:pre-line"></div>
       <textarea class="pra-input" id="genericDialogInput" rows="2" style="width:100%;box-sizing:border-box;margin-bottom:14px;display:none;resize:vertical"></textarea>
@@ -9638,6 +9638,14 @@ function openModal(id) {
 // resolve once (Cancel never calls the resolver twice even if clicked after OK),
 // and reuse the one shared modal rather than stacking a new DOM dialog per call.
 function genericDialog({ message, showInput, inputPlaceholder, okLabel }) {
+  // Lives on <body>, not inside .pra-root (an isolated layer), so it always
+  // sits above popups attached to <body> like the profile panel.
+  const dlg = document.getElementById('genericDialogModal');
+  if (dlg.parentElement !== document.body) {
+    const rs = getComputedStyle(document.querySelector('.pra-root') || document.body);
+    dlg.style.fontFamily = rs.fontFamily; dlg.style.color = rs.color;
+    document.body.appendChild(dlg);
+  }
   return new Promise((resolve) => {
     document.getElementById('genericDialogMessage').textContent = message;
     const input = document.getElementById('genericDialogInput');
