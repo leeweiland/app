@@ -8131,13 +8131,28 @@ function openMsgActionBar(anchorEl, mid, positionEl, overModal) {
   bar.addEventListener('click', closePanelFirst, true);
   menu.addEventListener('click', closePanelFirst, true);
 })();
-document.querySelectorAll('.mab-emoji').forEach(btn => {
-  btn.onclick = () => {
-    const mid = actionBarMessageId;
-    clearActionSelection();
-    if (mid) sendReaction(mid, btn.dataset.emoji);
-  };
+document.getElementById('mabEmojiRow').addEventListener('click', (e) => {
+  const btn = e.target.closest('.mab-emoji');
+  if (!btn) return;
+  const mid = actionBarMessageId;
+  clearActionSelection();
+  if (mid) { sendReaction(mid, btn.dataset.emoji); setTimeout(loadTopReactions, 1500); }
 });
+// The quick-reaction bar shows the emoji THIS person uses most (Lee
+// 2026-12-12), most-used first; new accounts get the standard six.
+function loadTopReactions() {
+  fetch('/api/chat/me/top-reactions', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(d => {
+    if (!d || !Array.isArray(d.emojis) || !d.emojis.length) return;
+    const row = document.getElementById('mabEmojiRow'), plus = document.getElementById('mabEmojiPlus');
+    row.querySelectorAll('.mab-emoji').forEach(b => b.remove());
+    d.emojis.forEach(em => {
+      const b = document.createElement('button');
+      b.className = 'mab-emoji'; b.dataset.emoji = em; b.title = em; b.textContent = em;
+      row.insertBefore(b, plus);
+    });
+  }).catch(() => {});
+}
+loadTopReactions();
 document.getElementById('mabEmojiPlus').onclick = () => {
   const mid = actionBarMessageId;
   const row = actionSelectedRow;

@@ -399,6 +399,18 @@ db.exec("CREATE INDEX IF NOT EXISTS idx_messages_sender_type ON messages(senderI
 export function getVideoTimesSince(sinceISO) {
   return db.prepare("SELECT senderId, conversationId, createdAt FROM messages WHERE type = 'video' AND createdAt >= ?").all(sinceISO);
 }
+// The emoji this person reacts with most, most-used first (Lee 2026-12-12:
+// their own quick-reaction bar).
+export function getTopReactions(userId, limit = 6) {
+  const counts = new Map();
+  const rows = db.prepare("SELECT reactions FROM messages WHERE reactions LIKE ?").all(`%"userId":"${userId.replace(/[%_"]/g, "")}"%`);
+  for (const { reactions } of rows) {
+    let list; try { list = JSON.parse(reactions) || []; } catch { continue; }
+    for (const r of list) if (r && r.userId === userId && r.emoji) counts.set(r.emoji, (counts.get(r.emoji) || 0) + 1);
+  }
+  return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, limit).map(([emoji]) => emoji);
+}
+
 export function getVideosBySender(senderId) {
   return db.prepare("SELECT * FROM messages WHERE type = 'video' AND senderId = ? AND driveFileId IS NOT NULL ORDER BY createdAt DESC").all(senderId).map(rowToMessage);
 }

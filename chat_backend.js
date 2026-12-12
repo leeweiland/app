@@ -10412,6 +10412,13 @@ export async function handleChatRequest(req, res, url) {
       badgesCache = null;
       return sendJson(res, 200, { likes: set.size, likedByMe: set.has(user.id) });
     }
+    // Quick-reaction bar: this person's most-used emoji, topped up with the
+    // standard six.
+    if (p === "/api/chat/me/top-reactions" && req.method === "GET") {
+      const top = MessagesDB.getTopReactions(user.id, 6);
+      for (const e of ["👍", "❤️", "😂", "😮", "😢", "🙏"]) if (top.length < 6 && !top.includes(e)) top.push(e);
+      return sendJson(res, 200, { emojis: top });
+    }
     if (p === "/api/chat/me/show-moves" && req.method === "POST") {
       const { show } = await readJsonBody(req);
       const users = readJson(USERS_FILE, []);
