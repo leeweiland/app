@@ -1473,6 +1473,7 @@
           <option value="gym">Gym students</option>
           <option value="trainee-groups">Trainee groups</option>
           <option value="trainee">Trainees</option>
+          <option value="individuals">Individuals</option>
           <option value="user">Users</option>
           <option value="coach">Coaches</option>
           <option value="admin">Admins</option>
@@ -3615,6 +3616,7 @@ function chatTypeMatches(i, f) {
   const role = i.avatarUser?.role || '';
   const group = !!i.isGroup;
   if (f === 'groups') return group;
+  if (f === 'individuals') return !group && !isStaffRole(role);
   if (f === 'students') return role === 'online' || role === 'gym';
   if (f === 'online-groups') return group && role === 'online';
   if (f === 'gym-groups') return group && role === 'gym';
@@ -3669,6 +3671,11 @@ function renderConvoList() {
   if (q) items = items.filter(i => i.name.toLowerCase().includes(q));
   const typeF = isStaffMe() ? (document.getElementById('chatTypeFilter')?.value || '') : '';
   if (typeF) items = items.filter(i => chatTypeMatches(i, typeF));
+  // One-to-one chats with students/users stay out of the list unless
+  // "Individuals" (or one of their kinds) is picked, or a name is searched
+  // (Lee 2026-12-12). One with an unread message still shows, so nothing
+  // sent to a coach directly gets missed. Chats with coaches/admins stay.
+  else if (isStaffMe() && !q) items = items.filter(i => i.isGroup || isStaffRole(i.avatarUser?.role || '') || i.unread);
   lastConvoItems = items;
   if (!items.length) {
     const msg = channelsOnlyView
