@@ -145,11 +145,16 @@ let ytFeedCache = null, ytFeedAt = 0, ytFeedLoading = null;
 async function fetchViews(ids) {
   const key = process.env.YOUTUBE_API_KEY;
   const views = new Map();
+  views.ar = new Map(); // id -> width/height (the feed shows vertical uploads in a vertical frame)
   for (let i = 0; i < ids.length; i += 50) {
     try {
-      const r = await fetch(`https://www.googleapis.com/youtube/v3/videos?part=statistics&id=${ids.slice(i, i + 50).join(",")}&key=${key}`, { signal: AbortSignal.timeout(15000) });
+      const r = await fetch(`https://www.googleapis.com/youtube/v3/videos?part=statistics,player&maxWidth=1000&id=${ids.slice(i, i + 50).join(",")}&key=${key}`, { signal: AbortSignal.timeout(15000) });
       const j = await r.json();
-      for (const it of j.items || []) views.set(it.id, Number(it.statistics?.viewCount || 0));
+      for (const it of j.items || []) {
+        views.set(it.id, Number(it.statistics?.viewCount || 0));
+        const w = Number(it.player?.embedWidth), h = Number(it.player?.embedHeight);
+        if (w && h) views.ar.set(it.id, Math.round(w / h * 1000) / 1000);
+      }
     } catch (e) { console.error("[youtube views]", e.message); }
   }
   return views;
@@ -158,7 +163,7 @@ async function fetchChannelFeed() {
   const all = await getAllYouTube();
   if (!all.length) throw new Error("no videos from YouTube"); // never cache an empty list
   const views = await fetchViews(all.map(v => v.id));
-  return all.map(v => ({ id: v.id, brand: v.brand, brandName: v.brandName, kind: v.kind, title: v.title, publishedAt: v.publishedAt, thumb: v.thumb, views: views.get(v.id) ?? null }));
+  return all.map(v => ({ id: v.id, brand: v.brand, brandName: v.brandName, kind: v.kind, title: v.title, publishedAt: v.publishedAt, thumb: v.thumb, views: views.get(v.id) ?? null, ar: views.ar.get(v.id) || null }));
 }
 
 // ── Transcripts (searchable) ────────────────────────────────────────────

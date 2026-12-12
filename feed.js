@@ -59,8 +59,8 @@
 #pra-feed .pf-scroll::-webkit-scrollbar { display: none; }
 #pra-feed .pf-slide { position: relative; height: 100%; scroll-snap-align: start; scroll-snap-stop: always; display: flex; align-items: center; justify-content: center; overflow: hidden; background: #000; }
 #pra-feed .pf-frame { position: relative; background: #000; }
-#pra-feed .pf-slide.short .pf-frame { height: 100%; aspect-ratio: 9 / 16; max-width: 100%; }
-#pra-feed .pf-slide.long .pf-frame { width: 100%; aspect-ratio: 16 / 9; max-height: 100%; }
+#pra-feed .pf-slide.short .pf-frame { height: 100%; aspect-ratio: var(--ar, 9 / 16); max-width: 100%; }
+#pra-feed .pf-slide.long .pf-frame { width: 100%; aspect-ratio: var(--ar, 16 / 9); max-height: 100%; }
 #pra-feed .pf-frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
 #pra-feed .pf-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 /* On phones YouTube draws its own Shorts buttons, like count and channel
@@ -69,8 +69,9 @@
 #pra-feed .pf-frame { overflow: hidden; }
 /* YouTube's own title / "More videos" / logo sit along the top and bottom
    edges when it starts or pauses: those edges are pushed outside the frame. */
-#pra-feed .pf-frame iframe { inset: -12%; width: 124%; height: 124%; }
-@media (max-width: 700px) and (pointer: coarse) { #pra-feed .pf-slide.short .pf-frame iframe { inset: -16%; width: 132%; height: 132%; } }
+#pra-feed .pf-frame iframe { top: -90px; left: 0; width: 100%; height: calc(100% + 180px); }
+/* Phones: Shorts also get YouTube's like/share column down the right side. */
+@media (max-width: 700px) and (pointer: coarse) { #pra-feed .pf-slide.short.yt-short .pf-frame iframe { left: -60px; width: calc(100% + 120px); } }
 /* Shorts: taps land here (pause / double-tap heart) instead of on YouTube. */
 #pra-feed .pf-tap { position: absolute; inset: 0; z-index: 1; }
 /* The chat player's bar (chat.html .vc): thin white track, blue fill, small glowing knob. */
@@ -364,18 +365,20 @@
   function slideHtml(v, i) {
     // Title bottom left: on the video itself for Shorts, under it for long ones.
     const info = `<div class="pf-info"><div class="t">${esc(v.title)}</div>${v.brandName ? `<div class="b">${esc(v.brandName)}</div>` : ''}</div>`;
-    return `<div class="pf-slide ${v.kind === 'short' ? 'short' : 'long'}" data-i="${i}">
-      <div class="pf-frame">${thumbHtml(v)}<div class="pf-tap"></div>${v.kind === 'short' ? info : ''}<div class="pf-vc"><div class="vc-track"><div class="vc-fill"></div><div class="vc-knob"></div><div class="pf-tip"></div></div></div></div>
+    return `<div class="pf-slide ${vert(v) ? 'short' : 'long'}${v.kind === 'short' ? ' yt-short' : ''}" data-i="${i}"${v.ar ? ` style="--ar:${v.ar}"` : ''}>
+      <div class="pf-frame">${thumbHtml(v)}<div class="pf-tap"></div>${vert(v) ? info : ''}<div class="pf-vc"><div class="vc-track"><div class="vc-fill"></div><div class="vc-knob"></div><div class="pf-tip"></div></div></div></div>
       <div class="pf-pause"><span><svg viewBox="0 0 10 12"><path d="M0 0l10 6-10 6z" fill="#fff"/></svg></span></div>
       <div class="pf-rail">
         <button class="pf-act heart ${me.liked.has(v.id) ? 'liked' : ''}" aria-label="Heart"><span class="ic">${SVG.heart}</span></button>
         <button class="pf-act bm ${isSaved(v.id) ? 'saved' : ''}" aria-label="Save"><span class="ic">${SVG.save}</span></button>
         <button class="pf-act snd" aria-label="Sound"><span class="ic">${SVG.sound}</span></button>
       </div>
-      ${v.kind === 'short' ? '' : info}
+      ${vert(v) ? '' : info}
     </div>`;
   }
   const isSaved = (id) => me.saved.includes(id);
+  // Vertical uploads (every Short, and long videos shot upright) fill the screen like Shorts.
+  const vert = (v) => v.kind === 'short' || (v.ar && v.ar < 1);
 
   function mountSlides(startIndex) {
     if (io) { io.disconnect(); io = null; }
@@ -524,6 +527,7 @@
     root.classList.toggle('muted', muted);
     root.innerHTML = topHtml() + '<div class="pf-scroll"><div class="pf-empty">Loading…</div></div>';
     document.body.appendChild(root);
+    window.PRAFeedCoverDone && window.PRAFeedCoverDone();
     document.documentElement.style.overflow = 'hidden';
     root.addEventListener('click', (e) => { if (e.target.closest('.pf-slide')) onSlideClick(e); });
     wireTop();
@@ -549,16 +553,19 @@
   // Once per app open, for students who finished Quick Start (or don't have
   // it), when the feed is on.
   async function autoOpen() {
+    const done = () => { window.PRAFeedCoverDone && window.PRAFeedCoverDone(); };
     let fresh = false;
     try { fresh = !sessionStorage.getItem('praFeed.open'); sessionStorage.setItem('praFeed.open', '1'); } catch {}
-    if (!fresh) return;
+    if (!fresh) return done();
     const qs = window.PRA_QS_PROMISE ? await window.PRA_QS_PROMISE.catch(() => null) : null;
-    if (qs && qs.enabled && !qs.completed) return;
+    if (qs && qs.enabled && !qs.completed) return done();
     let mine;
-    try { mine = await api('/api/chat/moves/vfeed/me'); } catch { return; }
+    try { mine = await api('/api/chat/moves/vfeed/me'); } catch { return done(); }
     setOn(mine.feedOnOpen !== false);
-    if (mine.feedOnOpen === false) return;
+    if (mine.feedOnOpen === false) return done();
     me.groupConvoId = mine.groupConvoId || null;
+    // Remembered so the next app open can cover the chat right away (no flash).
+    try { localStorage.setItem('pra-feed-auto', '1'); } catch {}
     open({ auto: true });
   }
 

@@ -167,7 +167,7 @@ window.PRABack = (function () {
     if (window.PRAFeed) return Promise.resolve();
     if (!feedPromise) feedPromise = new Promise((resolve, reject) => {
       const sc = document.createElement('script');
-      sc.src = '/chat-app/feed.js?v=3';
+      sc.src = '/chat-app/feed.js?v=4';
       sc.onload = () => resolve();
       sc.onerror = () => { feedPromise = null; reject(new Error('feed.js failed to load')); };
       document.body.appendChild(sc);
@@ -175,6 +175,18 @@ window.PRABack = (function () {
     return feedPromise;
   }
   window.PRALoadFeed = loadFeed;
+  // App open with the feed coming: black cover straight away so the chat
+  // doesn't flash first. feed.js takes it down (opened, or decided not to).
+  try {
+    if (!sessionStorage.getItem('praFeed.open') && localStorage.getItem('pra-feed-on') !== '0' && localStorage.getItem('pra-feed-auto') === '1') {
+      const cv = document.createElement('div');
+      cv.id = 'pra-feed-cover';
+      cv.style.cssText = 'position:fixed;inset:0;z-index:99001;background:#000';
+      (document.body || document.documentElement).appendChild(cv);
+      const t = setTimeout(() => cv.remove(), 8000);
+      window.PRAFeedCoverDone = () => { clearTimeout(t); cv.remove(); };
+    }
+  } catch {}
   const feedIsOn = () => { try { return localStorage.getItem('pra-feed-on') !== '0'; } catch { return true; } };
 
   async function watchForNewDeploy() {
@@ -976,7 +988,8 @@ window.PRABack = (function () {
     }
     // Videos feed (feed.js): opens by itself on app open for everyone
     // (staff too) once Quick Start is done, while their Feed switch is on.
-    if (myId && !(myAccess && myAccess.videos === false)) loadFeed().then(() => window.PRAFeed && window.PRAFeed.autoOpen()).catch(() => {});
+    if (myId && !(myAccess && myAccess.videos === false)) loadFeed().then(() => window.PRAFeed && window.PRAFeed.autoOpen()).catch(() => window.PRAFeedCoverDone && window.PRAFeedCoverDone());
+    else if (window.PRAFeedCoverDone) window.PRAFeedCoverDone();
     // Quick Start (tutorial.js): who gets it is set in Admin Panel > Quick Start.
     if (myId && !document.getElementById('pra-tutorial-js')) {
       window.PRA_QS_PROMISE = fetch('/api/chat/quickstart').then(r => r.ok ? r.json() : null).catch(() => null);
