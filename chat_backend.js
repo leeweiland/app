@@ -3,7 +3,7 @@
 // Mounted from server.js: handleChatRequest(req, res, url) returns true if it
 // handled the request, false to let server.js's existing routing continue.
 
-import { readFileSync, writeFileSync, existsSync, createReadStream, createWriteStream, unlinkSync, mkdirSync, statSync, renameSync, readdirSync, rmSync } from "fs";
+import { readFileSync, writeFileSync, existsSync, createReadStream, createWriteStream, unlinkSync, mkdirSync, statSync, statfsSync, renameSync, readdirSync, rmSync } from "fs";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 import { tmpdir } from "os";
@@ -4383,10 +4383,6 @@ async function processChatVideo({ msgId, tempPath, ext, mimeType, trim, user, fo
     try { unlinkSync(webPath); } catch {}
   }
 }
-try {
-  const n = MessagesDB.failUnfinishedVideos();
-  if (n) console.log("[chat video] marked", n, "unfinished video(s) from before restart as failed");
-} catch (e) { console.error("[chat video] boot check", e.message); }
 
 // ── Resumable chat uploads (Dec 1: John Grippo's 9 Day-1 videos) ──────────
 // One multipart POST carrying every picked video was all-or-nothing: his
@@ -4397,18 +4393,65 @@ try {
 // uploader -- which keeps going with the phone locked -- needs nothing else).
 // Chunk PUT/status/cancel are authorized by the upload's own random key
 // instead of the session cookie, since the native uploader has no cookies.
-// Files live on the container disk (the volume is too small); a redeploy
-// loses unfinished ones and the app simply starts that file over.
-const CHUNK_UPLOAD_DIR = join(tmpdir(), "chat-uploads");
+// Files live on the volume (grown for this, Dec 12) so a redeploy no longer
+// throws away a half-sent video -- before, every deploy restarted everyone's
+// in-flight uploads from 0%. When the volume is short on room for a file, that
+// one upload falls back to the container disk (lost on redeploy, as before).
+const CHUNK_UPLOAD_TMP_DIR = join(tmpdir(), "chat-uploads");
+const CHUNK_UPLOAD_VOL_DIR = DATA_DIR !== __dirname ? join(DATA_DIR, "chat-uploads") : null;
+const CHUNK_UPLOAD_DIRS = [CHUNK_UPLOAD_VOL_DIR, CHUNK_UPLOAD_TMP_DIR].filter(Boolean);
 const CHUNK_SIZE = 4 * 1024 * 1024;
 const CHUNK_UPLOAD_MAX = 4 * 1024 * 1024 * 1024;
+const CHUNK_VOL_SPARE = 300 * 1024 * 1024; // always leave this much free on the volume for the app's own data
 const chunkUploads = new Map(); // id -> state (also saved as <id>.json)
-try { mkdirSync(CHUNK_UPLOAD_DIR, { recursive: true }); } catch {}
-function chunkUploadSave(st) { try { writeFileSync(join(CHUNK_UPLOAD_DIR, st.id + ".json"), JSON.stringify(st)); } catch (e) { console.error("[chunk upload save]", e.message); } }
+for (const d of CHUNK_UPLOAD_DIRS) { try { mkdirSync(d, { recursive: true }); } catch {} }
+const chunkDir = (st) => (st.onVolume && CHUNK_UPLOAD_VOL_DIR) ? CHUNK_UPLOAD_VOL_DIR : CHUNK_UPLOAD_TMP_DIR;
+// Room left on the volume after the space the unfinished uploads on it will still take.
+function chunkVolumeRoom() {
+  if (!CHUNK_UPLOAD_VOL_DIR) return 0;
+  try {
+    const fsInfo = statfsSync(CHUNK_UPLOAD_VOL_DIR);
+    let reserved = 0;
+    for (const st of chunkUploads.values()) if (st.onVolume && !st.messageId) reserved += st.size - (st.received.split("1").length - 1) * st.chunkSize;
+    return fsInfo.bavail * fsInfo.bsize - Math.max(0, reserved);
+  } catch { return 0; }
+}
+function chunkUploadSave(st) { try { writeFileSync(join(chunkDir(st), st.id + ".json"), JSON.stringify(st)); } catch (e) { console.error("[chunk upload save]", e.message); } }
 function chunkUploadGet(id) {
   if (!/^[a-f0-9-]{36}$/.test(id)) return null;
   if (chunkUploads.has(id)) return chunkUploads.get(id);
-  try { const st = JSON.parse(readFileSync(join(CHUNK_UPLOAD_DIR, id + ".json"), "utf8")); chunkUploads.set(id, st); return st; } catch { return null; }
+  for (const d of CHUNK_UPLOAD_DIRS) {
+    try { const st = JSON.parse(readFileSync(join(d, id + ".json"), "utf8")); chunkUploads.set(id, st); return st; } catch {}
+  }
+  return null;
+}
+// After a restart, the volume's unfinished uploads are known again (so a
+// resumed send with the same clientId finds its upload, and room is counted).
+if (CHUNK_UPLOAD_VOL_DIR) {
+  try { for (const f of readdirSync(CHUNK_UPLOAD_VOL_DIR)) if (f.endsWith(".json")) chunkUploadGet(f.slice(0, -5)); } catch {}
+}
+// A video whose upload finished but whose conversion/Drive copy was cut off
+// by the restart: its file is still on the volume, so process it again
+// instead of telling them to resend. The rest are marked failed as before.
+{
+  const resumed = [];
+  try {
+    const users = readJson(USERS_FILE, []), cfg = getConfig();
+    for (const st of chunkUploads.values()) {
+      if (!st.onVolume || !st.messageId || !st.srcExt || !st.mimeType.startsWith("video/")) continue;
+      const tempPath = join(CHUNK_UPLOAD_VOL_DIR, st.id + "-src" + st.srcExt);
+      const msg = MessagesDB.getMessageById(st.messageId);
+      const user = users.find(u => u.id === st.userId);
+      if (!msg || msg.driveFileId || msg.text !== undefined && msg.text !== null && msg.text !== st.caption || !user || !existsSync(tempPath)) continue;
+      resumed.push(st.messageId);
+      enqueueChatVideo({ msgId: st.messageId, tempPath, ext: st.srcExt, mimeType: st.mimeType, trim: st.trim || null, user, folderId: cfg.chatVideosFolderId }).catch(() => {});
+    }
+    if (resumed.length) console.log("[chat video] processing", resumed.length, "video(s) again after restart");
+  } catch (e) { console.error("[chat video] resume", e.message); }
+  try {
+    const n = MessagesDB.failUnfinishedVideos(resumed);
+    if (n) console.log("[chat video] marked", n, "unfinished video(s) from before restart as failed");
+  } catch (e) { console.error("[chat video] boot check", e.message); }
 }
 function chunkUploadStatus(st) {
   const missing = [];
@@ -4416,18 +4459,24 @@ function chunkUploadStatus(st) {
   return { uploadId: st.id, key: st.key, chunkSize: st.chunkSize, chunks: st.chunks, missing, done: !!st.messageId, messageId: st.messageId || null, failed: st.failed || null, finishing: !!st.finishing };
 }
 function chunkUploadRemoveFiles(st) {
-  try { unlinkSync(join(CHUNK_UPLOAD_DIR, st.id + ".bin")); } catch {}
+  try { unlinkSync(join(chunkDir(st), st.id + ".bin")); } catch {}
 }
 // Hourly: forget uploads untouched for 2 days (finished ones after 1 day).
 setInterval(() => {
   try {
     const now = Date.now();
-    for (const f of readdirSync(CHUNK_UPLOAD_DIR)) {
-      const full = join(CHUNK_UPLOAD_DIR, f);
-      const age = now - statSync(full).mtimeMs;
-      if (age > 2 * 86400000 || (f.endsWith(".json") && age > 86400000 && /"messageId":"/.test(readFileSync(full, "utf8")))) {
-        try { unlinkSync(full); } catch {}
-        chunkUploads.delete(f.replace(/\.(json|bin)$/, ""));
+    for (const d of CHUNK_UPLOAD_DIRS) {
+      let names = [];
+      try { names = readdirSync(d); } catch {}
+      for (const f of names) {
+        try {
+          const full = join(d, f);
+          const age = now - statSync(full).mtimeMs;
+          if (age > 2 * 86400000 || (f.endsWith(".json") && age > 86400000 && /"messageId":"/.test(readFileSync(full, "utf8")))) {
+            unlinkSync(full);
+            chunkUploads.delete(f.replace(/\.(json|bin)$/, ""));
+          }
+        } catch {}
       }
     }
   } catch {}
@@ -4457,7 +4506,8 @@ function startChunkUpload(user, convoId, body) {
     createdAt: Date.now(), updatedAt: Date.now(),
   };
   st.received = "0".repeat(st.chunks);
-  writeFileSync(join(CHUNK_UPLOAD_DIR, st.id + ".bin"), "");
+  st.onVolume = chunkVolumeRoom() - size > CHUNK_VOL_SPARE;
+  writeFileSync(join(chunkDir(st), st.id + ".bin"), "");
   chunkUploads.set(st.id, st);
   chunkUploadSave(st);
   return { status: chunkUploadStatus(st) };
@@ -4474,12 +4524,13 @@ async function finishChunkUpload(st) {
     const cfg = getConfig();
     const accessToken = await getDriveAccessToken();
     const ext = extFromMime(st.mimeType, st.name);
-    const binPath = join(CHUNK_UPLOAD_DIR, st.id + ".bin");
+    const binPath = join(chunkDir(st), st.id + ".bin");
     const msgId = randomUUID();
     let msg;
     if (st.mimeType.startsWith("video/")) {
-      const tempPath = join(CHUNK_UPLOAD_DIR, st.id + "-src" + ext);
+      const tempPath = join(chunkDir(st), st.id + "-src" + ext);
       renameSync(binPath, tempPath);
+      st.srcExt = ext;
       const trim = st.trim;
       let posterFileId = null;
       try {
@@ -4536,7 +4587,7 @@ async function handleChunkUploadRequest(req, res, url) {
   }
   if (req.method === "DELETE" && m[2] === undefined) {
     chunkUploads.delete(st.id); chunkUploadRemoveFiles(st);
-    try { unlinkSync(join(CHUNK_UPLOAD_DIR, st.id + ".json")); } catch {}
+    try { unlinkSync(join(chunkDir(st), st.id + ".json")); } catch {}
     return sendJson(res, 200, { ok: true });
   }
   if (req.method === "PUT" && m[2] !== undefined) {
@@ -4550,7 +4601,7 @@ async function handleChunkUploadRequest(req, res, url) {
     } catch { return true; } // connection dropped mid-chunk: the sender retries it
     if (tooBig || len !== expected) return sendJson(res, 400, { error: `chunk ${index} was ${len} bytes, expected ${expected}` });
     if (!chunkUploads.has(st.id)) return sendJson(res, 404, { error: "upload cancelled" });
-    const fh = await fsPromises.open(join(CHUNK_UPLOAD_DIR, st.id + ".bin"), "r+");
+    const fh = await fsPromises.open(join(chunkDir(st), st.id + ".bin"), "r+");
     try { await fh.write(Buffer.concat(parts), 0, len, index * st.chunkSize); } finally { await fh.close(); }
     st.received = st.received.slice(0, index) + "1" + st.received.slice(index + 1);
     st.updatedAt = Date.now();

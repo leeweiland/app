@@ -411,9 +411,13 @@ export function findMessageByPosterFileId(posterFileId) {
 // uploaded in the background. A restart mid-conversion loses that job, so on
 // boot any video still without its file is marked failed instead of
 // spinning forever.
-export function failUnfinishedVideos() {
-  return db.prepare("UPDATE messages SET text = :t WHERE type = 'video' AND driveFileId IS NULL AND text IS NULL")
-    .run({ t: "This video didn't finish uploading -- please send it again." }).changes;
+// skipIds: videos whose source file survived the restart and are being processed again.
+export function failUnfinishedVideos(skipIds = []) {
+  const skip = new Set(skipIds);
+  const ids = db.prepare("SELECT id FROM messages WHERE type = 'video' AND driveFileId IS NULL AND text IS NULL").all().map(r => r.id).filter(id => !skip.has(id));
+  const upd = db.prepare("UPDATE messages SET text = :t WHERE id = :id");
+  for (const id of ids) upd.run({ t: "This video didn't finish uploading -- please send it again.", id });
+  return ids.length;
 }
 
 migrateFromJsonIfNeeded();
