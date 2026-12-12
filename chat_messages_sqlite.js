@@ -403,15 +403,6 @@ export function getVideosBySender(senderId) {
   return db.prepare("SELECT * FROM messages WHERE type = 'video' AND senderId = ? AND driveFileId IS NOT NULL ORDER BY createdAt DESC").all(senderId).map(rowToMessage);
 }
 
-// Feed (Lee 2026-12-12): newest finished videos from these senders, older
-// than `before` (ISO) when given.
-export function getRecentVideos(senderIds, { before = null, limit = 20 } = {}) {
-  if (!senderIds.length) return [];
-  const ph = senderIds.map(() => "?").join(",");
-  const sql = `SELECT * FROM messages WHERE type = 'video' AND driveFileId IS NOT NULL AND senderId IN (${ph})${before ? " AND createdAt < ?" : ""} ORDER BY createdAt DESC LIMIT ?`;
-  return db.prepare(sql).all(...senderIds, ...(before ? [before] : []), limit).map(rowToMessage);
-}
-
 // A video message's first-frame thumbnail (posterFileId) -- media-proxy auth.
 export function findMessageByPosterFileId(posterFileId) {
   return rowToMessage(db.prepare("SELECT * FROM messages WHERE posterFileId = ? LIMIT 1").get(posterFileId));

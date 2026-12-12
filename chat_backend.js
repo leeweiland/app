@@ -5679,21 +5679,6 @@ function movesForUser(u, convos = readJson(CONVOS_FILE, [])) {
 }
 const MOVE_LIKES_FILE = "chat_move_likes.json"; // { [videoMessageId]: [userId, ...] }
 const KATAS_FILE = "chat_katas.json"; // { [videoMessageId]: { senderId, createdAt } } -- videos flagged as a kata on upload
-const FEED_SAVED_FILE = "chat_feed_saved.json"; // { [userId]: [{ id: videoMessageId, at }] } newest first
-// One feed/saved entry: the video, who posted it, hearts, saved.
-function feedItems(msgs, viewer, users) {
-  const likes = readJson(MOVE_LIKES_FILE, {});
-  const saved = new Set((readJson(FEED_SAVED_FILE, {})[viewer.id] || []).map(s => s.id));
-  return msgs.map(m => {
-    const o = users.find(u => u.id === m.senderId);
-    const showLast = o && (isStaff(viewer) || o.id === viewer.id) && !o.noMedia;
-    return {
-      id: m.id, driveFileId: m.driveFileId, posterFileId: m.posterFileId || null, createdAt: m.createdAt,
-      owner: o ? { id: o.id, first: o.first || "", last: showLast ? (o.last || "") : "", profilePictureFileId: o.profilePictureFileId || null } : null,
-      likes: (likes[m.id] || []).length, likedByMe: (likes[m.id] || []).includes(viewer.id), saved: saved.has(m.id),
-    };
-  });
-}
 const MOVE_LIKE_TIMES_FILE = "chat_move_like_times.json"; // { [videoMessageId]: { [userId]: likedAtISO } } -- when each heart was given
 // Badges count the current calendar month only, restarting on the 1st in
 // each person's own timezone. Food-log day keys are already local dates;
@@ -10427,63 +10412,6 @@ export async function handleChatRequest(req, res, url) {
       badgesCache = null;
       return sendJson(res, 200, { likes: set.size, likedByMe: set.has(user.id) });
     }
-    // ── Feed (Lee 2026-12-12): every student's public moves, one full-screen
-    // video at a time like Shorts. Hearts are the move likes above; Save
-    // keeps one in your own Saved grid. No comments. Lives under
-    // /api/chat/moves/ so Trainees with Videos access get it too.
-    if (p === "/api/chat/moves/feed" && req.method === "GET") {
-      const users = readJson(USERS_FILE, []);
-      const blocked = new Set(readJson(BLOCKS_FILE, []).filter(b => b.blockerId === user.id).map(b => b.blockedId));
-      const senders = users.filter(u => !u.archived && isClientRole(u.role) && !u.noMedia && movesVisible(u) && !blocked.has(u.id));
-      const before = url.searchParams.get("before") || null;
-      const limit = Math.min(20, Math.max(1, parseInt(url.searchParams.get("limit"), 10) || 8));
-      const items = [];
-      const seen = new Set();
-      let cursor = before, exhausted = false;
-      for (let round = 0; round < 4 && items.length < limit && !exhausted; round++) {
-        const batch = MessagesDB.getRecentVideos(senders.map(u => u.id), { before: cursor, limit: limit * 2 });
-        exhausted = batch.length < limit * 2;
-        for (const m of batch) {
-          cursor = m.createdAt;
-          // Call recordings ("<names> 2026-12-12.mp4") aren't moves; a bulk
-          // send of one file to several chats shows once.
-          if (/ \d{4}-\d{2}-\d{2}\.mp4$/.test(m.name || "") || seen.has(m.driveFileId)) continue;
-          seen.add(m.driveFileId);
-          items.push(m);
-          if (items.length >= limit) { exhausted = false; break; }
-        }
-      }
-      const me = users.find(u => u.id === user.id) || user;
-      return sendJson(res, 200, { items: feedItems(items, user, users), next: exhausted ? null : cursor, feedOnOpen: me.feedOnOpen !== false });
-    }
-    if (p === "/api/chat/moves/saved" && req.method === "GET") {
-      const users = readJson(USERS_FILE, []);
-      const mine = readJson(FEED_SAVED_FILE, {})[user.id] || [];
-      const msgs = mine.map(s => MessagesDB.getMessageById(s.id)).filter(m => m && m.type === "video" && m.driveFileId);
-      return sendJson(res, 200, { items: feedItems(msgs, user, users) });
-    }
-    const feedSaveMatch = p.match(/^\/api\/chat\/moves\/([^/]+)\/save$/);
-    if (feedSaveMatch && req.method === "POST") {
-      const msg = MessagesDB.getMessageById(feedSaveMatch[1]);
-      if (!msg || msg.type !== "video") return sendJson(res, 404, { error: "Move not found" });
-      const { save } = await readJsonBody(req);
-      const all = readJson(FEED_SAVED_FILE, {});
-      const list = (all[user.id] || []).filter(s => s.id !== msg.id);
-      if (save !== false) list.unshift({ id: msg.id, at: new Date().toISOString() });
-      all[user.id] = list;
-      writeJson(FEED_SAVED_FILE, all);
-      return sendJson(res, 200, { saved: save !== false });
-    }
-    if (p === "/api/chat/me/feed-on-open" && req.method === "POST") {
-      const { on } = await readJsonBody(req);
-      const users = readJson(USERS_FILE, []);
-      const me = users.find(u => u.id === user.id);
-      if (!me) return sendJson(res, 404, { error: "User not found" });
-      me.feedOnOpen = !!on;
-      writeJson(USERS_FILE, users);
-      return sendJson(res, 200, { feedOnOpen: me.feedOnOpen });
-    }
-
     if (p === "/api/chat/me/show-moves" && req.method === "POST") {
       const { show } = await readJsonBody(req);
       const users = readJson(USERS_FILE, []);
