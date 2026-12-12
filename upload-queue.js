@@ -216,7 +216,10 @@
           keepAlive(overallText(j));
         };
         show(0);
-        if (st.missing.length && iosNative()) {
+        // iOS's background uploader first; if it stalls while the app is
+        // open (it gives up after quick retries, e.g. during a server
+        // restart), this file finishes over the app's own connection.
+        if (st.missing.length && iosNative() && !j.iosStalled) {
           // Hand every missing chunk to iOS's background uploader, then
           // watch the server fill in (works with the app suspended too).
           for (const i of st.missing) {
@@ -234,7 +237,7 @@
             show(0);
             if (!st.missing.length) break;
             if (st.missing.length !== lastMissing) { lastMissing = st.missing.length; lastChange = Date.now(); }
-            else if (Date.now() - lastChange > 60000 && document.visibilityState === 'visible') break; // stuck: hand the missing ones over again
+            else if (Date.now() - lastChange > 30000 && document.visibilityState === 'visible') { j.iosStalled = true; break; } // stuck: send the rest directly
           }
           if (st.missing.length) continue;
         } else {
