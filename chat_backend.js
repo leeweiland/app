@@ -10446,7 +10446,7 @@ export async function handleChatRequest(req, res, url) {
       const me = users.find(u => u.id === user.id) || user;
       const mine = readJson(VFEED_FILE, {})[user.id] || {};
       const group = readJson(CONVOS_FILE, []).find(c => c.autoGroupType === "student" && c.autoGroupUserId === user.id);
-      return sendJson(res, 200, { feedOnOpen: me.feedOnOpen !== false, groupConvoId: group?.id || null, liked: mine.liked || [], saved: (mine.saved || []).map(x => x.id) });
+      return sendJson(res, 200, { feedOnOpen: me.feedOnOpen !== false, feedKind: me.feedKind || null, feedSound: typeof me.feedSound === "boolean" ? me.feedSound : null, groupConvoId: group?.id || null, liked: mine.liked || [], saved: (mine.saved || []).map(x => x.id) });
     }
     const vfeedAct = p.match(/^\/api\/chat\/moves\/vfeed\/(heart|save)$/);
     if (vfeedAct && req.method === "POST") {
@@ -10457,6 +10457,17 @@ export async function handleChatRequest(req, res, url) {
       if (vfeedAct[1] === "heart") { mine.liked = (mine.liked || []).filter(x => x !== id); if (on !== false) mine.liked.unshift(id); }
       else { mine.saved = (mine.saved || []).filter(x => x.id !== id); if (on !== false) mine.saved.unshift({ id, at: new Date().toISOString() }); }
       writeJson(VFEED_FILE, all);
+      return sendJson(res, 200, { ok: true });
+    }
+    // Feed settings: Shorts / Longs / Both, and sound on/off.
+    if (p === "/api/chat/me/feed-prefs" && req.method === "POST") {
+      const { kind, sound } = await readJsonBody(req);
+      const users = readJson(USERS_FILE, []);
+      const me = users.find(u => u.id === user.id);
+      if (!me) return sendJson(res, 404, { error: "User not found" });
+      if (["short", "long", "both"].includes(kind)) me.feedKind = kind;
+      if (typeof sound === "boolean") me.feedSound = sound;
+      writeJson(USERS_FILE, users);
       return sendJson(res, 200, { ok: true });
     }
     if (p === "/api/chat/me/feed-on-open" && req.method === "POST") {

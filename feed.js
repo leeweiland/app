@@ -8,12 +8,20 @@
 // and on app open for students).
 (function () {
   if (window.PRAFeed) return;
-  const KIND_KEY = 'pra-videos-kind', ON_KEY = 'pra-feed-on';
+  // Their Shorts/Longs/Both pick and sound on/off are saved (this phone right
+  // away, and their account so other devices follow). Defaults: Both, sound on.
+  const KIND_KEY = 'pra-feed-kind', SOUND_KEY = 'pra-feed-sound', ON_KEY = 'pra-feed-on';
+  const KINDS = ['short', 'long', 'both'];
   const BATCH = 20;
   let root = null, scroller = null, io = null;
   let all = null, list = [], rendered = 0, current = -1;
   let me = { liked: new Set(), saved: [], groupConvoId: null };
-  let kind = (() => { try { return localStorage.getItem(KIND_KEY) === 'long' ? 'long' : 'short'; } catch { return 'short'; } })();
+  let kind = (() => { try { const k = localStorage.getItem(KIND_KEY); return KINDS.includes(k) ? k : 'both'; } catch { return 'both'; } })();
+  let soundPref = (() => { try { return localStorage.getItem(SOUND_KEY) !== '0'; } catch { return true; } })();
+  function savePrefs() {
+    try { localStorage.setItem(KIND_KEY, kind); localStorage.setItem(SOUND_KEY, soundPref ? '1' : '0'); } catch {}
+    fetch('/api/chat/me/feed-prefs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ kind, sound: soundPref }) }).catch(() => {});
+  }
   let muted = false, mode = 'feed', autoOpened = false, query = '', snippetIds = null, searchSeq = 0, searchTimer = null;
   let feedIndex = 0;
 
@@ -41,10 +49,11 @@
 #pra-feed .pf-toggle.on .pf-switch { background: #009bff; }
 #pra-feed .pf-toggle.on .pf-switch::after { left: 15px; }
 #pra-feed .pf-kind { display: flex; background: rgba(0,0,0,.4); border: 1px solid rgba(255,255,255,.2); border-radius: 999px; padding: 2px; flex-shrink: 0; }
-#pra-feed .pf-kind button { border: 0; background: none; color: #cfd6dc; font: inherit; font-size: .74rem; padding: 5px 11px; border-radius: 999px; cursor: pointer; }
+#pra-feed .pf-kind button { border: 0; background: none; color: #cfd6dc; font: inherit; font-size: .74rem; padding: 5px 9px; border-radius: 999px; cursor: pointer; }
 #pra-feed .pf-kind button.on { background: #fff; color: #000; font-weight: 700; }
 #pra-feed .pf-btn { height: 34px; min-width: 34px; border-radius: 999px; border: 1px solid rgba(255,255,255,.25); background: rgba(0,0,0,.4); color: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; font: inherit; flex-shrink: 0; }
 #pra-feed .pf-btn svg { width: 16px; height: 16px; }
+@media (max-width: 420px) { #pra-feed .pf-top { gap: 5px; padding-left: 8px; padding-right: 8px; } #pra-feed .pf-btn { height: 32px; min-width: 32px; } #pra-feed .pf-kind button { padding: 5px 8px; } }
 #pra-feed .pf-x svg { width: 13px; height: 13px; }
 #pra-feed .pf-title { font-family: var(--font-secondary, sans-serif); font-size: .9rem; letter-spacing: .06em; text-transform: uppercase; }
 /* Search slides open over the top bar, from the magnifying glass. */
@@ -295,7 +304,7 @@
   const titleHit = (v, w) => w.every(x => v.title.toLowerCase().includes(x));
   function filter() {
     const w = words();
-    list = (all || []).filter(v => v.kind === kind && (!w.length || titleHit(v, w) || (snippetIds && snippetIds.has(v.id))));
+    list = (all || []).filter(v => (kind === 'both' || v.kind === kind) && (!w.length || titleHit(v, w) || (snippetIds && snippetIds.has(v.id))));
     list.sort((a, b) => (b.publishedAt || '').localeCompare(a.publishedAt || ''));
     if (w.length) list.sort((a, b) => (titleHit(b, w) ? 1 : 0) - (titleHit(a, w) ? 1 : 0));
   }
@@ -306,8 +315,8 @@
       return `<div class="pf-top"><div class="pf-title">Saved</div><span class="pf-sp"></span><button class="pf-btn pf-x" aria-label="Close">${SVG.x}</button></div>`;
     }
     return `<div class="pf-top">
-      <div class="pf-toggle ${isOn() ? 'on' : ''}" role="switch" aria-checked="${isOn()}" title="Feed on / off"><span class="pf-switch"></span><span>Feed</span></div>
-      <div class="pf-kind"><button data-k="short" class="${kind === 'short' ? 'on' : ''}">Shorts</button><button data-k="long" class="${kind === 'long' ? 'on' : ''}">Longs</button></div>
+      <div class="pf-toggle ${isOn() ? 'on' : ''}" role="switch" aria-checked="${isOn()}" title="Feed on / off"><span class="pf-switch"></span><span>On</span></div>
+      <div class="pf-kind"><button data-k="short" class="${kind === 'short' ? 'on' : ''}">Shorts</button><button data-k="long" class="${kind === 'long' ? 'on' : ''}">Longs</button><button data-k="both" class="${kind === 'both' ? 'on' : ''}">Both</button></div>
       <span class="pf-sp"></span>
       <button class="pf-btn pf-sbtn" aria-label="Search">${SVG.search}</button>
       <button class="pf-btn pf-saved-btn" aria-label="Saved" title="Saved">${SVG.savedIc}</button>
@@ -329,7 +338,7 @@
     root.querySelectorAll('.pf-kind button').forEach(b => b.onclick = () => {
       if (b.dataset.k === kind) return;
       kind = b.dataset.k;
-      try { localStorage.setItem(KIND_KEY, kind); } catch {}
+      savePrefs();
       root.querySelectorAll('.pf-kind button').forEach(x => x.classList.toggle('on', x.dataset.k === kind));
       feedIndex = 0; filter(); mountSlides(0);
     });
@@ -424,6 +433,7 @@
     if (e.target.closest('.bm')) return toggleSave(slide, v);
     if (e.target.closest('.snd')) {
       muted = !muted; root.classList.toggle('muted', muted);
+      soundPref = !muted; savePrefs();
       try { muted ? player?.mute() : player?.unMute(); } catch {}
       return;
     }
@@ -509,6 +519,9 @@
     ]);
     if (vids) all = vids.videos || [];
     me = { liked: new Set(mine.liked || []), saved: mine.saved || [], groupConvoId: mine.groupConvoId || null };
+    // Their account's saved settings (set on another device) win.
+    if (KINDS.includes(mine.feedKind) && mine.feedKind !== kind) { kind = mine.feedKind; try { localStorage.setItem(KIND_KEY, kind); } catch {} root?.querySelectorAll('.pf-kind button').forEach(x => x.classList.toggle('on', x.dataset.k === kind)); }
+    if (typeof mine.feedSound === 'boolean' && mine.feedSound !== soundPref) { soundPref = mine.feedSound; try { localStorage.setItem(SOUND_KEY, soundPref ? '1' : '0'); } catch {} muted = !soundPref; root?.classList.toggle('muted', muted); }
     setOn(mine.feedOnOpen !== false);
     return mine;
   }
@@ -520,7 +533,7 @@
     document.querySelectorAll('iframe[src*="youtube"]').forEach(f => { if (!f.closest('#pra-feed')) f.src = 'about:blank'; });
     autoOpened = auto;
     if (!auto) me.groupConvoId = null;
-    muted = !!auto; // opened by itself: no sound until they tap the speaker
+    muted = !soundPref; // their saved sound setting (on unless they turned it off)
     mode = 'feed'; query = ''; snippetIds = null; feedIndex = 0;
     root = document.createElement('div');
     root.id = 'pra-feed';
