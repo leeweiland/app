@@ -5818,8 +5818,12 @@ function syncDefaultGroups() {
   });
   function ensurePersonalGroup(person, autoType, staffIds) {
     const extra = autoType === "student" ? (sharers.get(person.id) || []) : [];
-    const desired = Array.from(new Set([person.id, ...extra, ...staffIds]));
-    const name = `${titleCase(person.first)} ${titleCase(person.last)} Group`;
+    // `groupAlsoIds`: other active accounts (e.g. a parent with their own
+    // login and group) who also sit in this one, keeping their own group.
+    const also = autoType === "student" && Array.isArray(person.groupAlsoIds) ? person.groupAlsoIds.filter(id => active.some(a => a.id === id)) : [];
+    const desired = Array.from(new Set([person.id, ...extra, ...also, ...staffIds]));
+    // `groupName`: a shared family login's own group name ("Mooring Kids").
+    const name = String(person.groupName || "").trim() || `${titleCase(person.first)} ${titleCase(person.last)} Group`;
     let convo = convos.find(c => c.autoGroupType === autoType && c.autoGroupUserId === person.id);
     // User Management can switch off creating NEW student groups (existing ones stay).
     if (!convo && autoType === "student" && getConfig().studentGroupEnabled === false) return;
