@@ -160,6 +160,23 @@ window.PRABack = (function () {
   // stale code (a stuck permission bug, a fixed data bug, etc.) until
   // someone thinks to force-quit/refresh it.
   let pageBootId = null;
+  // feed.js (the Videos feed), loaded on first use: the Videos button, or
+  // the app-open check for students.
+  let feedPromise = null;
+  function loadFeed() {
+    if (window.PRAFeed) return Promise.resolve();
+    if (!feedPromise) feedPromise = new Promise((resolve, reject) => {
+      const sc = document.createElement('script');
+      sc.src = '/chat-app/feed.js?v=2';
+      sc.onload = () => resolve();
+      sc.onerror = () => { feedPromise = null; reject(new Error('feed.js failed to load')); };
+      document.body.appendChild(sc);
+    });
+    return feedPromise;
+  }
+  window.PRALoadFeed = loadFeed;
+  const feedIsOn = () => { try { return localStorage.getItem('pra-feed-on') !== '0'; } catch { return true; } };
+
   async function watchForNewDeploy() {
     try {
       const r = await fetch('/api/app-boot-id', { cache: 'no-store' });
@@ -957,6 +974,9 @@ window.PRABack = (function () {
     if (!document.getElementById('pra-icon-tips-js')) {
       const it = document.createElement('script'); it.id = 'pra-icon-tips-js'; it.src = '/chat-app/icon-tips.js?v=1'; document.body.appendChild(it);
     }
+    // Videos feed (feed.js): opens by itself on app open for students once
+    // Quick Start is done, while their Feed switch is on.
+    if (myId && ['online', 'gym', 'trainee'].includes(myRole) && !(myAccess && myAccess.videos === false)) loadFeed().then(() => window.PRAFeed && window.PRAFeed.autoOpen()).catch(() => {});
     // Quick Start (tutorial.js): who gets it is set in Admin Panel > Quick Start.
     if (myId && !document.getElementById('pra-tutorial-js')) {
       window.PRA_QS_PROMISE = fetch('/api/chat/quickstart').then(r => r.ok ? r.json() : null).catch(() => null);
@@ -1001,6 +1021,12 @@ window.PRABack = (function () {
       a.href = href;
       a.title = item.title;
       a.textContent = item.name;
+      // Videos opens the feed over the current page while the Feed switch is on.
+      if (item.href === '/chat-app/moves-dictionary.html') a.addEventListener('click', (e) => {
+        if (!feedIsOn() || !allowed(item.href)) return;
+        e.preventDefault();
+        loadFeed().then(() => window.PRAFeed.open()).catch(() => { location.href = item.href; });
+      });
       icons.appendChild(a);
     });
     // Keep the open page's word in view, then show the fades/chevrons.

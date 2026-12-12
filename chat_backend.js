@@ -5692,6 +5692,7 @@ function movesForUser(u, convos = readJson(CONVOS_FILE, [])) {
 }
 const MOVE_LIKES_FILE = "chat_move_likes.json"; // { [videoMessageId]: [userId, ...] }
 const KATAS_FILE = "chat_katas.json"; // { [videoMessageId]: { senderId, createdAt } } -- videos flagged as a kata on upload
+const VFEED_FILE = "chat_video_feed.json"; // { [userId]: { liked: [youtubeId], saved: [{ id, at }] } } newest first
 const MOVE_LIKE_TIMES_FILE = "chat_move_like_times.json"; // { [videoMessageId]: { [userId]: likedAtISO } } -- when each heart was given
 // Badges count the current calendar month only, restarting on the 1st in
 // each person's own timezone. Food-log day keys are already local dates;
@@ -10432,6 +10433,38 @@ export async function handleChatRequest(req, res, url) {
       for (const e of ["👍", "❤️", "😂", "😮", "😢", "🙏"]) if (top.length < 6 && !top.includes(e)) top.push(e);
       return sendJson(res, 200, { emojis: top });
     }
+    // ── Videos feed (Lee 2026-12-12): the Videos section's YouTube videos
+    // as a full-screen feed (feed.js). Hearts + saves per person; whether it
+    // opens by itself when the app opens. Under /api/chat/moves/ so the
+    // Trainee Videos-access gate covers it.
+    if (p === "/api/chat/moves/vfeed/me" && req.method === "GET") {
+      const users = readJson(USERS_FILE, []);
+      const me = users.find(u => u.id === user.id) || user;
+      const mine = readJson(VFEED_FILE, {})[user.id] || {};
+      const group = readJson(CONVOS_FILE, []).find(c => c.autoGroupType === "student" && c.autoGroupUserId === user.id);
+      return sendJson(res, 200, { feedOnOpen: me.feedOnOpen !== false, groupConvoId: group?.id || null, liked: mine.liked || [], saved: (mine.saved || []).map(x => x.id) });
+    }
+    const vfeedAct = p.match(/^\/api\/chat\/moves\/vfeed\/(heart|save)$/);
+    if (vfeedAct && req.method === "POST") {
+      const { id, on } = await readJsonBody(req);
+      if (!/^[A-Za-z0-9_-]{11}$/.test(id || "")) return sendJson(res, 400, { error: "bad video id" });
+      const all = readJson(VFEED_FILE, {});
+      const mine = all[user.id] || (all[user.id] = { liked: [], saved: [] });
+      if (vfeedAct[1] === "heart") { mine.liked = (mine.liked || []).filter(x => x !== id); if (on !== false) mine.liked.unshift(id); }
+      else { mine.saved = (mine.saved || []).filter(x => x.id !== id); if (on !== false) mine.saved.unshift({ id, at: new Date().toISOString() }); }
+      writeJson(VFEED_FILE, all);
+      return sendJson(res, 200, { ok: true });
+    }
+    if (p === "/api/chat/me/feed-on-open" && req.method === "POST") {
+      const { on } = await readJsonBody(req);
+      const users = readJson(USERS_FILE, []);
+      const me = users.find(u => u.id === user.id);
+      if (!me) return sendJson(res, 404, { error: "User not found" });
+      me.feedOnOpen = !!on;
+      writeJson(USERS_FILE, users);
+      return sendJson(res, 200, { feedOnOpen: me.feedOnOpen });
+    }
+
     if (p === "/api/chat/me/show-moves" && req.method === "POST") {
       const { show } = await readJsonBody(req);
       const users = readJson(USERS_FILE, []);
