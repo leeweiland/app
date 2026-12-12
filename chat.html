@@ -551,18 +551,24 @@
      the cluster fills the panel, with a wider gap on the side away from the
      sender so you can still tell whose it is. 2 across on a phone, 3 / 4 on
      wider panels, more rows below. */
-  .bubble-row.cluster-row { max-width: none; width: calc(100% - 44px); }
-  .bubble-row.cluster-row > div { width: 100%; min-width: 0; }
-  .bubble-row.cluster-row .bubble.media.cluster { width: 100%; box-sizing: border-box; }
-  .msg-grid.msg-cluster { width: 100%; grid-template-columns: repeat(2, 1fr); gap: 4px; border-radius: 10px; }
-  .msg-cluster .msg-grid-item { aspect-ratio: 1; overflow: hidden; background: rgba(255,255,255,0.04); }
+  /* Tile size = a full row of tiles across the panel (less the gap on the
+     far side); the bubble ends after the last tile, so 3 videos on desktop
+     are 3 four-across tiles with no empty slot. */
+  .bubble-row.cluster-row { max-width: none; width: auto; --cl-cols: 2; --cl-side: 44px;
+    --cl-tile: calc((100cqi - var(--cl-side) - (var(--cl-cols) - 1) * 4px) / var(--cl-cols)); }
+  .bubble-row.cluster-row > div { width: auto; min-width: 0; }
+  /* No bubble box behind a cluster -- just the tiles (Lee 2026-12-12). */
+  .bubble-row.cluster-row .bubble.media.cluster { width: fit-content; box-sizing: border-box; background: none; border: none; padding: 0; box-shadow: none; }
+  .bubble-row.cluster-row .bubble.media.cluster .bubble-sender { padding: 0 2px 4px; }
+  .msg-grid.msg-cluster { display: flex; flex-wrap: wrap; gap: 4px; width: max-content; max-width: calc(var(--cl-cols) * var(--cl-tile) + (var(--cl-cols) - 1) * 4px); border-radius: 10px; }
+  .msg-cluster .msg-grid-item { flex: none; width: var(--cl-tile); aspect-ratio: 1; overflow: hidden; background: rgba(255,255,255,0.04); }
   .msg-cluster .msg-grid-item img, .msg-cluster .msg-grid-item video, .bubble.media .msg-cluster .msg-grid-item img[data-src], .bubble.media .msg-cluster .msg-grid-item video { width: 100%; height: 100%; max-width: none; max-height: none; object-fit: cover; border-radius: 0; }
   .msg-cluster .msg-grid-item .vid-processing { width: 100%; height: 100%; }
   .msg-cluster .cl-vid, .msg-cluster .cl-vid .vbox { width: 100%; height: 100%; }
-  /* Columns follow the panel width, not how many were sent: 2 on a phone,
-     3 mid-width, 4 on desktop; a bigger batch wraps to more rows. */
-  @container thread (min-width: 520px) { .msg-grid.msg-cluster { grid-template-columns: repeat(3, 1fr); } }
-  @container thread (min-width: 760px) { .msg-grid.msg-cluster { grid-template-columns: repeat(4, 1fr); } }
+  /* Columns follow the panel width, not how many were sent; a bigger
+     batch wraps to more rows. */
+  /* 2 across on a phone, 4 everywhere wider (Lee 2026-12-12). */
+  @container thread (min-width: 600px) { .bubble-row.cluster-row { --cl-cols: 4; } }
   .bubble-sender { font-family: var(--font-secondary); font-size: .68rem; color: var(--pra-blue); margin-bottom: 3px; }
   .bubble-time { font-family: var(--font-secondary); font-size: .62rem; color: var(--pra-dim); margin-top: 3px; white-space: nowrap; }
   /* Inline-block (not inline) so vertical-align actually applies — a plain
@@ -1370,7 +1376,7 @@
     .back-btn { display: inline-flex; }
     .bubble-row { max-width: 86%; }
     .thread-body { padding-left: 6px; padding-right: 6px; }
-    .bubble-row.cluster-row { width: calc(100% - 32px); }
+    .bubble-row.cluster-row { --cl-side: 32px; }
     .picker-panel { width: calc(100cqi - 32px); left: 8px; }
   }
   /* Levels modal's chip cards — same visual language/pattern as the
