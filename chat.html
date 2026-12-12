@@ -556,10 +556,13 @@
   .bubble-row.cluster-row .bubble.media.cluster { width: 100%; box-sizing: border-box; }
   .msg-grid.msg-cluster { width: 100%; grid-template-columns: repeat(2, 1fr); gap: 4px; border-radius: 10px; }
   .msg-cluster .msg-grid-item { aspect-ratio: 1; overflow: hidden; background: rgba(255,255,255,0.04); }
-  .msg-cluster .msg-grid-item img, .msg-cluster .msg-grid-item video, .bubble.media .msg-cluster .msg-grid-item img[data-src] { width: 100%; height: 100%; object-fit: cover; }
+  .msg-cluster .msg-grid-item img, .msg-cluster .msg-grid-item video, .bubble.media .msg-cluster .msg-grid-item img[data-src], .bubble.media .msg-cluster .msg-grid-item video { width: 100%; height: 100%; max-width: none; max-height: none; object-fit: cover; border-radius: 0; }
   .msg-cluster .msg-grid-item .vid-processing { width: 100%; height: 100%; }
-  @container thread (min-width: 520px) { .msg-cluster.n3, .msg-cluster.n4 { grid-template-columns: repeat(3, 1fr); } }
-  @container thread (min-width: 760px) { .msg-cluster.n4 { grid-template-columns: repeat(4, 1fr); } }
+  .msg-cluster .cl-vid, .msg-cluster .cl-vid .vbox { width: 100%; height: 100%; }
+  /* Columns follow the panel width, not how many were sent: 2 on a phone,
+     3 mid-width, 4 on desktop; a bigger batch wraps to more rows. */
+  @container thread (min-width: 520px) { .msg-grid.msg-cluster { grid-template-columns: repeat(3, 1fr); } }
+  @container thread (min-width: 760px) { .msg-grid.msg-cluster { grid-template-columns: repeat(4, 1fr); } }
   .bubble-sender { font-family: var(--font-secondary); font-size: .68rem; color: var(--pra-blue); margin-bottom: 3px; }
   .bubble-time { font-family: var(--font-secondary); font-size: .62rem; color: var(--pra-dim); margin-top: 3px; white-space: nowrap; }
   /* Inline-block (not inline) so vertical-align actually applies — a plain
@@ -4958,7 +4961,7 @@ const chatMediaLazyObserver = new IntersectionObserver((entries) => {
 // of one is on screen, paused once it scrolls away. Tapping one turns its
 // sound on (above); one someone paused stays paused; nothing autoplays
 // while a video is playing with sound.
-const CHAT_AUTOPLAY_SEL = '.bubble.video-wrap .vbox > video';
+const CHAT_AUTOPLAY_SEL = '.bubble.video-wrap .vbox > video, .cl-vid .vbox > video';
 const chatAutoplayObserver = new IntersectionObserver((entries) => {
   entries.forEach(({ target: v, intersectionRatio: r, isIntersecting }) => {
     if (isIntersecting && r >= 0.6) chatAutoplay(v);
@@ -5502,7 +5505,7 @@ function renderBubble(m, convo) {
       : `<div class="bubble media${m.text ? ' has-caption' : ''}">${senderLabel}${forwardedLabel}${replyQuote}<img data-src="/api/chat/media/${m.driveFileId}"/>${mediaCaptionHtml(m, convo)}</div>`;
   }
   else if (m.type === 'video' && !m.driveFileId) content = `<div class="bubble media video-wrap">${senderLabel}${forwardedLabel}${replyQuote}${videoProcessingHtml(m)}${mediaCaptionHtml(m, convo)}</div>`;
-  else if (m.type === 'video') content = `<div class="bubble media video-wrap">${senderLabel}${forwardedLabel}${replyQuote}<div class="vbox"><video data-src="${vMediaSrc(m)}${m.posterFileId ? '' : '#t=0.5'}"${m.posterFileId ? ` poster="/api/chat/media/${m.posterFileId}"` : ` poster="/api/chat/media/${m.driveFileId}?thumb=1"`} preload="metadata" playsinline></video><button class="expand-video-btn" title="Expand">⤢</button><div class="vc"><button type="button" class="vc-play" aria-label="Play"></button><div class="vc-track"><div class="vc-fill"></div><div class="vc-knob"></div></div></div></div>${mediaCaptionHtml(m, convo)}</div>`;
+  else if (m.type === 'video') content = `<div class="bubble media video-wrap">${senderLabel}${forwardedLabel}${replyQuote}${videoBoxHtml(m)}${mediaCaptionHtml(m, convo)}</div>`;
   else if (m.type === 'appointment') content = renderApptBubble(m, senderLabel, sender);
   else if (m.type === 'call') content = renderCallBubble(m, senderLabel);
   else if (m.type === 'groupcall') content = window.renderGroupCallCard ? renderGroupCallCard(m, senderLabel) : '';
@@ -5515,6 +5518,12 @@ function renderBubble(m, convo) {
       <div class="bubble-time" style="text-align:${mine ? 'right' : 'left'}">${time}${readReceiptTicksHtml(m, mine)}</div>
     </div>
   </div>`;
+}
+
+// The chat's normal video player (play bar, tap to play, expand) -- every
+// video bubble and every video in a cluster uses this same one.
+function videoBoxHtml(m, cls = '') {
+  return `<div class="vbox${cls ? ' ' + cls : ''}"><video data-src="${vMediaSrc(m)}${m.posterFileId ? '' : '#t=0.5'}"${m.posterFileId ? ` poster="/api/chat/media/${m.posterFileId}"` : ` poster="/api/chat/media/${m.driveFileId}?thumb=1"`} preload="metadata" playsinline></video><button class="expand-video-btn" title="Expand">⤢</button><div class="vc"><button type="button" class="vc-play" aria-label="Play"></button><div class="vc-track"><div class="vc-fill"></div><div class="vc-knob"></div></div></div></div>`;
 }
 
 function msgGridCellHtml(m, moreCount) {
@@ -5543,9 +5552,13 @@ function renderGridBubble(group, convo) {
   const mine = first.senderId === me.id;
   const sender = convo?.participants.find(p => p.id === first.senderId);
   const senderLabel = (!mine && convo?.type === 'group' && sender) ? `<div class="bubble-sender">${sender.first}</div>` : '';
-  const cellsHtml = group.map(m => msgGridCellHtml(m, 0)).join('');
+  // Videos are the normal playable chat video (not a WhatsApp-style
+  // thumbnail grid -- Lee 2026-12-12); pictures open in the lightbox.
+  const cellsHtml = group.map(m => m.type === 'video' && m.driveFileId
+    ? `<div class="msg-grid-item cl-cell" data-type="video" data-mid="${m.id}"><div class="video-wrap cl-vid">${videoBoxHtml(m, 'vbox-full')}</div></div>`
+    : msgGridCellHtml(m, 0)).join('');
   const time = bubbleTimeStr(last.createdAt);
-  const n = group.length >= 4 ? 'n4' : 'n' + group.length;
+  const n = '';
   return `<div class="bubble-row cluster-row ${mine ? 'mine' : ''}" data-mid="cl:${first.id}">
     <div>
       <div class="bubble-wrap"><div class="bubble media cluster">${senderLabel}<div class="msg-grid msg-cluster ${n}" data-group-ids="${group.map(m => m.id).join(',')}">${cellsHtml}</div>${mediaCaptionHtml(last, convo)}</div></div>
@@ -5872,7 +5885,7 @@ function linkifyUrls(escapedText) {
         else openVideo(btn.dataset.src);
         return;
       }
-      const mid = btn.closest('.bubble-row')?.dataset.mid;
+      const mid = (btn.closest('.msg-grid-item[data-mid]') || btn.closest('.bubble-row'))?.dataset.mid;
       if (mid) startVideoReply(mid);
     }
   });
@@ -5884,7 +5897,7 @@ function linkifyUrls(escapedText) {
   // behind the count.
   document.getElementById('threadBody').addEventListener('click', (e) => {
     const cell = e.target.closest('.msg-grid-item');
-    if (!cell) return;
+    if (!cell || cell.querySelector('.cl-vid')) return; // a cluster video plays in place; expand opens it
     if (cell.querySelector('.msg-grid-more')) {
       const groupIds = cell.closest('.msg-grid').dataset.groupIds.split(',');
       const items = currentThreadMessages.filter(m => groupIds.includes(m.id));
