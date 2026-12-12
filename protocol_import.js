@@ -147,8 +147,9 @@ export async function findCustomProgramPage(first, last) {
   const cands = pages.filter((p) => {
     const w = words(p.title?.rendered || "");
     const title = w.join(" ");
-    if (/DONOTUSE|DO NOT USE/.test(title)) return false;
-    if (!/CUSTOM|PROGRAM|WORKOUT/.test(title)) return false;
+    if (/DONOTUSE|DO NOT USE|DONTOUSE|NOTINUSE|NOT IN USE|INACTIVE|NOTACTIVE|NOT ACTIVE/.test(title)) return false;
+    // "DEREK RAW CYCLE TRAINING PART 3" is a program page too.
+    if (!/CUSTOM|PROGRAM|WORKOUT|TRAINING/.test(title)) return false;
     const lastOk = l.split(/\s+/).every((part) => w.includes(part.replace(/[^A-Z0-9]/g, "")));
     const firstOk = w.some((x) => x === f || x.startsWith(f) || f.startsWith(x) && x.length >= 3);
     return lastOk && firstOk;

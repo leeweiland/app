@@ -3160,6 +3160,14 @@ async function autoBuildProtocolFromCustomPage(person, { force = false } = {}) {
   let built;
   try {
     built = await buildFromCustomPage(person.first, person.last);
+    // Their app name can be short ("John R") -- the CRM contact with their
+    // email has the full name the custom page is titled with.
+    if (!built.found) {
+      const em = String(person.email || "").trim().toLowerCase();
+      const crm = em ? (crmEnrolledSnapshot() || await crmEnrolledContacts().catch(() => null) || []) : [];
+      const hit = crm.find(c => String(c.email || "").trim().toLowerCase() === em);
+      if (hit && hit.first && hit.last && nameKey(hit.first, hit.last) !== nameKey(person.first, person.last)) built = await buildFromCustomPage(hit.first, hit.last);
+    }
   } catch (e) {
     addStaffAlert({ id: "ab:" + person.id, kind: "auto-build", userId: person.id, link,
       title: `${name}: couldn't build their program`,
