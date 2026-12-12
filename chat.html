@@ -555,11 +555,10 @@
      far side); the bubble ends after the last tile, so 3 videos on desktop
      are 3 four-across tiles with no empty slot. */
   .bubble-row.cluster-row { max-width: none; width: auto; --cl-cols: 2; --cl-side: 44px;
-    --cl-tile: calc((100cqi - var(--cl-side) - (var(--cl-cols) - 1) * 4px) / var(--cl-cols)); }
+    --cl-tile: calc((100cqi - var(--cl-side) - 12px - (var(--cl-cols) - 1) * 4px) / var(--cl-cols)); }
   .bubble-row.cluster-row > div { width: auto; min-width: 0; }
-  /* No bubble box behind a cluster -- just the tiles (Lee 2026-12-12). */
-  .bubble-row.cluster-row .bubble.media.cluster { width: fit-content; box-sizing: border-box; background: none; border: none; padding: 0; box-shadow: none; }
-  .bubble-row.cluster-row .bubble.media.cluster .bubble-sender { padding: 0 2px 4px; }
+  /* The bubble (gray, blue for your own) hugs the tiles -- no empty box. */
+  .bubble-row.cluster-row .bubble.media.cluster { width: fit-content; box-sizing: border-box; }
   .msg-grid.msg-cluster { display: flex; flex-wrap: wrap; gap: 4px; width: max-content; max-width: calc(var(--cl-cols) * var(--cl-tile) + (var(--cl-cols) - 1) * 4px); border-radius: 10px; }
   .msg-cluster .msg-grid-item { flex: none; width: var(--cl-tile); aspect-ratio: 1; overflow: hidden; background: rgba(255,255,255,0.04); }
   .msg-cluster .msg-grid-item img, .msg-cluster .msg-grid-item video, .bubble.media .msg-cluster .msg-grid-item img[data-src], .bubble.media .msg-cluster .msg-grid-item video { width: 100%; height: 100%; max-width: none; max-height: none; object-fit: cover; border-radius: 0; }
@@ -567,8 +566,10 @@
   .msg-cluster .cl-vid, .msg-cluster .cl-vid .vbox { width: 100%; height: 100%; }
   /* Columns follow the panel width, not how many were sent; a bigger
      batch wraps to more rows. */
-  /* 2 across on a phone, 4 everywhere wider (Lee 2026-12-12). */
-  @container thread (min-width: 600px) { .bubble-row.cluster-row { --cl-cols: 4; } }
+  /* 2 across on a phone, 3 on a tablet / narrow window, 4 on desktop
+     (Lee 2026-12-12). */
+  @container thread (min-width: 420px) { .bubble-row.cluster-row { --cl-cols: 3; } }
+  @container thread (min-width: 760px) { .bubble-row.cluster-row { --cl-cols: 4; } }
   .bubble-sender { font-family: var(--font-secondary); font-size: .68rem; color: var(--pra-blue); margin-bottom: 3px; }
   .bubble-time { font-family: var(--font-secondary); font-size: .62rem; color: var(--pra-dim); margin-top: 3px; white-space: nowrap; }
   /* Inline-block (not inline) so vertical-align actually applies — a plain
