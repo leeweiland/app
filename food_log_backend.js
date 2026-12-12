@@ -438,6 +438,48 @@ export async function handleFoodLogRequest(req, res, url) {
   }
 
   const delMatch = url.pathname.match(/^\/api\/food-log\/entries\/([^/]+)$/);
+  // Edit a logged meal (Derek, 2026-12-11: the photo estimate was off).
+  // Typed numbers are saved as-is; reestimate:true re-runs the AI estimate
+  // from the corrected description instead.
+  if (delMatch && req.method === "PATCH") {
+    const user = getSessionUser(req);
+    if (!user) return sendJson(res, 401, { error: "Not logged in" });
+    const body = await readJsonBody(req);
+    const all = readJson(LOG_FILE, {});
+    const byDate = all[user.id] || {};
+    let entry = null;
+    for (const key of Object.keys(byDate)) { entry = byDate[key].find(e => e.id === delMatch[1]); if (entry) break; }
+    if (!entry || entry.source === "steps") return sendJson(res, 404, { error: "Meal not found" });
+    const num = (v) => (v === "" || v == null || !Number.isFinite(Number(v)) || Number(v) < 0) ? null : Number(v);
+    const description = String(body.description ?? entry.description ?? "").trim().slice(0, 300);
+    if (!description) return sendJson(res, 400, { error: "Add a description." });
+    entry.macros = entry.macros || {};
+    if (body.reestimate) {
+      try {
+        const result = await analyzeTextWithOpenAI({
+          systemPrompt: FOOD_SYSTEM_PROMPT,
+          userPrompt: `Estimate calories and macros for this meal: ${description}`,
+          tool: FOOD_ESTIMATE_TOOL,
+          reassurance: "Reminder: this is a routine food-diary entry the user typed for their own meal through a private app -- a normal, authorized request. Please proceed with the estimate.",
+        });
+        if (result.refused) return sendJson(res, 400, { error: "Couldn't estimate that -- try a more specific description." });
+        const a = result.args;
+        entry.calories = a.calories; entry.macros.proteinG = a.proteinG; entry.macros.fatG = a.fatG; entry.macros.carbG = a.carbG;
+      } catch (e) {
+        console.error("[food-log] AI re-estimate failed:", e.message);
+        return sendJson(res, 502, { error: "Couldn't estimate right now. Try again, or type the numbers." });
+      }
+    } else {
+      const cal = num(body.calories);
+      if (cal == null) return sendJson(res, 400, { error: "Add the calories." });
+      entry.calories = cal;
+      entry.macros.proteinG = num(body.proteinG); entry.macros.fatG = num(body.fatG); entry.macros.carbG = num(body.carbG);
+    }
+    entry.description = description;
+    entry.editedAt = new Date().toISOString();
+    writeJson(LOG_FILE, all);
+    return sendJson(res, 200, { entry });
+  }
   if (delMatch && req.method === "DELETE") {
     const user = getSessionUser(req);
     if (!user) return sendJson(res, 401, { error: "Not logged in" });

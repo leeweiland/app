@@ -1659,9 +1659,56 @@ async function loadFoodEntries() {
       ${viewingUserId ? '' : '<button class="past-scan-del" title="Delete">✕</button>'}
     </div>`).join('');
     list.querySelectorAll('.food-entry-row').forEach(row => {
-      row.querySelector('.past-scan-del')?.addEventListener('click', () => deleteFoodEntry(row.dataset.id));
+      row.querySelector('.past-scan-del')?.addEventListener('click', (ev) => { ev.stopPropagation(); deleteFoodEntry(row.dataset.id); });
+      const entry = entries.find(x => x.id === row.dataset.id);
+      if (!viewingUserId && entry && entry.source !== 'steps') { row.style.cursor = 'pointer'; row.addEventListener('click', () => openFoodEditModal(entry)); }
     });
   } catch {}
+}
+
+// Tap a meal to fix it: type the right numbers, or correct the
+// description and let the AI estimate again.
+function closeFoodEditModal() { document.getElementById('foodEditBack')?.remove(); }
+function openFoodEditModal(entry) {
+  closeFoodEditModal();
+  const back = document.createElement('div');
+  back.id = 'foodEditBack';
+  back.className = 'health-modal-back';
+  const v = (x) => x == null ? '' : Math.round(x);
+  const numField = (id, label, val) => `<div class="field" style="flex:1;min-width:0"><label class="pra-label">${label}</label><input class="pra-input" id="${id}" type="number" inputmode="decimal" min="0" value="${v(val)}" style="width:100%;box-sizing:border-box"/></div>`;
+  back.innerHTML = `<div class="health-modal">
+    <div class="pra-close-x-wrap"><button class="pra-close-x" id="foodEditClose" aria-label="Close"><svg viewBox="0 0 14 14"><path d="M2 2l10 10M12 2 2 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div>
+    <div class="pra-h2" style="margin-bottom:12px">Edit Meal</div>
+    ${entry.driveFileId ? `<img src="${mediaUrl('/api/food-log/media/' + escapeHtml(entry.driveFileId))}" style="width:100%;max-height:200px;object-fit:cover;border-radius:10px;margin-bottom:12px"/>` : ''}
+    <div class="field"><label class="pra-label">Description</label><input class="pra-input" id="foodEditDesc" value="${escapeHtml(entry.description || '')}" style="width:100%;box-sizing:border-box"/></div>
+    <button class="pra-btn pra-btn-ghost" id="foodEditAi" style="width:100%;margin:4px 0 14px">ESTIMATE AGAIN FROM DESCRIPTION</button>
+    <div style="display:flex;gap:10px">${numField('foodEditCal', 'Calories', entry.calories)}${numField('foodEditP', 'Protein g', entry.macros?.proteinG)}</div>
+    <div style="display:flex;gap:10px">${numField('foodEditF', 'Fat g', entry.macros?.fatG)}${numField('foodEditC', 'Carbs g', entry.macros?.carbG)}</div>
+    <button class="pra-btn" id="foodEditSave" style="width:100%;margin-top:14px">SAVE</button>
+    <div class="pra-muted" id="foodEditMsg" style="font-size:.82rem;margin-top:10px"></div>
+  </div>`;
+  document.body.appendChild(back);
+  back.addEventListener('click', (e) => { if (e.target === back) closeFoodEditModal(); });
+  document.getElementById('foodEditClose').onclick = closeFoodEditModal;
+  const val = (id) => document.getElementById(id).value;
+  const send = async (reestimate) => {
+    const msg = document.getElementById('foodEditMsg');
+    const btns = [document.getElementById('foodEditSave'), document.getElementById('foodEditAi')];
+    btns.forEach(b => b.disabled = true); msg.textContent = reestimate ? 'Estimating…' : 'Saving…';
+    try {
+      const r = await fetch(`/api/food-log/entries/${encodeURIComponent(entry.id)}`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ description: val('foodEditDesc'), calories: val('foodEditCal'), proteinG: val('foodEditP'), fatG: val('foodEditF'), carbG: val('foodEditC'), reestimate }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || 'Could not save. Try again.');
+      loadFoodEntries();
+      if (reestimate) { openFoodEditModal(d.entry); document.getElementById('foodEditMsg').textContent = 'New estimate saved.'; }
+      else closeFoodEditModal();
+    } catch (e) { msg.textContent = e.message; btns.forEach(b => b.disabled = false); }
+  };
+  document.getElementById('foodEditSave').onclick = () => send(false);
+  document.getElementById('foodEditAi').onclick = () => send(true);
 }
 
 // Swaps the "Enter Steps" arrow prompt for the plain "Steps" label the
