@@ -167,7 +167,7 @@ window.PRABack = (function () {
     if (window.PRAFeed) return Promise.resolve();
     if (!feedPromise) feedPromise = new Promise((resolve, reject) => {
       const sc = document.createElement('script');
-      sc.src = '/chat-app/feed.js?v=2';
+      sc.src = '/chat-app/feed.js?v=3';
       sc.onload = () => resolve();
       sc.onerror = () => { feedPromise = null; reject(new Error('feed.js failed to load')); };
       document.body.appendChild(sc);
@@ -974,9 +974,9 @@ window.PRABack = (function () {
     if (!document.getElementById('pra-icon-tips-js')) {
       const it = document.createElement('script'); it.id = 'pra-icon-tips-js'; it.src = '/chat-app/icon-tips.js?v=1'; document.body.appendChild(it);
     }
-    // Videos feed (feed.js): opens by itself on app open for students once
-    // Quick Start is done, while their Feed switch is on.
-    if (myId && ['online', 'gym', 'trainee'].includes(myRole) && !(myAccess && myAccess.videos === false)) loadFeed().then(() => window.PRAFeed && window.PRAFeed.autoOpen()).catch(() => {});
+    // Videos feed (feed.js): opens by itself on app open for everyone
+    // (staff too) once Quick Start is done, while their Feed switch is on.
+    if (myId && !(myAccess && myAccess.videos === false)) loadFeed().then(() => window.PRAFeed && window.PRAFeed.autoOpen()).catch(() => {});
     // Quick Start (tutorial.js): who gets it is set in Admin Panel > Quick Start.
     if (myId && !document.getElementById('pra-tutorial-js')) {
       window.PRA_QS_PROMISE = fetch('/api/chat/quickstart').then(r => r.ok ? r.json() : null).catch(() => null);

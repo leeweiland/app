@@ -66,10 +66,25 @@
 /* On phones YouTube draws its own Shorts buttons, like count and channel
    over the edges of a Short. The player is made bigger than the frame so
    those edges sit outside it (the video zooms in a little). */
-#pra-feed .pf-slide.short .pf-frame { overflow: hidden; }
+#pra-feed .pf-frame { overflow: hidden; }
+/* YouTube's own title / "More videos" / logo sit along the top and bottom
+   edges when it starts or pauses: those edges are pushed outside the frame. */
+#pra-feed .pf-frame iframe { inset: -12%; width: 124%; height: 124%; }
 @media (max-width: 700px) and (pointer: coarse) { #pra-feed .pf-slide.short .pf-frame iframe { inset: -16%; width: 132%; height: 132%; } }
 /* Shorts: taps land here (pause / double-tap heart) instead of on YouTube. */
 #pra-feed .pf-tap { position: absolute; inset: 0; z-index: 1; }
+/* The chat player's bar (chat.html .vc): thin white track, blue fill, small glowing knob. */
+#pra-feed .pf-vc { position: absolute; left: 10px; right: 10px; bottom: 6px; z-index: 3; transition: opacity .3s; }
+#pra-feed .pf-slide:not(.cur) .pf-vc { display: none; }
+#pra-feed .pf-vc.vc-hidden { opacity: 0; }
+#pra-feed .vc-track { position: relative; height: 30px; cursor: pointer; touch-action: none; }
+#pra-feed .vc-track::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 4px; margin-top: -2px; border-radius: 2px; background: rgba(255,255,255,.35); box-shadow: 0 0 3px rgba(0,0,0,.5); }
+#pra-feed .vc-fill { position: absolute; left: 0; top: 50%; height: 4px; margin-top: -2px; width: 0; border-radius: 2px; background: #009bff; }
+#pra-feed .vc-knob { position: absolute; top: 50%; left: 0; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; background: #fff; box-shadow: 0 0 6px 1px rgba(255,255,255,.75); }
+#pra-feed .pf-tip { display: none; position: absolute; bottom: 26px; transform: translateX(-50%); background: rgba(0,0,0,.75); color: #fff; font-size: .72rem; padding: 2px 6px; border-radius: 6px; white-space: nowrap; pointer-events: none; }
+#pra-feed .pf-flash { position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; background: rgba(0,0,0,.45); box-shadow: 0 0 18px rgba(0,155,255,.6); display: flex; align-items: center; justify-content: center; z-index: 3; pointer-events: none; animation: pfFlash .65s ease-out forwards; }
+#pra-feed .pf-flash svg { width: 22px; height: 26px; }
+@keyframes pfFlash { 0% { transform: scale(.7); opacity: 0; } 25% { transform: scale(1); opacity: 1; } 100% { transform: scale(1.15); opacity: 0; } }
 #pra-feed .pf-rail { position: absolute; right: 8px; bottom: calc(env(safe-area-inset-bottom, 0px) + 96px); display: flex; flex-direction: column; gap: 16px; align-items: center; z-index: 2; }
 #pra-feed .pf-act { background: none; border: none; color: #fff; display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer; font: inherit; font-size: .7rem; padding: 0; text-shadow: 0 1px 3px rgba(0,0,0,.7); }
 #pra-feed .pf-act .ic { width: 46px; height: 46px; border-radius: 50%; background: rgba(0,0,0,.35); display: flex; align-items: center; justify-content: center; }
@@ -80,13 +95,14 @@
 #pra-feed .pf-act.snd .m { display: none; }
 #pra-feed.muted .pf-act.snd .m { display: inline; }
 #pra-feed.muted .pf-act.snd .w { display: none; }
-#pra-feed .pf-info { position: absolute; left: 0; right: 0; bottom: 0; padding: 50px 74px calc(env(safe-area-inset-bottom, 0px) + 22px) 14px; background: linear-gradient(transparent, rgba(0,0,0,.75)); z-index: 2; pointer-events: none; }
+#pra-feed .pf-info { position: absolute; left: 0; right: 0; bottom: 0; padding: 50px 74px calc(env(safe-area-inset-bottom, 0px) + 40px) 14px; background: linear-gradient(transparent, rgba(0,0,0,.75)); z-index: 2; pointer-events: none; }
 #pra-feed .pf-info .t { font-size: .95rem; font-weight: 600; line-height: 1.35; text-shadow: 0 1px 3px rgba(0,0,0,.8); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 #pra-feed .pf-info .b { font-size: .72rem; color: #cfd6dc; margin-top: 4px; }
 @media (min-width: 700px) { #pra-feed .pf-slide.short .pf-info { padding-right: 14px; } }
 #pra-feed .pf-slide.long .pf-info { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 22px); }
+#pra-feed .pf-slide.short .pf-vc { bottom: calc(env(safe-area-inset-bottom, 0px) + 6px); }
 #pra-feed .pf-pause { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; pointer-events: none; z-index: 1; }
-#pra-feed .pf-slide.paused .pf-pause { display: flex; }
+#pra-feed .pf-slide.paused.cur .pf-pause { display: flex; }
 #pra-feed .pf-pause span { width: 70px; height: 70px; border-radius: 50%; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; }
 #pra-feed .pf-pause svg { width: 26px; height: 30px; margin-left: 5px; }
 #pra-feed .pf-burst { position: absolute; left: 50%; top: 50%; width: 110px; height: 110px; margin: -55px 0 0 -55px; z-index: 3; pointer-events: none; animation: pfBurst .8s ease-out forwards; }
@@ -121,35 +137,154 @@
   function isOn() { try { return localStorage.getItem(ON_KEY) !== '0'; } catch { return true; } }
   function setOn(on) { try { localStorage.setItem(ON_KEY, on ? '1' : '0'); } catch {} }
 
-  // ── YouTube player (one at a time, on the slide on screen) ─────────────
-  function ytCmd(func, args) {
-    const f = scroller?.querySelector('.pf-slide.cur iframe');
-    try { f?.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args: args || [] }), '*'); } catch {}
+  // ── Player (one at a time, on the slide on screen) ──────────────────
+  // The video comes from YouTube (IFrame API, its own controls off), but
+  // everything you touch is ours, like the chat's video player: tap to
+  // pause/play, double-tap to heart, the blue scrub bar with the glowing
+  // knob that fades out while it plays.
+  let player = null, tick = null, ytReady = null, hideTimer = null;
+  function loadYT() {
+    if (window.YT && window.YT.Player) return Promise.resolve();
+    if (!ytReady) ytReady = new Promise((res) => {
+      const prev = window.onYouTubeIframeAPIReady;
+      window.onYouTubeIframeAPIReady = () => { try { prev && prev(); } catch {} res(); };
+      const sc = document.createElement('script');
+      sc.src = 'https://www.youtube.com/iframe_api';
+      document.head.appendChild(sc);
+    });
+    return ytReady;
   }
-  function embedUrl(v) {
-    const id = encodeURIComponent(v.id);
-    const short = v.kind === 'short';
-    return `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&playsinline=1&rel=0&modestbranding=1&enablejsapi=1&mute=${muted ? 1 : 0}` +
-      (short ? `&controls=0&loop=1&playlist=${id}` : '&controls=1') + '&origin=' + encodeURIComponent(location.origin);
+  const curSlide = () => scroller?.querySelector('.pf-slide.cur');
+  function destroyPlayer() {
+    clearInterval(tick); tick = null; clearTimeout(hideTimer);
+    if (player) { try { player.destroy(); } catch {} player = null; }
+    scroller?.querySelectorAll('.pf-frame iframe').forEach(f => f.remove());
   }
-  function playSlide(i) {
+  const fmt = (t) => { t = Math.max(0, Math.floor(t || 0)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
+  function drawBar(slide, frac) {
+    const f = Math.max(0, Math.min(1, frac || 0)) * 100 + '%';
+    const fill = slide.querySelector('.vc-fill'), knob = slide.querySelector('.vc-knob');
+    if (fill) fill.style.width = f;
+    if (knob) knob.style.left = f;
+  }
+  function showBar(slide, autoHide) {
+    const bar = slide.querySelector('.pf-vc');
+    if (!bar) return;
+    bar.classList.remove('vc-hidden');
+    clearTimeout(hideTimer);
+    if (autoHide) hideTimer = setTimeout(() => { if (!slide.classList.contains('paused') && !slide._dragging) bar.classList.add('vc-hidden'); }, 2000);
+  }
+  async function playSlide(i) {
     if (!scroller || i === current) return;
-    const prev = scroller.querySelector('.pf-slide.cur');
-    if (prev) { prev.classList.remove('cur', 'paused'); prev.querySelector('iframe')?.remove(); }
+    const prev = curSlide();
+    if (prev) prev.classList.remove('cur', 'paused');
+    destroyPlayer();
     const slide = scroller.querySelector(`.pf-slide[data-i="${i}"]`);
     const v = activeList()[i];
     if (!slide || !v) return;
     current = i;
     slide.classList.add('cur');
-    slide.querySelector('.pf-frame').insertAdjacentHTML('beforeend',
-      `<iframe src="${embedUrl(v)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`);
+    drawBar(slide, 0);
     if (mode === 'feed') feedIndex = i;
     if (rendered < activeList().length && i >= rendered - 5) renderMore();
+    try { await loadYT(); } catch { return; }
+    if (!root || current !== i || !slide.isConnected) return;
+    const host = document.createElement('div');
+    slide.querySelector('.pf-frame').insertBefore(host, slide.querySelector('.pf-tap'));
+    const short = v.kind === 'short';
+    const p = new YT.Player(host, {
+      videoId: v.id,
+      host: 'https://www.youtube-nocookie.com',
+      playerVars: { autoplay: 1, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3, modestbranding: 1, playsinline: 1, rel: 0, cc_load_policy: 0, mute: muted ? 1 : 0, origin: location.origin },
+      events: {
+        onReady: () => {
+          if (player !== p) return;
+          try { muted ? p.mute() : p.unMute(); p.playVideo(); } catch {}
+          tick = setInterval(() => {
+            if (player !== p || slide._dragging) return;
+            try { const d = p.getDuration(); if (d) drawBar(slide, p.getCurrentTime() / d); } catch {}
+          }, 200);
+          // Sound blocked without a tap: play silently instead.
+          setTimeout(() => {
+            if (player !== p || muted) return;
+            try { if (p.getPlayerState() !== 1 && !slide.classList.contains('paused')) { muted = true; root.classList.add('muted'); p.mute(); p.playVideo(); } } catch {}
+          }, 1800);
+        },
+        onStateChange: (e) => {
+          if (player !== p) return;
+          if (e.data === 1) { slide.classList.remove('paused'); showBar(slide, true); }
+          else if (e.data === 2) { slide.classList.add('paused'); showBar(slide, false); }
+          else if (e.data === 0) {
+            if (short) { try { p.seekTo(0, true); p.playVideo(); } catch {} }
+            else nextSlide();
+          }
+        },
+      },
+    });
+    player = p;
+  }
+  function nextSlide() {
+    if (!scroller || current + 1 >= activeList().length) return;
+    scroller.scrollTo({ top: (current + 1) * scroller.clientHeight, behavior: 'smooth' });
   }
   function stopPlayer() {
-    scroller?.querySelectorAll('iframe').forEach(f => f.remove());
-    scroller?.querySelector('.pf-slide.cur')?.classList.remove('cur');
+    destroyPlayer();
+    curSlide()?.classList.remove('cur', 'paused');
     current = -1;
+  }
+  function togglePlay(slide) {
+    if (!player) return;
+    const pausing = !slide.classList.contains('paused');
+    slide.classList.toggle('paused', pausing);
+    try { pausing ? player.pauseVideo() : player.playVideo(); } catch {}
+    flash(slide, pausing);
+    showBar(slide, !pausing);
+  }
+  function flash(slide, paused) {
+    const f = document.createElement('div');
+    f.className = 'pf-flash';
+    f.innerHTML = paused ? '<svg viewBox="0 0 12 14"><rect x="1" y="1" width="3.5" height="12" rx="1" fill="#fff"/><rect x="7.5" y="1" width="3.5" height="12" rx="1" fill="#fff"/></svg>' : '<svg viewBox="0 0 12 14"><path d="M2 1l9 6-9 6z" fill="#fff"/></svg>';
+    slide.querySelector('.pf-frame').appendChild(f);
+    setTimeout(() => f.remove(), 650);
+  }
+  // Scrub bar: drag (or tap) anywhere on it; the time shows over the knob.
+  function wireScrub() {
+    scroller.addEventListener('pointerdown', (e) => {
+      const track = e.target.closest('.vc-track');
+      if (!track) return;
+      const slide = track.closest('.pf-slide');
+      if (!slide.classList.contains('cur') || !player) return;
+      e.preventDefault();
+      track.setPointerCapture?.(e.pointerId);
+      slide._dragging = true;
+      showBar(slide, false);
+      const tip = track.querySelector('.pf-tip');
+      let dur = 0; try { dur = player.getDuration() || 0; } catch {}
+      let frac = 0;
+      const at = (ev) => {
+        const r = track.getBoundingClientRect();
+        frac = Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width));
+        drawBar(slide, frac);
+        tip.textContent = fmt(frac * dur);
+        tip.style.display = 'block';
+        const half = tip.offsetWidth / 2;
+        tip.style.left = Math.max(half, Math.min(r.width - half, frac * r.width)) + 'px';
+      };
+      at(e);
+      const move = (ev) => at(ev);
+      const up = () => {
+        track.removeEventListener('pointermove', move);
+        track.removeEventListener('pointerup', up);
+        track.removeEventListener('pointercancel', up);
+        tip.style.display = 'none';
+        slide._dragging = false;
+        try { player.seekTo(frac * dur, true); } catch {}
+        showBar(slide, !slide.classList.contains('paused'));
+      };
+      track.addEventListener('pointermove', move);
+      track.addEventListener('pointerup', up);
+      track.addEventListener('pointercancel', up);
+    });
   }
 
   // ── Lists ───────────────────────────────────────────────────────────────
@@ -171,7 +306,7 @@
     }
     return `<div class="pf-top">
       <div class="pf-toggle ${isOn() ? 'on' : ''}" role="switch" aria-checked="${isOn()}" title="Feed on / off"><span class="pf-switch"></span><span>Feed</span></div>
-      <div class="pf-kind"><button data-k="short" class="${kind === 'short' ? 'on' : ''}">Shorts</button><button data-k="long" class="${kind === 'long' ? 'on' : ''}">Long</button></div>
+      <div class="pf-kind"><button data-k="short" class="${kind === 'short' ? 'on' : ''}">Shorts</button><button data-k="long" class="${kind === 'long' ? 'on' : ''}">Longs</button></div>
       <span class="pf-sp"></span>
       <button class="pf-btn pf-sbtn" aria-label="Search">${SVG.search}</button>
       <button class="pf-btn pf-saved-btn" aria-label="Saved" title="Saved">${SVG.savedIc}</button>
@@ -230,7 +365,7 @@
     // Title bottom left: on the video itself for Shorts, under it for long ones.
     const info = `<div class="pf-info"><div class="t">${esc(v.title)}</div>${v.brandName ? `<div class="b">${esc(v.brandName)}</div>` : ''}</div>`;
     return `<div class="pf-slide ${v.kind === 'short' ? 'short' : 'long'}" data-i="${i}">
-      <div class="pf-frame">${thumbHtml(v)}${v.kind === 'short' ? '<div class="pf-tap"></div>' + info : ''}</div>
+      <div class="pf-frame">${thumbHtml(v)}<div class="pf-tap"></div>${v.kind === 'short' ? info : ''}<div class="pf-vc"><div class="vc-track"><div class="vc-fill"></div><div class="vc-knob"></div><div class="pf-tip"></div></div></div></div>
       <div class="pf-pause"><span><svg viewBox="0 0 10 12"><path d="M0 0l10 6-10 6z" fill="#fff"/></svg></span></div>
       <div class="pf-rail">
         <button class="pf-act heart ${me.liked.has(v.id) ? 'liked' : ''}" aria-label="Heart"><span class="ic">${SVG.heart}</span></button>
@@ -261,6 +396,7 @@
     io = new IntersectionObserver((entries) => {
       for (const en of entries) if (en.isIntersecting) playSlide(Number(en.target.dataset.i));
     }, { root: scroller, threshold: 0.6 });
+    if (!scroller._scrub) { scroller._scrub = true; wireScrub(); }
     renderMore(Math.max(BATCH, startIndex + 3));
     scroller.scrollTop = 0;
     if (startIndex > 0) requestAnimationFrame(() => { scroller.scrollTop = startIndex * scroller.clientHeight; });
@@ -285,11 +421,11 @@
     if (e.target.closest('.bm')) return toggleSave(slide, v);
     if (e.target.closest('.snd')) {
       muted = !muted; root.classList.toggle('muted', muted);
-      ytCmd(muted ? 'mute' : 'unMute');
+      try { muted ? player?.mute() : player?.unMute(); } catch {}
       return;
     }
     if (!e.target.closest('.pf-tap')) return;
-    // Shorts: single tap = pause/play, double tap = heart.
+    // Single tap = pause/play, double tap = heart.
     const now = Date.now();
     if (slide._lastTap && now - slide._lastTap < 300) {
       clearTimeout(slide._tapTimer); slide._lastTap = 0;
@@ -300,8 +436,7 @@
     slide._lastTap = now;
     slide._tapTimer = setTimeout(() => {
       if (!slide.classList.contains('cur')) return playSlide(Number(slide.dataset.i));
-      const paused = slide.classList.toggle('paused');
-      ytCmd(paused ? 'pauseVideo' : 'playVideo');
+      togglePlay(slide);
     }, 260);
   }
   function burst(slide) {
