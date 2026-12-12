@@ -160,6 +160,20 @@ window.PRABack = (function () {
   // stale code (a stuck permission bug, a fixed data bug, etc.) until
   // someone thinks to force-quit/refresh it.
   let pageBootId = null;
+  // feed.js, loaded once on first use (Feed button or the app-open check).
+  let feedPromise = null;
+  function loadFeed() {
+    if (window.PRAFeed) return Promise.resolve();
+    if (!feedPromise) feedPromise = new Promise((resolve, reject) => {
+      const sc = document.createElement('script');
+      sc.src = '/chat-app/feed.js?v=1';
+      sc.onload = () => resolve();
+      sc.onerror = () => { feedPromise = null; reject(new Error('feed.js failed to load')); };
+      document.body.appendChild(sc);
+    });
+    return feedPromise;
+  }
+
   async function watchForNewDeploy() {
     try {
       const r = await fetch('/api/app-boot-id', { cache: 'no-store' });
@@ -560,6 +574,8 @@ window.PRABack = (function () {
     { href: '/chat-app/calendar.html', name: 'Calendar', title: 'Calendar', staffOnly: true },
     { selfProtocol: true, name: 'Train', title: 'My Training Protocol', trainee: true },
     { href: '/chat-app/moves-dictionary.html', name: 'Videos', title: 'Powerbatics Training Videos' },
+    // Feed (2026-12-12): full-screen Shorts-style feed of everyone's moves (feed.js).
+    { feed: true, name: 'Feed', title: 'Feed' },
     { href: '/chat-app/admin-panel.html', name: 'Admin', title: 'Admin panel', adminOnly: true },
     { href: '/chat-app/profile.html', name: 'Profile', title: 'My profile', trainee: true },
   ];
@@ -957,6 +973,9 @@ window.PRABack = (function () {
     if (!document.getElementById('pra-icon-tips-js')) {
       const it = document.createElement('script'); it.id = 'pra-icon-tips-js'; it.src = '/chat-app/icon-tips.js?v=1'; document.body.appendChild(it);
     }
+    // Feed (feed.js): opens by itself on app open for students once Quick
+    // Start is done, unless they turned "Open on start" off in the feed.
+    if (myId && ['online', 'gym'].includes(myRole)) loadFeed().then(() => window.PRAFeed && window.PRAFeed.autoOpen()).catch(() => {});
     // Quick Start (tutorial.js): who gets it is set in Admin Panel > Quick Start.
     if (myId && !document.getElementById('pra-tutorial-js')) {
       window.PRA_QS_PROMISE = fetch('/api/chat/quickstart').then(r => r.ok ? r.json() : null).catch(() => null);
@@ -992,6 +1011,16 @@ window.PRABack = (function () {
       // who's logged in (shouldn't happen in practice, this bar only ever
       // renders on already-authenticated pages).
       if (item.selfProtocol && !myId) return;
+      if (item.feed) {
+        const b = document.createElement('a');
+        b.className = 'cah-icon';
+        b.href = '#';
+        b.title = item.title;
+        b.textContent = item.name;
+        b.addEventListener('click', (e) => { e.preventDefault(); loadFeed().then(() => window.PRAFeed && window.PRAFeed.open()); });
+        icons.appendChild(b);
+        return;
+      }
       const href = item.selfProtocol ? `/chat-app/training-protocol.html?userId=${myId}` : item.href;
       const isActive = item.selfProtocol
         ? (path === '/chat-app/training-protocol.html' && location.search === `?userId=${myId}`)

@@ -492,7 +492,7 @@
   .schedule-status-fail { color: #ff3b3b; }
   .gym-slot-btn.on { background: var(--pra-blue); border-color: var(--pra-blue); color: #fff; }
   .thread-body-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
-  .thread-body { flex: 1; overflow-y: auto; padding: 18px 20px; display: flex; flex-direction: column; gap: 4px; }
+  .thread-body { flex: 1; overflow-y: auto; padding: 16px 10px; display: flex; flex-direction: column; gap: 4px; container: thread / inline-size; }
 
   /* Floating "jump to bottom" pill — positioned within .thread-body-wrap
      rather than .thread-body itself, since an absolutely positioned
@@ -547,6 +547,19 @@
   .msg-grid-play { position: absolute; left: 6px; bottom: 6px; width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,.6); background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; pointer-events: none; }
   .msg-grid-play svg { width: 9px; height: 11px; margin-left: 2px; }
   .msg-grid-more { position: absolute; inset: 0; background: rgba(0,0,0,0.55); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 1.3rem; font-weight: 700; }
+  /* Back-to-back photos/videos from one person (groupMessagesForRender):
+     the cluster fills the panel, with a wider gap on the side away from the
+     sender so you can still tell whose it is. 2 across on a phone, 3 / 4 on
+     wider panels, more rows below. */
+  .bubble-row.cluster-row { max-width: none; width: calc(100% - 44px); }
+  .bubble-row.cluster-row > div { width: 100%; min-width: 0; }
+  .bubble-row.cluster-row .bubble.media.cluster { width: 100%; box-sizing: border-box; }
+  .msg-grid.msg-cluster { width: 100%; grid-template-columns: repeat(2, 1fr); gap: 4px; border-radius: 10px; }
+  .msg-cluster .msg-grid-item { aspect-ratio: 1; overflow: hidden; background: rgba(255,255,255,0.04); }
+  .msg-cluster .msg-grid-item img, .msg-cluster .msg-grid-item video, .bubble.media .msg-cluster .msg-grid-item img[data-src] { width: 100%; height: 100%; object-fit: cover; }
+  .msg-cluster .msg-grid-item .vid-processing { width: 100%; height: 100%; }
+  @container thread (min-width: 520px) { .msg-cluster.n3, .msg-cluster.n4 { grid-template-columns: repeat(3, 1fr); } }
+  @container thread (min-width: 760px) { .msg-cluster.n4 { grid-template-columns: repeat(4, 1fr); } }
   .bubble-sender { font-family: var(--font-secondary); font-size: .68rem; color: var(--pra-blue); margin-bottom: 3px; }
   .bubble-time { font-family: var(--font-secondary); font-size: .62rem; color: var(--pra-dim); margin-top: 3px; white-space: nowrap; }
   /* Inline-block (not inline) so vertical-align actually applies — a plain
@@ -1352,7 +1365,9 @@
     .chat-shell.thread-open .sidebar { display: none; }
     .chat-shell:not(.thread-open) .main { display: none; }
     .back-btn { display: inline-flex; }
-    .bubble-row { max-width: 82%; }
+    .bubble-row { max-width: 86%; }
+    .thread-body { padding-left: 6px; padding-right: 6px; }
+    .bubble-row.cluster-row { width: calc(100% - 32px); }
     .picker-panel { width: calc(100cqi - 32px); left: 8px; }
   }
   /* Levels modal's chip cards — same visual language/pattern as the
@@ -5018,21 +5033,31 @@ function mediaCaptionHtml(m, convo) {
   return `<div class="media-caption" data-text="${escapeHtml(m.text)}">${linkifyUrls(linkifyMentions(escapeHtml(m.text), convo))}</div>`;
 }
 function vMediaSrc(m) { return `/api/chat/media/${m.driveFileId}` + (m.posterFileId ? `?p=${encodeURIComponent(m.posterFileId)}` : ''); }
+// Lee 2026-12-12: photos/videos one person sends back to back show as one
+// cluster that fills the panel width (2 across on a phone, up to 4 on wider
+// screens, more rows below) so a batch reads as a batch -- every item shown,
+// never the old WhatsApp "+N" grid. A reply, forward or video-notes reply
+// stays its own bubble; a typed caption ends the cluster (shown under it).
+const CLUSTER_GAP_MS = 10 * 60 * 1000;
+function clusterable(m) {
+  return (m.type === 'image' || m.type === 'video') && !m.replyToId && !m.forwarded && !m.videoNotes?.length && (m.type === 'image' || m.driveFileId || !m.text);
+}
 function groupMessagesForRender(messages) {
   const groups = [];
   let i = 0;
   while (i < messages.length) {
     const m = messages[i];
-    // Lee 2026-12-07: no more grids -- every file in a multi-upload is its own bubble.
-    if (false && m.feedGroupId) {
-      let j = i + 1;
-      while (j < messages.length && messages[j].feedGroupId === m.feedGroupId) j++;
-      groups.push(messages.slice(i, j));
-      i = j;
-    } else {
-      groups.push([m]);
-      i++;
+    let j = i + 1;
+    if (clusterable(m) && !m.text) {
+      while (j < messages.length) {
+        const n = messages[j], prev = messages[j - 1];
+        if (!clusterable(n) || n.senderId !== m.senderId || new Date(n.createdAt) - new Date(prev.createdAt) > CLUSTER_GAP_MS) break;
+        j++;
+        if (n.text) break; // caption closes the cluster
+      }
     }
+    groups.push(messages.slice(i, j));
+    i = j;
   }
   return groups;
 }
@@ -5059,8 +5084,10 @@ function renderMessages(messages, forceScrollDown) {
     // if nothing that actually renders differently changed" idea as the
     // rebuild-skip itself.
     if (group.length > 1) {
-      const key = group[0].feedGroupId;
-      const json = JSON.stringify(group.map(({ reactions, status, ...s }) => s));
+      // Cluster rows are rebuilt on reactions/receipts too (they hold only
+      // thumbnails, nothing playing), so their chips and ticks stay current.
+      const key = 'cl:' + group[0].id;
+      const json = JSON.stringify(group);
       const existing = existingByMid.get(key);
       if (existing && existing.dataset.json === json) return existing;
       const wrap = document.createElement('div');
@@ -5516,13 +5543,12 @@ function renderGridBubble(group, convo) {
   const mine = first.senderId === me.id;
   const sender = convo?.participants.find(p => p.id === first.senderId);
   const senderLabel = (!mine && convo?.type === 'group' && sender) ? `<div class="bubble-sender">${sender.first}</div>` : '';
-  const visible = group.slice(0, 4);
-  const extra = group.length - visible.length;
-  const cellsHtml = visible.map((m, i) => msgGridCellHtml(m, (i === visible.length - 1 && extra > 0) ? extra : 0)).join('');
+  const cellsHtml = group.map(m => msgGridCellHtml(m, 0)).join('');
   const time = bubbleTimeStr(last.createdAt);
-  return `<div class="bubble-row ${mine ? 'mine' : ''}" data-mid="${first.feedGroupId}">
+  const n = group.length >= 4 ? 'n4' : 'n' + group.length;
+  return `<div class="bubble-row cluster-row ${mine ? 'mine' : ''}" data-mid="cl:${first.id}">
     <div>
-      <div class="bubble-wrap"><div class="bubble media">${senderLabel}<div class="msg-grid" data-group-ids="${group.map(m => m.id).join(',')}">${cellsHtml}</div></div></div>
+      <div class="bubble-wrap"><div class="bubble media cluster">${senderLabel}<div class="msg-grid msg-cluster ${n}" data-group-ids="${group.map(m => m.id).join(',')}">${cellsHtml}</div>${mediaCaptionHtml(last, convo)}</div></div>
       ${group.map(m => { const c = renderReactionChips(m); return c ? `<div data-chip-mid="${m.id}">${c}</div>` : ''; }).join('')}
       <div class="bubble-time" style="text-align:${mine ? 'right' : 'left'}">${time}${readReceiptTicksHtml(last, mine)}</div>
     </div>
