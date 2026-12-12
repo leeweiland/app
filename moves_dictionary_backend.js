@@ -142,6 +142,27 @@ function sendJson(res, status, obj) {
 // videos, cached with the list). Never polled in the background.
 const YT_FEED_TTL = 3 * 60 * 60 * 1000;
 let ytFeedCache = null, ytFeedAt = 0, ytFeedLoading = null;
+// Kept on the volume too, so a restart (deploy) serves the list instantly
+// instead of making the first person wait for ~40 YouTube API calls.
+const YT_FEED_FILE = join(DATA_DIR, "yt_feed_cache.json");
+try { if (existsSync(YT_FEED_FILE)) { const d = JSON.parse(readFileSync(YT_FEED_FILE, "utf8")); if (Array.isArray(d.videos) && d.videos.length) { ytFeedCache = d.videos; ytFeedAt = d.at || 0; } } } catch (e) { console.error("[youtube feed cache]", e.message); }
+function refreshYtFeed() {
+  ytFeedLoading = ytFeedLoading || fetchChannelFeed()
+    .then(v => { ytFeedCache = v; ytFeedAt = Date.now(); try { writeFileSync(YT_FEED_FILE, JSON.stringify({ at: ytFeedAt, videos: v })); } catch {} })
+    .catch(e => { console.error("[youtube feed]", e.message); })
+    .finally(() => { ytFeedLoading = null; });
+  return ytFeedLoading;
+}
+function sendGzJson(req, res, body) {
+  if (/gzip/.test(String(req.headers["accept-encoding"] || ""))) {
+    res.writeHead(200, { "Content-Type": "application/json", "Content-Encoding": "gzip", "Vary": "Accept-Encoding", "Cache-Control": "no-store" });
+    res.end(gzipSync(body));
+  } else {
+    res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+    res.end(body);
+  }
+  return true;
+}
 async function fetchViews(ids) {
   const key = process.env.YOUTUBE_API_KEY;
   const views = new Map();
@@ -217,13 +238,18 @@ function transcriptMatches(q) {
 export async function handleMovesDictionaryRequest(req, res, url) {
   const p = url.pathname;
 
+  // The Videos feed's list (feed.js), trimmed to what it shows:
+  // [id, "s"|"l", title, brandName, width/height, publishedAt]. ~1/3 the size.
+  if (req.method === "GET" && p === "/api/moves-dictionary/feed-list") {
+    if (!ytFeedCache || Date.now() - ytFeedAt > YT_FEED_TTL) { const w = refreshYtFeed(); if (!ytFeedCache) await w; }
+    if (!ytFeedCache) return sendJson(res, 502, { error: "Couldn't load the videos right now." });
+    return sendGzJson(req, res, JSON.stringify({ v: ytFeedCache.map(v => [v.id, v.kind === "short" ? "s" : "l", v.title, v.brandName || "", v.ar || 0, (v.publishedAt || "").slice(0, 19)]) }));
+  }
+
   if (req.method === "GET" && p === "/api/moves-dictionary/youtube") {
     if (!ytFeedCache || Date.now() - ytFeedAt > YT_FEED_TTL) {
-      ytFeedLoading = ytFeedLoading || fetchChannelFeed()
-        .then(v => { ytFeedCache = v; ytFeedAt = Date.now(); })
-        .catch(e => { console.error("[youtube feed]", e.message); })
-        .finally(() => { ytFeedLoading = null; });
-      if (!ytFeedCache) await ytFeedLoading;
+      const w = refreshYtFeed();
+      if (!ytFeedCache) await w;
     }
     if (!ytFeedCache) return sendJson(res, 502, { error: "Couldn't load the videos right now." });
     const have = loadTranscripts();

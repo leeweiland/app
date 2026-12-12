@@ -71,7 +71,8 @@
 #pra-feed .pf-slide.short .pf-frame { height: 100%; aspect-ratio: var(--ar, 9 / 16); max-width: 100%; }
 #pra-feed .pf-slide.long .pf-frame { width: 100%; aspect-ratio: var(--ar, 16 / 9); max-height: 100%; }
 #pra-feed .pf-frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
-#pra-feed .pf-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+#pra-feed .pf-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; opacity: 0; }
+#pra-feed .pf-slide.live .pf-frame iframe { opacity: 1; }
 /* On phones YouTube draws its own Shorts buttons, like count and channel
    over the edges of a Short. The player is made bigger than the frame so
    those edges sit outside it (the video zooms in a little). */
@@ -168,7 +169,7 @@
   function destroyPlayer() {
     clearInterval(tick); tick = null; clearTimeout(hideTimer);
     if (player) { try { player.destroy(); } catch {} player = null; }
-    scroller?.querySelectorAll('.pf-frame iframe').forEach(f => f.remove());
+    scroller?.querySelectorAll('.pf-frame iframe').forEach(f => { if (!ahead || !ahead.slide.contains(f)) f.remove(); });
   }
   const fmt = (t) => { t = Math.max(0, Math.floor(t || 0)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
   function drawBar(slide, frac) {
@@ -184,10 +185,72 @@
     clearTimeout(hideTimer);
     if (autoHide) hideTimer = setTimeout(() => { if (!slide.classList.contains('paused') && !slide._dragging) bar.classList.add('vc-hidden'); }, 2000);
   }
+  // The next video's player is made ahead of time (loaded, not playing), so
+  // a swipe starts it instantly. Players stay invisible until they're really
+  // playing, so YouTube's loading screen never shows -- the thumbnail does.
+  let ahead = null; // { i, p, slide }
+  function makePlayer(slide, v, autoplay) {
+    const host = document.createElement('div');
+    slide.querySelector('.pf-frame').insertBefore(host, slide.querySelector('.pf-tap'));
+    const short = v.kind === 'short';
+    const p = new YT.Player(host, {
+      videoId: v.id,
+      host: 'https://www.youtube-nocookie.com',
+      playerVars: { autoplay: autoplay ? 1 : 0, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3, modestbranding: 1, playsinline: 1, rel: 0, cc_load_policy: 0, mute: (muted || !autoplay) ? 1 : 0, origin: location.origin },
+      events: {
+        onReady: () => {
+          p._ready = true;
+          if (player === p) startPlayback(p, slide);
+          // Made ahead: start it silently so YouTube buffers it, then hold it at 0.
+          else if (!autoplay) { try { p.mute(); p.playVideo(); } catch {} }
+        },
+        onStateChange: (e) => {
+          if (player !== p) {
+            if (!autoplay && e.data === 1 && !p._held) { p._held = true; try { p.pauseVideo(); p.seekTo(0, true); } catch {} }
+            return;
+          }
+          if (e.data === 1) { slide.classList.remove('paused'); slide.classList.add('live'); showBar(slide, true); preloadNext(); }
+          else if (e.data === 2) { slide.classList.add('paused'); showBar(slide, false); }
+          else if (e.data === 0) {
+            if (short) { try { p.seekTo(0, true); p.playVideo(); } catch {} }
+            else nextSlide();
+          }
+        },
+      },
+    });
+    return p;
+  }
+  function startPlayback(p, slide) {
+    try { muted ? p.mute() : p.unMute(); p.playVideo(); } catch {}
+    clearInterval(tick);
+    tick = setInterval(() => {
+      if (player !== p || slide._dragging) return;
+      try { const d = p.getDuration(); if (d) drawBar(slide, p.getCurrentTime() / d); } catch {}
+    }, 200);
+    // Sound blocked without a tap: play silently instead (their setting stays on).
+    setTimeout(() => {
+      if (player !== p || muted) return;
+      try { if (p.getPlayerState() !== 1 && !slide.classList.contains('paused')) { muted = true; root.classList.add('muted'); p.mute(); p.playVideo(); } } catch {}
+    }, 1500);
+  }
+  function dropAhead() {
+    if (!ahead) return;
+    try { ahead.p.destroy(); } catch {}
+    ahead.slide.querySelectorAll('.pf-frame iframe').forEach(f => f.remove());
+    ahead = null;
+  }
+  function preloadNext() {
+    const i = current + 1, L = activeList();
+    if (!scroller || !L[i] || (ahead && ahead.i === i) || !(window.YT && YT.Player)) return;
+    dropAhead();
+    const slide = scroller.querySelector(`.pf-slide[data-i="${i}"]`);
+    if (!slide) return;
+    ahead = { i, slide, p: makePlayer(slide, L[i], false) };
+  }
   async function playSlide(i) {
     if (!scroller || i === current) return;
     const prev = curSlide();
-    if (prev) prev.classList.remove('cur', 'paused');
+    if (prev) prev.classList.remove('cur', 'paused', 'live');
     destroyPlayer();
     const slide = scroller.querySelector(`.pf-slide[data-i="${i}"]`);
     const v = activeList()[i];
@@ -197,47 +260,23 @@
     drawBar(slide, 0);
     if (mode === 'feed') feedIndex = i;
     if (rendered < activeList().length && i >= rendered - 5) renderMore();
+    if (ahead && ahead.i === i && ahead.slide === slide) {
+      const p = ahead.p; ahead = null;
+      player = p;
+      if (p._ready) { startPlayback(p, slide); try { if (p.getPlayerState() === 1) { slide.classList.add('live'); showBar(slide, true); preloadNext(); } } catch {} }
+      return;
+    }
+    dropAhead();
     try { await loadYT(); } catch { return; }
     if (!root || current !== i || !slide.isConnected) return;
-    const host = document.createElement('div');
-    slide.querySelector('.pf-frame').insertBefore(host, slide.querySelector('.pf-tap'));
-    const short = v.kind === 'short';
-    const p = new YT.Player(host, {
-      videoId: v.id,
-      host: 'https://www.youtube-nocookie.com',
-      playerVars: { autoplay: 1, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3, modestbranding: 1, playsinline: 1, rel: 0, cc_load_policy: 0, mute: muted ? 1 : 0, origin: location.origin },
-      events: {
-        onReady: () => {
-          if (player !== p) return;
-          try { muted ? p.mute() : p.unMute(); p.playVideo(); } catch {}
-          tick = setInterval(() => {
-            if (player !== p || slide._dragging) return;
-            try { const d = p.getDuration(); if (d) drawBar(slide, p.getCurrentTime() / d); } catch {}
-          }, 200);
-          // Sound blocked without a tap: play silently instead.
-          setTimeout(() => {
-            if (player !== p || muted) return;
-            try { if (p.getPlayerState() !== 1 && !slide.classList.contains('paused')) { muted = true; root.classList.add('muted'); p.mute(); p.playVideo(); } } catch {}
-          }, 1800);
-        },
-        onStateChange: (e) => {
-          if (player !== p) return;
-          if (e.data === 1) { slide.classList.remove('paused'); showBar(slide, true); }
-          else if (e.data === 2) { slide.classList.add('paused'); showBar(slide, false); }
-          else if (e.data === 0) {
-            if (short) { try { p.seekTo(0, true); p.playVideo(); } catch {} }
-            else nextSlide();
-          }
-        },
-      },
-    });
-    player = p;
+    player = makePlayer(slide, v, true);
   }
   function nextSlide() {
     if (!scroller || current + 1 >= activeList().length) return;
     scroller.scrollTo({ top: (current + 1) * scroller.clientHeight, behavior: 'smooth' });
   }
   function stopPlayer() {
+    dropAhead();
     destroyPlayer();
     curSlide()?.classList.remove('cur', 'paused');
     current = -1;
@@ -512,18 +551,41 @@
     }
   }
 
-  async function loadData() {
-    const [vids, mine] = await Promise.all([
-      all ? Promise.resolve(null) : api('/api/moves-dictionary/youtube'),
-      api('/api/chat/moves/vfeed/me'),
-    ]);
-    if (vids) all = vids.videos || [];
+  // The video list: last copy saved on this phone shows at once; a fresh
+  // copy is fetched in the background (feed-list, the trimmed version).
+  const LIST_KEY = 'pra-feed-list';
+  const decodeList = (d) => (d.v || []).map(a => ({ id: a[0], kind: a[1] === 's' ? 'short' : 'long', title: a[2], brandName: a[3], ar: a[4] || null, publishedAt: a[5], thumb: `https://i.ytimg.com/vi/${a[0]}/mqdefault.jpg` }));
+  try { const c = localStorage.getItem(LIST_KEY); if (c) all = decodeList(JSON.parse(c)); } catch {}
+  let listPromise = null;
+  function fetchList() {
+    if (!listPromise) listPromise = fetch('/api/moves-dictionary/feed-list', { credentials: 'same-origin' })
+      .then(r => r.ok ? r.text() : Promise.reject(new Error('HTTP ' + r.status)))
+      .then(t => { const fresh = decodeList(JSON.parse(t)); try { localStorage.setItem(LIST_KEY, t); } catch {} return fresh; })
+      .catch(e => { listPromise = null; throw e; });
+    return listPromise;
+  }
+  function applyMe(mine) {
     me = { liked: new Set(mine.liked || []), saved: mine.saved || [], groupConvoId: mine.groupConvoId || null };
-    // Their account's saved settings (set on another device) win.
-    if (KINDS.includes(mine.feedKind) && mine.feedKind !== kind) { kind = mine.feedKind; try { localStorage.setItem(KIND_KEY, kind); } catch {} root?.querySelectorAll('.pf-kind button').forEach(x => x.classList.toggle('on', x.dataset.k === kind)); }
-    if (typeof mine.feedSound === 'boolean' && mine.feedSound !== soundPref) { soundPref = mine.feedSound; try { localStorage.setItem(SOUND_KEY, soundPref ? '1' : '0'); } catch {} muted = !soundPref; root?.classList.toggle('muted', muted); }
     setOn(mine.feedOnOpen !== false);
-    return mine;
+    if (typeof mine.feedSound === 'boolean' && mine.feedSound !== soundPref) {
+      soundPref = mine.feedSound; try { localStorage.setItem(SOUND_KEY, soundPref ? '1' : '0'); } catch {}
+      muted = !soundPref; root?.classList.toggle('muted', muted);
+      try { muted ? player?.mute() : player?.unMute(); } catch {}
+    }
+    if (!root) return;
+    // Their account's saved Shorts/Longs/Both (set on another device) wins.
+    if (KINDS.includes(mine.feedKind) && mine.feedKind !== kind) {
+      kind = mine.feedKind; try { localStorage.setItem(KIND_KEY, kind); } catch {}
+      root.querySelectorAll('.pf-kind button').forEach(x => x.classList.toggle('on', x.dataset.k === kind));
+      if (mode === 'feed') { feedIndex = 0; filter(); mountSlides(0); }
+      return;
+    }
+    root.querySelectorAll('.pf-slide').forEach(sl => {
+      const v = activeList()[Number(sl.dataset.i)];
+      if (!v) return;
+      sl.querySelector('.heart')?.classList.toggle('liked', me.liked.has(v.id));
+      sl.querySelector('.bm')?.classList.toggle('saved', isSaved(v.id));
+    });
   }
 
   async function open({ auto = false } = {}) {
@@ -545,14 +607,19 @@
     root.addEventListener('click', (e) => { if (e.target.closest('.pf-slide')) onSlideClick(e); });
     wireTop();
     if (window.PRABack) PRABack.push('pra-feed', () => close(true));
-    try { await loadData(); } catch (e) {
-      if (!root) return;
-      root.querySelector('.pf-scroll').innerHTML = `<div class="pf-empty">${e.status === 403 ? "Videos aren't part of your plan." : "Couldn't load the videos. Check your connection and try again."}</div>`;
-      return;
-    }
+    const fail = (e) => { if (root) { stopPlayer(); root.querySelector('.pf-scroll, .pf-grid-wrap').innerHTML = `<div class="pf-empty">${e && e.status === 403 ? "Videos aren't part of your plan." : "Couldn't load the videos. Check your connection and try again."}</div>`; } };
+    const mePromise = api('/api/chat/moves/vfeed/me');
+    if (all && all.length) fetchList().then(fresh => { all = fresh; }).catch(() => {});
+    else { try { all = await fetchList(); } catch (e) { return fail(e); } }
     if (!root) return;
     filter();
     showFeed();
+    mePromise.then((mine) => {
+      if (!root) return;
+      // Opened by itself, but they'd switched it off on another device.
+      if (auto && mine.feedOnOpen === false) { setOn(false); return close(); }
+      applyMe(mine);
+    }).catch((e) => { if (e.status === 403) fail(e); });
   }
   function close(fromBack) {
     if (!root) return;
@@ -569,18 +636,20 @@
     const done = () => { window.PRAFeedCoverDone && window.PRAFeedCoverDone(); };
     let fresh = false;
     try { fresh = !sessionStorage.getItem('praFeed.open'); sessionStorage.setItem('praFeed.open', '1'); } catch {}
-    if (!fresh) return done();
+    if (!fresh || !isOn()) return done();
     const qs = window.PRA_QS_PROMISE ? await window.PRA_QS_PROMISE.catch(() => null) : null;
     if (qs && qs.enabled && !qs.completed) return done();
-    let mine;
-    try { mine = await api('/api/chat/moves/vfeed/me'); } catch { return done(); }
-    setOn(mine.feedOnOpen !== false);
-    if (mine.feedOnOpen === false) return done();
-    me.groupConvoId = mine.groupConvoId || null;
     // Remembered so the next app open can cover the chat right away (no flash).
     try { localStorage.setItem('pra-feed-auto', '1'); } catch {}
     open({ auto: true });
   }
+
+  // Warm up as soon as this file loads: the list and YouTube's player code.
+  for (const h of ['https://www.youtube-nocookie.com', 'https://www.youtube.com', 'https://i.ytimg.com', 'https://www.google.com']) {
+    const l = document.createElement('link'); l.rel = 'preconnect'; l.href = h; l.crossOrigin = ''; document.head.appendChild(l);
+  }
+  fetchList().catch(() => {});
+  loadYT().catch(() => {});
 
   window.PRAFeed = { open, close, autoOpen, isOn, setOn, isOpen: () => !!root };
 })();
