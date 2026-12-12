@@ -506,6 +506,9 @@ const DEFAULT_APPOINTMENTS_CONFIG = {
   messengerRemindersEnabled: true,
   messengerReminderMinutesBefore: [60],
   messengerReminderUseDefault: true,
+  // Each reminder replaces the one before (deleted, new one at the bottom)
+  // instead of stacking up in the chat (Lee 2026-12-12). Off = a new one each time.
+  messengerReminderReplace: true,
   messengerReminderTemplate: "Reminder: your session with {{coachName}} is {{date}} at {{time}} ({{duration}} min).",
 };
 
@@ -573,7 +576,7 @@ const APPT_NOTIF_KEYS = ["emailEnabled", "emailSubjectTemplate", "emailBodyTempl
   "smsEnabled", "smsTemplate", "emailRemindersEnabled", "emailReminderMinutesBefore", "emailReminderUsesInitialTemplate", "emailReminderSubjectTemplate",
   "emailReminderBodyTemplate", "emailReminderBodyBlocks", "emailReminderBodyTheme", "emailReminderFooterId", "emailReminderFooterBlocks",
   "smsRemindersEnabled", "smsReminderMinutesBefore", "smsReminderUsesInitialTemplate", "smsReminderTemplate",
-  "messengerRemindersEnabled", "messengerReminderMinutesBefore", "messengerReminderUseDefault", "messengerReminderTemplate"];
+  "messengerRemindersEnabled", "messengerReminderMinutesBefore", "messengerReminderUseDefault", "messengerReminderTemplate", "messengerReminderReplace"];
 function gymNotifDefaults() {
   const o = {};
   for (const k of APPT_NOTIF_KEYS) o[k] = k in DEFAULT_APPOINTMENTS_CONFIG ? DEFAULT_APPOINTMENTS_CONFIG[k] : null;
@@ -3959,9 +3962,19 @@ async function checkAppointmentReminders() {
           // able to type the message"); the session card is posted right
           // after it when that switch is on.
           const typed = String(fillTemplate(apptCfg.messengerReminderTemplate, vars) || "").trim();
-          if (typed) MessagesDB.insertMessage({ id: randomUUID(), conversationId: appt.conversationId, senderId: appt.coachId, type: "text",
-            text: typed, createdAt: new Date().toISOString() });
-          if (apptCfg.messengerReminderUseDefault) MessagesDB.insertMessage({ id: randomUUID(), conversationId: appt.conversationId, senderId: appt.coachId, type: "appointment",
+          // Replace mode: the previous reminder (its text and card) comes out
+          // of the chat, so only the newest one sits at the bottom.
+          if (apptCfg.messengerReminderReplace !== false && (typed || apptCfg.messengerReminderUseDefault)) {
+            for (const oldId of appt.reminderMessageIds || []) { try { MessagesDB.deleteMessageById(oldId); } catch {} }
+            appt.reminderMessageIds = [];
+          }
+          const newIds = [];
+          if (typed) { const tid = randomUUID(); newIds.push(tid); MessagesDB.insertMessage({ id: tid, conversationId: appt.conversationId, senderId: appt.coachId, type: "text",
+            text: typed, createdAt: new Date().toISOString() }); }
+          const cid = randomUUID();
+          if (apptCfg.messengerReminderUseDefault) newIds.push(cid);
+          appt.reminderMessageIds = [...(appt.reminderMessageIds || []), ...newIds];
+          if (apptCfg.messengerReminderUseDefault) MessagesDB.insertMessage({ id: cid, conversationId: appt.conversationId, senderId: appt.coachId, type: "appointment",
             startISO: appt.startISO, durationMinutes: appt.durationMinutes, timezone: appt.isGym ? "America/Anchorage" : null,
             isGym: !!appt.isGym, clientIds: appt.clientIds || [],
             googleEventId: appt.googleEventId, googleEventLink: MessagesDB.getMessageById(appt.id)?.googleEventLink || null,

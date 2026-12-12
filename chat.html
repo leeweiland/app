@@ -6427,6 +6427,11 @@ function setupComposer() {
   // text paste is untouched (no clipboard items with kind:'file' to catch,
   // so this just returns and the native paste proceeds normally).
   textInput.addEventListener('paste', (e) => {
+    // A GIF picked in the Windows emoji panel (Win + .) or copied from a
+    // web page comes in as an animated image link: attach it as a GIF, the
+    // same as one picked from the app's own GIF keyboard (Lee 2026-12-12).
+    const gifUrl = pastedGifUrl(e.clipboardData);
+    if (gifUrl) { e.preventDefault(); sendGif(gifUrl); return; }
     const items = e.clipboardData?.items;
     if (!items) return;
     const files = [];
@@ -7782,6 +7787,23 @@ async function sendText() {
     });
     refreshThread(true);
   }
+}
+
+// The animated GIF link in a paste, if there is one: an <img> in the pasted
+// HTML (what the Windows emoji panel and browsers put on the clipboard) or a
+// bare GIF link as the whole text.
+function pastedGifUrl(dt) {
+  if (!dt) return null;
+  const isGif = (u) => /^https:\/\/[^\s"'<>]+$/i.test(u || '') && (/\.gif(\?|#|$)/i.test(u) || /(^https:\/\/(media\d*\.)?(tenor\.com|giphy\.com)\/)/i.test(u));
+  const html = dt.getData('text/html') || '';
+  if (html) {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const imgs = [...doc.querySelectorAll('img')].map(i => i.getAttribute('src'));
+    const hit = imgs.find(isGif);
+    if (hit) return hit;
+  }
+  const text = (dt.getData('text/plain') || '').trim();
+  return isGif(text) && /\.gif(\?|#|$)|media\d*\.(tenor|giphy)\.com/i.test(text) ? text : null;
 }
 
 // Picking a GIF only attaches it (preview above the composer); Send sends it.

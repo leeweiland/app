@@ -769,6 +769,7 @@
             <div class="ap-count" data-for="apptMessengerReminderTemplate"></div><div class="ap-chips" data-for="apptMessengerReminderTemplate"></div>
           </div>
           <label class="ap-switch" style="margin-top:14px"><input type="checkbox" class="pra-toggle" id="apptMessengerReminderUseDefault"/> Also post the session card under it (date, time, Add to Calendar and the app video call)</label>
+          <label class="ap-switch" style="margin-top:10px"><input type="checkbox" class="pra-toggle" id="apptMessengerReminderReplace"/> Move each reminder to the bottom and delete the one before (off: add a new one each time)</label>
         </div>
       </details>
       </div>
@@ -1894,7 +1895,7 @@ const APPT_NOTIF_KEYS = ['emailEnabled', 'emailSubjectTemplate', 'emailBodyTempl
   'smsEnabled', 'smsTemplate', 'emailRemindersEnabled', 'emailReminderMinutesBefore', 'emailReminderUsesInitialTemplate', 'emailReminderSubjectTemplate',
   'emailReminderBodyTemplate', 'emailReminderBodyBlocks', 'emailReminderBodyTheme', 'emailReminderFooterId', 'emailReminderFooterBlocks',
   'smsRemindersEnabled', 'smsReminderMinutesBefore', 'smsReminderUsesInitialTemplate', 'smsReminderTemplate',
-  'messengerRemindersEnabled', 'messengerReminderMinutesBefore', 'messengerReminderUseDefault', 'messengerReminderTemplate'];
+  'messengerRemindersEnabled', 'messengerReminderMinutesBefore', 'messengerReminderUseDefault', 'messengerReminderTemplate', 'messengerReminderReplace'];
 let apptNotifMode = 'online';
 const apptNotifSets = { online: {}, gym: {} };
 function pickApptNotif(a) {
@@ -1971,6 +1972,7 @@ function fillApptNotif(a) {
   renderReminderRows('apptMessengerReminderRows', messengerMinutes);
   document.getElementById('apptMessengerReminderTemplate').value = maskAppLinks(a.messengerReminderTemplate || '');
   document.getElementById('apptMessengerReminderUseDefault').checked = a.messengerReminderUseDefault !== false;
+  document.getElementById('apptMessengerReminderReplace').checked = a.messengerReminderReplace !== false;
 
 
   initApptEditors(a);
@@ -2354,6 +2356,7 @@ function collectApptNotif() {
         messengerRemindersEnabled: document.getElementById('apptMessengerRemindersEnabled').checked,
         messengerReminderMinutesBefore: readReminderRows('apptMessengerReminderRows'),
         messengerReminderUseDefault: document.getElementById('apptMessengerReminderUseDefault').checked,
+        messengerReminderReplace: document.getElementById('apptMessengerReminderReplace').checked,
         messengerReminderTemplate: maskAppLinks(document.getElementById('apptMessengerReminderTemplate').value),
         ...editorFields,
   };
