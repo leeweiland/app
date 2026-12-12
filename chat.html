@@ -4988,6 +4988,29 @@ function chatAutoplay(v) {
 // on their own after the bubble first renders, without touching the
 // media/content around them. Mirrors renderBubble's own markup exactly:
 // <bubble-row><div>[.bubble-wrap][.reaction-chips?][.bubble-time]</div></bubble-row>.
+// A cluster's reaction chips (one wrapper per message, before the time) and
+// the read ticks of its last message.
+function patchClusterVolatileParts(row, group) {
+  const inner = row.firstElementChild;
+  if (!inner) return;
+  const timeEl = inner.querySelector(':scope > .bubble-time');
+  inner.querySelectorAll(':scope > [data-chip-mid]').forEach(el => el.remove());
+  for (const m of group) {
+    const c = renderReactionChips(m);
+    if (!c) continue;
+    const w = document.createElement('div');
+    w.dataset.chipMid = m.id;
+    w.innerHTML = c;
+    inner.insertBefore(w, timeEl);
+  }
+  if (!timeEl) return;
+  const last = group[group.length - 1];
+  const t = readReceiptTicksHtml(last, last.senderId === me.id);
+  const old = timeEl.querySelector('.bubble-ticks');
+  if (t) { const tmp = document.createElement('div'); tmp.innerHTML = t; if (old) old.replaceWith(tmp.firstElementChild); else timeEl.appendChild(tmp.firstElementChild); }
+  else if (old) old.remove();
+}
+
 function patchVolatileBubbleParts(row, m) {
   const inner = row.firstElementChild;
   if (!inner) return;
@@ -5097,9 +5120,11 @@ function renderMessages(messages, forceScrollDown) {
       // Cluster rows are rebuilt on reactions/receipts too (they hold only
       // thumbnails, nothing playing), so their chips and ticks stay current.
       const key = 'cl:' + group[0].id;
-      const json = JSON.stringify(group);
+      // Reactions and read ticks are patched in place (like a single bubble)
+      // so a playing video in the cluster isn't rebuilt every poll.
+      const json = JSON.stringify(group.map(({ reactions, status, ...rest }) => rest));
       const existing = existingByMid.get(key);
-      if (existing && existing.dataset.json === json) return existing;
+      if (existing && existing.dataset.json === json) { patchClusterVolatileParts(existing, group); return existing; }
       const wrap = document.createElement('div');
       wrap.innerHTML = renderGridBubble(group, convo);
       const row = wrap.firstElementChild;
@@ -8436,13 +8461,17 @@ function vsbShow(v, t) {
   if (!host) return false;
   const cw = v.clientWidth, ch = v.clientHeight, vw = v.videoWidth, vh = v.videoHeight;
   if (!cw || !ch || !vw || !vh) return false;
-  const z = Math.min(cw / vw, ch / vh), w = vw * z, h = vh * z;
+  // Match how the video itself is drawn: letterboxed (contain) in a normal
+  // bubble, cropped to fill (cover) in a cluster tile.
+  const cover = getComputedStyle(v).objectFit === 'cover';
+  const z = (cover ? Math.max : Math.min)(cw / vw, ch / vh), w = vw * z, h = vh * z;
+  const dx = (cw - w) / 2, dy = (ch - h) / 2; // < 0 when cropped
   let el = host.querySelector(':scope > .vc-sb');
   if (!el) { el = document.createElement('div'); el.className = 'vc-sb'; v.insertAdjacentElement('afterend', el); }
   Object.assign(el.style, {
-    left: (v.offsetLeft + (cw - w) / 2) + 'px', top: (v.offsetTop + (ch - h) / 2) + 'px', width: w + 'px', height: h + 'px',
+    left: (v.offsetLeft + Math.max(0, dx)) + 'px', top: (v.offsetTop + Math.max(0, dy)) + 'px', width: Math.min(cw, w) + 'px', height: Math.min(ch, h) + 'px',
     backgroundImage: `url("${im.src}")`, backgroundSize: `${cols * w}px ${rows * h}px`,
-    backgroundPosition: `${-(k % cols) * w}px ${-Math.floor(k / cols) * h}px`, display: 'block',
+    backgroundPosition: `${-(k % cols) * w + Math.min(0, dx)}px ${-Math.floor(k / cols) * h + Math.min(0, dy)}px`, display: 'block',
   });
   return true;
 }
@@ -8528,9 +8557,11 @@ function vcSettle(v) {
     const track = vc.querySelector('.vc-track');
     let tip = track.querySelector('.vc-tip');
     if (!tip) { tip = document.createElement('div'); tip.className = 'vc-tip'; track.appendChild(tip); }
-    tip.style.left = f * 100 + '%';
     const dur = video.duration || 0;
     tip.textContent = `${formatVideoTime(f * dur)} / ${formatVideoTime(dur)}`;
+    // Kept inside the video near either end, not hanging off the edge.
+    const tw = track.clientWidth, half = tip.offsetWidth / 2;
+    tip.style.left = (tw && half) ? Math.min(Math.max(f * tw, half), Math.max(half, tw - half)) + 'px' : f * 100 + '%';
   };
   const seekTo = (clientX) => {
     const r = drag.track.getBoundingClientRect();
