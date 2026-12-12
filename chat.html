@@ -10677,7 +10677,16 @@ async function joinCall(call, token, convoId, displayName) {
   dailyCallObject.on('participant-updated', renderCallParticipants);
   dailyCallObject.on('participant-left', renderCallParticipants);
   dailyCallObject.on('left-meeting', closeCallScreen);
-  dailyCallObject.on('error', (e) => { console.error('[call] error', e); reportCallIssue('call-error', e?.errorMsg || e?.error?.msg || ''); });
+  dailyCallObject.on('error', (e) => {
+    console.error('[call] error', e);
+    const msg = e?.errorMsg || e?.error?.msg || '';
+    // Normal endings (call hung up, stale session ejected on rejoin, room
+    // expired) come through Daily's 'error' event as "Meeting has ended" --
+    // not a problem, so no admin alert.
+    const t = e?.error?.type || '';
+    if (/^(ejected|exp-room|exp-token|nbf-room|nbf-token)$/.test(t) || /meeting has ended/i.test(msg)) return;
+    reportCallIssue('call-error', msg);
+  });
   dailyCallObject.on('camera-error', onCallCameraError);
   dailyCallObject.on('started-camera', markMediaAllowed);
   dailyCallObject.on('network-quality-change', onCallNetworkQuality);
