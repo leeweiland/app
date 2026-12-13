@@ -16,6 +16,7 @@
   let root = null, scroller = null, io = null;
   let all = null, list = [], rendered = 0, current = -1;
   let me = { liked: new Set(), saved: [], groupConvoId: null };
+  let mePending = null;
   let kind = (() => { try { const k = localStorage.getItem(KIND_KEY); return KINDS.includes(k) ? k : 'both'; } catch { return 'both'; } })();
   let soundPref = (() => { try { return localStorage.getItem(SOUND_KEY) !== '0'; } catch { return true; } })();
   function savePrefs() {
@@ -537,13 +538,16 @@
       mountSlides(Number(t.dataset.i));
     });
   }
-  function onX() {
+  async function onX() {
     if (mode === 'savedPlay') return showSaved();
     if (mode === 'saved') return showFeed();
     // Opened by itself when the app opened: out to their own group chat.
     // Otherwise back to the page they were on (the feed sits over it).
-    const toGroup = autoOpened && me.groupConvoId;
+    const auto = autoOpened;
     close();
+    // X tapped before their account info arrived: wait for it (it has the group).
+    if (auto && !me.groupConvoId && mePending) { try { me.groupConvoId = (await mePending).groupConvoId || null; } catch {} }
+    const toGroup = auto && me.groupConvoId;
     if (toGroup) {
       if (location.pathname === '/chat-app/chat.html' && typeof window.openConvo === 'function') {
         window.openConvo(me.groupConvoId);
@@ -608,7 +612,7 @@
     wireTop();
     if (window.PRABack) PRABack.push('pra-feed', () => close(true));
     const fail = (e) => { if (root) { stopPlayer(); root.querySelector('.pf-scroll, .pf-grid-wrap').innerHTML = `<div class="pf-empty">${e && e.status === 403 ? "Videos aren't part of your plan." : "Couldn't load the videos. Check your connection and try again."}</div>`; } };
-    const mePromise = api('/api/chat/moves/vfeed/me');
+    const mePromise = mePending = api('/api/chat/moves/vfeed/me');
     if (all && all.length) fetchList().then(fresh => { all = fresh; }).catch(() => {});
     else { try { all = await fetchList(); } catch (e) { return fail(e); } }
     if (!root) return;
