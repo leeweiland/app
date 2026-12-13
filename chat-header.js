@@ -167,7 +167,7 @@ window.PRABack = (function () {
     if (window.PRAFeed) return Promise.resolve();
     if (!feedPromise) feedPromise = new Promise((resolve, reject) => {
       const sc = document.createElement('script');
-      sc.src = '/chat-app/feed.js?v=7';
+      sc.src = '/chat-app/feed.js?v=8';
       sc.onload = () => resolve();
       sc.onerror = () => { feedPromise = null; reject(new Error('feed.js failed to load')); };
       document.body.appendChild(sc);
@@ -175,6 +175,25 @@ window.PRABack = (function () {
     return feedPromise;
   }
   window.PRALoadFeed = loadFeed;
+  // A tapped notification, or a link straight to a chat, goes right there:
+  // no feed (and no feed cover) for this app open. The notification tap is
+  // caught here first, on every page, before anything else is drawn; the
+  // pages' own handlers get it as a 'pra-push-tap' event.
+  const feedBypass = () => {
+    window.PRA_FEED_BYPASS = true;
+    try { sessionStorage.setItem('praFeed.open', '1'); } catch {}
+    if (window.PRAFeedCoverDone) window.PRAFeedCoverDone();
+    if (window.PRAFeed && window.PRAFeed.isOpen()) window.PRAFeed.close();
+  };
+  if (/[?&](convo|dm|answerCall)=/.test(location.search)) feedBypass();
+  try {
+    const PN = window.Capacitor?.Plugins?.PushNotifications;
+    if (PN) PN.addListener('pushNotificationActionPerformed', (action) => {
+      feedBypass();
+      window.PRA_PUSH_TAP = action;
+      window.dispatchEvent(new CustomEvent('pra-push-tap', { detail: action }));
+    });
+  } catch {}
   // App open with the feed coming: black cover straight away so the chat
   // doesn't flash first. feed.js takes it down (opened, or decided not to).
   try {
@@ -1333,14 +1352,13 @@ window.PRABack = (function () {
     try { P.addListener('callAction', pullNative); } catch {}
     pullNative();
   }
-  // A tapped call/message notification (chat.html's own listener isn't here).
-  try {
-    const PN = window.Capacitor?.Plugins?.PushNotifications;
-    if (PN) PN.addListener('pushNotificationActionPerformed', (action) => {
-      const convoId = action.notification?.data?.conversationId;
-      if (convoId) goAnswer('', convoId);
-    });
-  } catch {}
+  // A tapped call/message notification (caught at the top of this file).
+  const onPushTap = (action) => {
+    const convoId = action?.notification?.data?.conversationId;
+    if (convoId) goAnswer('', convoId);
+  };
+  window.addEventListener('pra-push-tap', (e) => onPushTap(e.detail));
+  if (window.PRA_PUSH_TAP) onPushTap(window.PRA_PUSH_TAP);
 
   // In-app banner while the app is open on this page.
   let banner = null, ringing = null, ringTimer = null, ctx = null;

@@ -2297,6 +2297,20 @@ let threadLiveCall = null; // the open chat's call to join (setStartCallBtnLive)
 // can arrive first, and painting the list from contacts alone flashed a
 // wrong-order list of people before the real one (Lee, 2026-11-24).
 let conversationsLoaded = false, lastConversationsRaw = '';
+// A tapped notification (caught by chat-header.js, which also skips the
+// video feed) opens its chat -- once the chat list has loaded.
+function onPushTap(action) {
+  const conversationId = action?.notification?.data?.conversationId;
+  if (!conversationId) return;
+  let tries = 0;
+  const go = () => {
+    if (conversations.some(c => c.id === conversationId)) { if (activeConvoId !== conversationId) openConvo(conversationId); return; }
+    if (!conversationsLoaded && ++tries < 40) setTimeout(go, 250);
+  };
+  go();
+}
+window.addEventListener('pra-push-tap', (e) => onPushTap(e.detail));
+if (window.PRA_PUSH_TAP) setTimeout(() => onPushTap(window.PRA_PUSH_TAP), 0);
 let activeConvoId = null;
 let editingMessageId = null;
 // Files pasted (Ctrl+V) into the composer — staged here, not uploaded
@@ -10345,10 +10359,7 @@ async function setupNativePush() {
     // 'pushNotificationReceived' above, which fires when one merely arrives)
     // -- without this, tapping did nothing but bring the app to the
     // foreground wherever it already was, never opening the conversation.
-    PushNotifications.addListener('pushNotificationActionPerformed', (action) => {
-      const conversationId = action.notification?.data?.conversationId;
-      if (conversationId && conversations.some(c => c.id === conversationId)) openConvo(conversationId);
-    });
+    // (The tap itself is caught first by chat-header.js -- see onPushTap.)
     pushDebugToast('Calling register()…');
     await PushNotifications.register();
     pushDebugToast('register() resolved — waiting on OS/APNs for a token now');

@@ -96,6 +96,17 @@
 #pra-feed .pf-tip { display: none; position: absolute; bottom: 26px; transform: translateX(-50%); background: rgba(0,0,0,.75); color: #fff; font-size: .72rem; padding: 2px 6px; border-radius: 6px; white-space: nowrap; pointer-events: none; }
 #pra-feed .pf-flash { position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; background: rgba(0,0,0,.45); box-shadow: 0 0 18px rgba(0,155,255,.6); display: flex; align-items: center; justify-content: center; z-index: 3; pointer-events: none; animation: pfFlash .65s ease-out forwards; }
 #pra-feed .pf-flash svg { width: 22px; height: 26px; }
+/* "Tap X to go to your chat" tip -- Quick Start's look (white card, pink glowing arrow, blue ring). */
+#pra-feed .pf-xring { position: absolute; z-index: 6; pointer-events: none; border: 2px solid #009bff; border-radius: 999px; box-shadow: 0 0 0 4px rgba(0,155,255,.18), 0 0 18px rgba(0,155,255,.7); animation: pfRing 1.2s ease-in-out infinite; }
+@keyframes pfRing { 50% { box-shadow: 0 0 0 9px rgba(0,155,255,.06), 0 0 28px rgba(0,155,255,.95); } }
+#pra-feed .pf-xarrow { position: absolute; z-index: 6; width: 26px; height: 48px; pointer-events: none; }
+#pra-feed .pf-xarrow svg { width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 0 6px rgb(255,43,214)) drop-shadow(0 0 2px rgb(255,43,214)); animation: pfBounce .8s ease-in-out infinite; }
+@keyframes pfBounce { 50% { transform: translateY(-9px); } }
+#pra-feed .pf-xtip { position: absolute; z-index: 6; width: min(290px, calc(100vw - 24px)); background: #fff; color: #0b0b10; border-radius: 14px; box-shadow: 0 0 0 1px rgba(0,0,0,.06), 0 0 40px 10px rgba(0,0,0,.7); padding: 12px 14px 14px; font-family: var(--font-primary, sans-serif); }
+#pra-feed .pf-xtip .k { font-size: .94rem; font-weight: 900; color: #0077cc; line-height: 1.25; }
+#pra-feed .pf-xtip .t { font-size: .86rem; color: #374151; line-height: 1.45; margin-top: 4px; }
+#pra-feed .pf-xtip .f { display: flex; justify-content: flex-end; margin-top: 12px; }
+#pra-feed .pf-xtip button { border: none; border-radius: 9px; padding: 9px 18px; font-weight: 800; font-size: .82rem; cursor: pointer; font-family: inherit; background: #009bff; color: #fff; }
 @keyframes pfFlash { 0% { transform: scale(.7); opacity: 0; } 25% { transform: scale(1); opacity: 1; } 100% { transform: scale(1.15); opacity: 0; } }
 #pra-feed .pf-rail { position: absolute; right: 8px; bottom: calc(env(safe-area-inset-bottom, 0px) + 96px); display: flex; flex-direction: column; gap: 16px; align-items: center; z-index: 2; }
 #pra-feed .pf-act { background: none; border: none; color: #fff; display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer; font: inherit; font-size: .7rem; padding: 0; text-shadow: 0 1px 3px rgba(0,0,0,.7); }
@@ -538,7 +549,34 @@
       mountSlides(Number(t.dataset.i));
     });
   }
+  // First times the feed opens by itself: point at the X so they know it
+  // takes them to their chat. Gone for good once they tap X or "Got it".
+  const XTIP_KEY = 'pra-feed-xtip';
+  function hideXTip(forGood) {
+    root?.querySelectorAll('.pf-xring, .pf-xarrow, .pf-xtip').forEach(el => el.remove());
+    if (forGood) { try { localStorage.setItem(XTIP_KEY, '1'); } catch {} }
+  }
+  function showXTip() {
+    try { if (localStorage.getItem(XTIP_KEY) === '1') return; } catch {}
+    const x = root?.querySelector('.pf-x');
+    if (!x || mode !== 'feed' || root.querySelector('.pf-xtip')) return;
+    const r = x.getBoundingClientRect(), W = root.clientWidth;
+    const ring = document.createElement('div'); ring.className = 'pf-xring';
+    ring.style.cssText = `left:${r.left - 5}px;top:${r.top - 5}px;width:${r.width + 10}px;height:${r.height + 10}px`;
+    const arrow = document.createElement('div'); arrow.className = 'pf-xarrow';
+    arrow.innerHTML = '<svg viewBox="0 0 26 48"><path d="M13 1 L24 15 L2 15 Z" fill="rgb(255,43,214)"/><rect x="11" y="14" width="4" height="33" rx="2" fill="rgb(255,43,214)"/></svg>';
+    arrow.style.cssText = `left:${r.left + r.width / 2 - 13}px;top:${r.bottom + 12}px`;
+    const tip = document.createElement('div'); tip.className = 'pf-xtip';
+    tip.innerHTML = `<div class="k">Done watching?</div><div class="t">Tap the <b>X</b> to close the videos and go to ${me.groupConvoId ? 'your chat group' : 'your chats'}.</div><div class="f"><button type="button">Got it</button></div>`;
+    root.append(ring, arrow, tip);
+    const tw = tip.offsetWidth;
+    tip.style.left = Math.max(12, Math.min(W - tw - 12, r.right - tw + 6)) + 'px';
+    tip.style.top = (r.bottom + 66) + 'px';
+    tip.querySelector('button').onclick = (e) => { e.stopPropagation(); hideXTip(true); };
+  }
+
   async function onX() {
+    hideXTip(true);
     if (mode === 'savedPlay') return showSaved();
     if (mode === 'saved') return showFeed();
     // Opened by itself when the app opened: out to their own group chat.
@@ -618,6 +656,7 @@
     if (!root) return;
     filter();
     showFeed();
+    if (auto) setTimeout(() => { if (root && autoOpened) showXTip(); }, 1500);
     mePromise.then((mine) => {
       if (!root) return;
       // Opened by itself, but they'd switched it off on another device.
@@ -640,9 +679,13 @@
     const done = () => { window.PRAFeedCoverDone && window.PRAFeedCoverDone(); };
     let fresh = false;
     try { fresh = !sessionStorage.getItem('praFeed.open'); sessionStorage.setItem('praFeed.open', '1'); } catch {}
-    if (!fresh || !isOn()) return done();
+    if (!fresh || !isOn() || window.PRA_FEED_BYPASS) return done();
+    // In the app, give a tapped notification a moment to arrive first (it
+    // comes in right after launch) -- it skips the feed.
+    if (window.Capacitor?.isNativePlatform?.()) { const wait = 700 - performance.now(); if (wait > 0) await new Promise(r => setTimeout(r, wait)); }
     const qs = window.PRA_QS_PROMISE ? await window.PRA_QS_PROMISE.catch(() => null) : null;
     if (qs && qs.enabled && !qs.completed) return done();
+    if (window.PRA_FEED_BYPASS) return done();
     // Remembered so the next app open can cover the chat right away (no flash).
     try { localStorage.setItem('pra-feed-auto', '1'); } catch {}
     open({ auto: true });
