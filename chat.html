@@ -3528,37 +3528,51 @@ async function sendBulkMessages() {
   const sendBtn = document.getElementById('bulkComposeSendBtn');
   sendBtn.disabled = true;
   const targets = Array.from(bulkSelected.values());
-  const post = (convoId, body) => fetch(`/api/chat/conversations/${convoId}/messages`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
-  });
-  let sent = 0, uploadedIds = null;
-  for (const t of targets) {
-    status.textContent = `Sending… (${sent}/${targets.length})`;
-    let convoId = t.convoId;
-    try {
-      if (!convoId && t.contactId) {
-        const r = await fetch('/api/chat/conversations', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ type: 'dm', otherUserId: t.contactId })
-        });
+  // Photos/videos upload ONCE from the phone (to the first chat); then the
+  // server takes the whole list and keeps sending even if the app is closed.
+  let uploadedIds = [], firstDone = null;
+  try {
+    if (bulkFiles.length) {
+      let t0 = targets[0], convoId = t0.convoId;
+      if (!convoId && t0.contactId) {
+        const r = await fetch('/api/chat/conversations', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'dm', otherUserId: t0.contactId }) });
         if (r.ok) convoId = (await r.json()).conversation?.id;
       }
-      if (!convoId) continue;
-      let ok = true;
-      if (text) ok = (await post(convoId, { text: personalizeBulkText(text, t) })).ok && ok;
-      if (bulkGifUrl) ok = (await post(convoId, { gifUrl: bulkGifUrl })).ok && ok;
-      if (bulkFiles.length) {
-        if (!uploadedIds) {
-          const created = await bulkUploadFiles(convoId, bulkFiles, (pct) => { status.textContent = `Uploading… ${pct}%`; });
-          uploadedIds = created.map(m => m.id);
-        } else {
-          for (const id of uploadedIds) ok = (await post(convoId, { forwardMessageId: id, asOriginal: true })).ok && ok;
-        }
+      if (convoId) {
+        const created = await bulkUploadFiles(convoId, bulkFiles, (pct) => { status.textContent = `Uploading… ${pct}%`; });
+        uploadedIds = created.map(m => m.id);
+        firstDone = { ...t0, convoId };
       }
-      if (ok) sent++;
+    }
+  } catch { status.textContent = 'Upload failed — try again.'; sendBtn.disabled = false; return; }
+  const items = targets.map(t => {
+    const isFirst = firstDone && t === targets[0];
+    const bodies = [];
+    if (text) bodies.push({ text: personalizeBulkText(text, t) });
+    if (bulkGifUrl) bodies.push({ gifUrl: bulkGifUrl });
+    if (!isFirst) for (const id of uploadedIds) bodies.push({ forwardMessageId: id, asOriginal: true });
+    return { convoId: isFirst ? firstDone.convoId : (t.convoId || null), contactId: t.contactId || null, bodies };
+  });
+  status.textContent = `Sending… (0/${targets.length})`;
+  let job;
+  try {
+    const r = await fetch('/api/chat/bulk-send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items }) });
+    job = await r.json();
+    if (!r.ok || !job.jobId) throw new Error(job.error || 'failed');
+  } catch { status.textContent = "Couldn't start the send — try again."; sendBtn.disabled = false; return; }
+  status.textContent = `Sending… (0/${targets.length}) · keeps going if you close the app`;
+  let last = { sent: 0, failed: 0, done: false };
+  while (!last.done) {
+    await new Promise(r => setTimeout(r, 1500));
+    try {
+      const r = await fetch('/api/chat/bulk-send/' + job.jobId);
+      if (r.status === 404) break;
+      if (r.ok) last = await r.json();
     } catch {}
+    status.textContent = `Sending… (${last.sent}/${targets.length}) · keeps going if you close the app`;
   }
-  status.textContent = sent === targets.length ? `Sent to ${sent}.` : `Sent to ${sent}/${targets.length} — some couldn't be reached.`;
+  const sent = last.sent;
+  status.textContent = !last.done ? 'Still sending on the server.' : sent === targets.length ? `Sent to ${sent}.` : `Sent to ${sent}/${targets.length} — some couldn't be reached.`;
   sendBtn.disabled = false;
   setTimeout(() => { closeModal('bulkComposeModal'); setBulkSelectMode(false); loadConversations(); }, sent === targets.length ? 700 : 1600);
 }

@@ -6771,6 +6771,7 @@ function enrichGroupCallMessages(msgs) {
 }
 
 // ── Route handler ────────────────────────────────────────────────────────
+const BULK_SEND_JOBS = new Map();
 export async function handleChatRequest(req, res, url) {
   const p = url.pathname;
 
@@ -6795,6 +6796,58 @@ export async function handleChatRequest(req, res, url) {
     const accessToken = await getDriveAccessToken();
     if (req.method === "HEAD") await streamDriveMediaHead(res, driveId, accessToken);
     else await streamDriveMedia(req, res, driveId, accessToken);
+    return true;
+  }
+  // ─── Bulk send runs on the server ────────────────────────────────────────
+  // The phone used to loop through every chat itself, so the send stopped the
+  // moment the app went to the background (Lee, 2026-12-13: stuck at 52/154).
+  // Now the phone hands over the whole list once and the server works through
+  // it one chat at a time (sequential: the JSON stores have no locking),
+  // calling its own message endpoints with the sender's cookie so every send
+  // behaves exactly like a normal one (push, previews, unread counts).
+  if (p === "/api/chat/bulk-send" && req.method === "POST") {
+    const user = getSessionUser(req);
+    if (!user) { res.writeHead(401, { "Content-Type": "application/json" }); res.end(JSON.stringify({ error: "Not signed in" })); return true; }
+    let body = "";
+    for await (const c of req) body += c;
+    let items;
+    try { items = JSON.parse(body || "{}").items; } catch { items = null; }
+    if (!Array.isArray(items) || !items.length || items.length > 5000) { res.writeHead(400, { "Content-Type": "application/json" }); res.end(JSON.stringify({ error: "No recipients" })); return true; }
+    const jobId = randomUUID();
+    const job = { id: jobId, userId: user.id, total: items.length, sent: 0, failed: 0, done: false, startedAt: Date.now() };
+    BULK_SEND_JOBS.set(jobId, job);
+    const cookie = req.headers.cookie || "";
+    const host = req.headers["x-forwarded-host"] || req.headers.host || "";
+    const port = process.env.PORT || 3458;
+    const call = async (path, payload) => {
+      const r = await fetch(`http://127.0.0.1:${port}${path}`, { method: "POST", headers: { "Content-Type": "application/json", cookie, "x-forwarded-host": host, "x-forwarded-proto": "https" }, body: JSON.stringify(payload) });
+      return { ok: r.ok, json: await r.json().catch(() => ({})) };
+    };
+    (async () => {
+      for (const it of items) {
+        try {
+          let convoId = it.convoId;
+          if (!convoId && it.contactId) convoId = (await call("/api/chat/conversations", { type: "dm", otherUserId: it.contactId })).json?.conversation?.id;
+          if (!convoId) { job.failed++; continue; }
+          let ok = true;
+          for (const b of (Array.isArray(it.bodies) ? it.bodies : [])) ok = (await call(`/api/chat/conversations/${encodeURIComponent(convoId)}/messages`, b)).ok && ok;
+          if (ok) job.sent++; else job.failed++;
+        } catch (e) { job.failed++; console.error("[bulk-send]", e.message); }
+      }
+      job.done = true; job.endedAt = Date.now();
+      console.log(`[bulk-send] ${user.id}: ${job.sent}/${job.total} sent`);
+      setTimeout(() => BULK_SEND_JOBS.delete(jobId), 6 * 3600e3);
+    })();
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ ok: true, jobId, total: items.length }));
+    return true;
+  }
+  const bulkStatus = p.match(/^\/api\/chat\/bulk-send\/([0-9a-f-]{36})$/);
+  if (bulkStatus && req.method === "GET") {
+    const user = getSessionUser(req);
+    const job = BULK_SEND_JOBS.get(bulkStatus[1]);
+    res.writeHead(job && user && job.userId === user.id ? 200 : 404, { "Content-Type": "application/json" });
+    res.end(JSON.stringify(job && user && job.userId === user.id ? job : { error: "Not found" }));
     return true;
   }
   // Resumable chat upload chunks (key-auth, see handleChunkUploadRequest).
