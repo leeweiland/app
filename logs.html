@@ -39,8 +39,10 @@
   .lg-av.gym { border-color: #ff4fa3; }
   .lg-info { flex: 1; min-width: 0; }
   .lg-name { font-weight: 700; font-size: .9rem; display: flex; align-items: center; gap: 6px; }
-  .lg-name span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .lg-prog { flex: none; font-size: .6rem; font-weight: 800; letter-spacing: .05em; padding: 1px 6px; border-radius: 6px; border: 1px solid; text-transform: uppercase; }
+  /* Name takes the room, badge sits in a fixed slot after it, so every
+     badge lines up down the list whatever the name's length. */
+  .lg-name span { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lg-prog { flex: none; width: 52px; box-sizing: border-box; text-align: center; font-style: normal; font-size: .6rem; font-weight: 800; letter-spacing: .05em; padding: 1px 6px; border-radius: 6px; border: 1px solid; text-transform: uppercase; }
   .lg-prog.online { color: #009bff; border-color: #009bff; background: rgba(0,155,255,.15); }
   .lg-prog.gym { color: #ff4fa3; border-color: #ff4fa3; background: rgba(255,79,163,.15); }
   .lg-sub { font-size: .76rem; color: var(--pra-dim); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -51,6 +53,7 @@
   .lg-sched:disabled { opacity: .5; }
   .lg-sub .ago { color: #fff; }
   .lg-sub .ago.warn { color: #ff8a8a; }
+  .lg-sub .lg-tag { margin-right: 6px; }
   .lg-tag { font-size: .62rem; font-weight: 700; padding: 1px 6px; border-radius: 6px; background: rgba(57,255,20,.12); color: #8dff7a; flex: none; }
   .lg-empty { padding: 18px 14px; text-align: center; color: var(--pra-dim); font-size: .84rem; }
   .lg-hist { display: none; padding: 0 12px 10px 58px; font-size: .74rem; color: var(--pra-dim); line-height: 1.6; }
@@ -126,7 +129,7 @@
       ...s.past.slice(0, 5).map(x => `${day(x.at)} ${time(x.at)} · ${esc(x.title)} <i>(${esc(x.cal)})</i>`)];
     return `<div class="lg-row" data-id="${s.id}">
       <div class="lg-av ${s.program}" data-prof="${s.id}" title="Profile">${s.pic ? `<img src="/api/chat/media/${encodeURIComponent(s.pic)}" alt=""/>` : esc(initials(s.name))}</div>
-      <div class="lg-info"><div class="lg-name"><span>${esc(s.name)}</span><em class="lg-prog ${s.program}">${s.program}</em>${startTag(s)}</div><div class="lg-sub">${sub}</div></div>
+      <div class="lg-info"><div class="lg-name"><span>${esc(s.name)}</span><em class="lg-prog ${s.program}">${s.program}</em></div><div class="lg-sub">${startTag(s)}${sub}</div></div>
       <div class="lg-right ${cls}">${right}</div>
     </div>
     <div class="lg-hist" data-h="${s.id}">${hist.length ? hist.join('<br>') : `Nothing on any calendar in the last ${data.weeksBack} weeks.`}${s.endDate ? `<br>Program ends ${ymd(s.endDate)}` : ''}${s.convoId ? `<br><a href="/chat-app/chat.html?convo=${encodeURIComponent(s.convoId)}">Open their group chat</a>` : ''}</div>`;
