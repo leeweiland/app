@@ -37,22 +37,22 @@
   .lg-av img { width: 100%; height: 100%; object-fit: cover; }
   .lg-av.online { border-color: #009bff; }
   .lg-av.gym { border-color: #ff4fa3; }
-  .lg-info { flex: 1; min-width: 0; }
-  .lg-name { font-weight: 700; font-size: .9rem; display: flex; align-items: center; gap: 6px; }
-  /* Name takes the room, badge sits in a fixed slot after it, so every
-     badge lines up down the list whatever the name's length. */
-  .lg-name span { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .lg-prog { flex: none; width: 52px; box-sizing: border-box; text-align: center; font-style: normal; font-size: .6rem; font-weight: 800; letter-spacing: .05em; padding: 1px 6px; border-radius: 6px; border: 1px solid; text-transform: uppercase; }
+  /* Two lines, three fixed columns (Lee 2026-12-14): name | badge | button
+     on top, date | ... | "ago" underneath -- badges, buttons and the
+     "ago" text line up down the whole list whatever the name's length. */
+  .lg-info { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) 52px 82px; column-gap: 8px; row-gap: 4px; align-items: center; }
+  .lg-name { font-weight: 700; font-size: .9rem; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lg-prog { height: 20px; line-height: 18px; box-sizing: border-box; text-align: center; font-style: normal; font-size: .6rem; font-weight: 800; letter-spacing: .05em; border-radius: 6px; border: 1px solid; text-transform: uppercase; }
+  .lg-r1, .lg-r2 { text-align: right; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .74rem; color: var(--pra-dim); }
+  .lg-r1 b { font-size: .84rem; color: #fff; }
+  .lg-r2.ago { color: #fff; font-weight: 700; }
+  .lg-r2.warn { color: #ff8a8a; }
+  .lg-r2.soon { color: #8dff7a; }
   .lg-prog.online { color: #009bff; border-color: #009bff; background: rgba(0,155,255,.15); }
   .lg-prog.gym { color: #ff4fa3; border-color: #ff4fa3; background: rgba(255,79,163,.15); }
-  .lg-sub { font-size: .76rem; color: var(--pra-dim); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .lg-right { flex: none; text-align: right; font-size: .74rem; color: var(--pra-dim); }
-  .lg-right b { display: block; font-size: .84rem; color: #fff; }
-  .lg-right.warn b { color: #ff8a8a; }
-  .lg-sched { flex: none; height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid #009bff; background: rgba(0,155,255,.12); color: #fff; font: 700 .76rem var(--font-primary); cursor: pointer; }
+  .lg-sub { grid-column: 1 / 3; font-size: .76rem; color: var(--pra-dim); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lg-sched { width: 100%; height: 20px; line-height: 18px; box-sizing: border-box; padding: 0; border-radius: 6px; border: 1px solid #009bff; background: rgba(0,155,255,.12); color: #fff; font: 700 .68rem var(--font-primary); cursor: pointer; }
   .lg-sched:disabled { opacity: .5; }
-  .lg-sub .ago { color: #fff; }
-  .lg-sub .ago.warn { color: #ff8a8a; }
   .lg-sub .lg-tag { margin-right: 6px; }
   .lg-tag { font-size: .62rem; font-weight: 700; padding: 1px 6px; border-radius: 6px; background: rgba(57,255,20,.12); color: #8dff7a; flex: none; }
   .lg-empty { padding: 18px 14px; text-align: center; color: var(--pra-dim); font-size: .84rem; }
@@ -91,8 +91,18 @@
   };
   const ymd = (s) => s ? new Date(s + 'T12:00:00').toLocaleDateString([], { month: 'short', day: 'numeric' }) : '';
   const initials = (n) => n.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+  const startMs = (s) => s.startDate ? Date.parse(s.startDate + 'T12:00:00') : null;
+  // Not Seen, line 2 + the "ago" slot. Someone never seen who hasn't started
+  // yet (or just started) says so instead of "not seen in 12+ weeks".
+  const notSeenText = (s) => {
+    const sm = startMs(s);
+    if (s.last) return { sub: day(s.last.at), r2: ago(s.last.at), cls: 'warn' };
+    if (sm && sm > Date.now()) return { sub: 'Not started yet', r2: 'Starts ' + ymd(s.startDate), cls: 'soon' };
+    if (sm && Date.now() - sm < data.weeksBack * WEEK) return { sub: 'Nothing since they started', r2: 'Started ' + ago(new Date(sm).toISOString()), cls: 'warn' };
+    return { sub: 'Nothing on the calendar', r2: `${data.weeksBack}+ wks`, cls: 'warn' };
+  };
   const startTag = (s) => {
-    if (!s.startDate) return '';
+    if (!s.startDate || (S.tab === 'not' && !s.last)) return '';
     const ms = Date.parse(s.startDate + 'T12:00:00');
     if (ms > Date.now()) return `<span class="lg-tag">Starts ${ymd(s.startDate)}</span>`;
     if (Date.now() - ms < 14 * DAY) return `<span class="lg-tag">New ${ymd(s.startDate)}</span>`;
@@ -119,18 +129,22 @@
     const seenFrom = now - S.seenWeeks * WEEK;
     const seen = all.filter(s => s.last && Date.parse(s.last.at) >= seenFrom).sort((a, b) => Date.parse(b.last.at) - Date.parse(a.last.at));
     const notFrom = now - S.notWeeks * WEEK;
+    const since = (s) => s.last ? Date.parse(s.last.at) : (startMs(s) || 0);
     const notSched = all.filter(s => !s.next && (!s.last || Date.parse(s.last.at) < notFrom))
-      .sort((a, b) => (a.last ? Date.parse(a.last.at) : 0) - (b.last ? Date.parse(b.last.at) : 0) || a.name.localeCompare(b.name));
+      .sort((a, b) => since(a) - since(b) || a.name.localeCompare(b.name));
     return { upcoming, seen, notSched };
   }
 
-  function row(s, right, sub, cls = '') {
+  // r1 = top-right (Schedule button / time), r2 = under it ("2 days ago").
+  function row(s, r1, sub, r2 = '', r2cls = '') {
     const hist = [...s.upcoming.slice(0, 3).reverse().map(x => `Next: ${day(x.at)} ${time(x.at)} · ${esc(x.title)} <i>(${esc(x.cal)})</i>`),
       ...s.past.slice(0, 5).map(x => `${day(x.at)} ${time(x.at)} · ${esc(x.title)} <i>(${esc(x.cal)})</i>`)];
     return `<div class="lg-row" data-id="${s.id}">
       <div class="lg-av ${s.program}" data-prof="${s.id}" title="Profile">${s.pic ? `<img src="/api/chat/media/${encodeURIComponent(s.pic)}" alt=""/>` : esc(initials(s.name))}</div>
-      <div class="lg-info"><div class="lg-name"><span>${esc(s.name)}</span><em class="lg-prog ${s.program}">${s.program}</em></div><div class="lg-sub">${startTag(s)}${sub}</div></div>
-      <div class="lg-right ${cls}">${right}</div>
+      <div class="lg-info">
+        <div class="lg-name">${esc(s.name)}</div><em class="lg-prog ${s.program}">${s.program}</em><div class="lg-r1">${r1}</div>
+        <div class="lg-sub">${startTag(s)}${sub}</div><div class="lg-r2 ${r2cls}">${r2}</div>
+      </div>
     </div>
     <div class="lg-hist" data-h="${s.id}">${hist.length ? hist.join('<br>') : `Nothing on any calendar in the last ${data.weeksBack} weeks.`}${s.endDate ? `<br>Program ends ${ymd(s.endDate)}` : ''}${s.convoId ? `<br><a href="/chat-app/chat.html?convo=${encodeURIComponent(s.convoId)}">Open their group chat</a>` : ''}</div>`;
   }
@@ -180,18 +194,17 @@
           const d = new Date(x.at).toDateString();
           const label = d === today ? 'Today' : d === tmr ? 'Tomorrow' : day(x.at);
           if (label !== cur) { flush(); cur = label; }
-          chunk.push(row(s, `<b>${time(x.at)}</b>${esc(x.cal)}`, esc(x.title)));
+          chunk.push(row(s, `<b>${time(x.at)}</b>`, esc(x.title), esc(x.cal)));
         }
         flush();
       }
     } else if (S.tab === 'seen') {
       picker = `<select class="pra-select lg-weeks" id="lgRange">${opt([1, 2, 3, 4], S.seenWeeks, v => v === 1 ? 'Last week' : `Last ${v} weeks`)}</select>`;
-      body = `<div class="lg-list">${L.seen.length ? L.seen.map(s => row(s, schedBtn(s), `${day(s.last.at)} · <span class="ago">${ago(s.last.at)}</span>${s.next ? ` · next ${day(s.next.at)}` : ''}`)).join('') : '<div class="lg-empty">No one seen in this window.</div>'}</div>`;
+      body = `<div class="lg-list">${L.seen.length ? L.seen.map(s => row(s, schedBtn(s), `${day(s.last.at)}${s.next ? ` · next ${day(s.next.at)}` : ''}`, ago(s.last.at), 'ago')).join('') : '<div class="lg-empty">No one seen in this window.</div>'}</div>`;
     } else {
       picker = `<select class="pra-select lg-weeks" id="lgRange">${opt([1, 2, 3, 4, 6, 8, 12], S.notWeeks, v => `${v}+ week${v > 1 ? 's' : ''} since`)}</select>`;
       note = `Not seen in ${S.notWeeks}+ week${S.notWeeks > 1 ? 's' : ''} and nothing coming up. Longest first.`;
-      body = `<div class="lg-list">${L.notSched.length ? L.notSched.map(s => row(s, schedBtn(s),
-        s.last ? `${day(s.last.at)} · <span class="ago warn">${ago(s.last.at)}</span>` : `<span class="ago warn">Not seen in ${data.weeksBack}+ weeks</span>`)).join('') : '<div class="lg-empty">Everyone has been seen.</div>'}</div>`;
+      body = `<div class="lg-list">${L.notSched.length ? L.notSched.map(s => { const n = notSeenText(s); return row(s, schedBtn(s), n.sub, n.r2, n.cls); }).join('') : '<div class="lg-empty">Everyone has been seen.</div>'}</div>`;
     }
     const scroll = host.scrollTop;
     host.innerHTML = `<div class="lg-wrap"><div class="lg-top">
