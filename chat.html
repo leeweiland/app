@@ -55,6 +55,12 @@
   .sidebar-search input { font-size: .85rem; padding: 8px 12px; }
   .sidebar-search-row { display: flex; gap: 8px; align-items: center; }
   .chat-type-btn { flex: 0 0 166px; width: 166px; justify-content: space-between; display: flex; align-items: center; gap: 2px; height: 36px; padding: 0 8px; font-weight: 400 !important; border-radius: 10px; border: 1px solid var(--pra-border); background: rgba(255,255,255,0.04); color: var(--pra-dim); font: inherit; font-size: .74rem; cursor: pointer; white-space: nowrap; }
+  #sidebarSearchRow #chatTypeBtn { flex-basis: 128px; width: 128px; }
+  #sidebarSearchRow .chat-last-btn { flex: 0 0 118px; width: 118px; }
+  #chatLastMenu { font-family: "Century Gothic", Poppins, "Trebuchet MS", sans-serif; position: fixed; z-index: 2600; min-width: 170px; max-width: calc(100vw - 16px); padding: 5px; border-radius: 12px; background: #15161b; border: 1px solid #2b2d36; box-shadow: 0 10px 30px rgba(0,0,0,.55); }
+  #chatLastMenu button { display: block; width: 100%; text-align: left; padding: 8px 10px; border: 0; border-radius: 8px; background: none; color: #d6d9de; font: inherit; font-size: .8rem; font-weight: 400; cursor: pointer; white-space: nowrap; }
+  #chatLastMenu button:hover { background: rgba(0,155,255,.12); color: #fff; }
+  #chatLastMenu button.sel { color: #009bff; }
   .chat-type-btn span { overflow: hidden; text-overflow: ellipsis; font-weight: 400; }
   .chat-type-btn svg { width: 14px; height: 14px; flex-shrink: 0; }
   .chat-type-btn.on { border-color: var(--pra-blue); color: #fff; }
@@ -1473,8 +1479,6 @@
         <button type="button" class="chat-type-btn" id="chatTypeBtn" title="Show one kind of chat" style="display:none"><span id="chatTypeLabel">All</span><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         <select class="pra-select chat-type-filter" id="chatTypeFilter" style="display:none" aria-hidden="true" tabindex="-1">
           <option value="">All</option>
-          <option value="inbound">Newest inbound</option>
-          <option value="scheduled">Newest scheduled</option>
           <option value="groups">All groups</option>
           <option value="students">All students</option>
           <option value="online-groups">Online student groups</option>
@@ -1487,6 +1491,13 @@
           <option value="user">Users</option>
           <option value="coach">Coaches</option>
           <option value="admin">Admins</option>
+        </select>
+        <!-- Third item (Lee 2026-12-14): what the LAST message was, newest first. -->
+        <button type="button" class="chat-type-btn chat-last-btn" id="chatLastBtn" title="Newest inbound / newest scheduled" style="display:none"><span id="chatLastLabel">All</span><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <select class="pra-select" id="chatLastFilter" style="display:none" aria-hidden="true" tabindex="-1" data-native="1">
+          <option value="">All</option>
+          <option value="inbound">Newest inbound</option>
+          <option value="scheduled">Newest scheduled</option>
         </select>
       </div>
       <div class="bulk-select-bar" id="bulkSelectBar">
@@ -3656,8 +3667,6 @@ let channelsOnlyView = false;
 
 // The sidebar's type dropdown (coaches/admins): one kind of person or chat.
 function chatTypeMatches(i, f) {
-  if (f === 'inbound') return !!i.lastInbound;
-  if (f === 'scheduled') return !!i.lastScheduled;
   const role = i.avatarUser?.role || '';
   const group = !!i.isGroup;
   if (f === 'groups') return group;
@@ -3668,6 +3677,40 @@ function chatTypeMatches(i, f) {
   if (f === 'trainee-groups') return group && role === 'trainee';
   if (f === 'admin') return role === 'admin' || role === 'admin2';
   return role === f;
+}
+function setupChatLastFilter() {
+  const sel = document.getElementById('chatLastFilter');
+  const btn = document.getElementById('chatLastBtn');
+  if (!sel || !btn || sel.dataset.wired || !isStaffMe()) return;
+  sel.dataset.wired = '1';
+  btn.style.display = '';
+  try { const v = localStorage.getItem('pra-chat-last-filter'); if (v && [...sel.options].some(o => o.value === v)) sel.value = v; } catch {}
+  const sync = () => {
+    document.getElementById('chatLastLabel').textContent = sel.options[sel.selectedIndex]?.text || 'All';
+    btn.classList.toggle('on', !!sel.value);
+  };
+  sync();
+  sel.onchange = () => {
+    try { localStorage.setItem('pra-chat-last-filter', sel.value); } catch {}
+    sync();
+    renderConvoList();
+  };
+  const close = () => { document.getElementById('chatLastMenu')?.remove(); document.removeEventListener('pointerdown', away, true); };
+  const away = (e) => { if (!e.target.closest('#chatLastMenu, #chatLastBtn')) close(); };
+  btn.onclick = () => {
+    if (document.getElementById('chatLastMenu')) { close(); return; }
+    const m = document.createElement('div');
+    m.id = 'chatLastMenu';
+    m.innerHTML = [...sel.options].map(o => `<button type="button" data-v="${o.value}" class="${o.value === sel.value ? 'sel' : ''}">${o.text}</button>`).join('');
+    document.body.appendChild(m);
+    const r = btn.getBoundingClientRect();
+    const w = m.offsetWidth, h = m.offsetHeight;
+    const left = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8));
+    const top = r.bottom + 6 + h > window.innerHeight - 8 ? Math.max(8, r.top - 6 - h) : r.bottom + 6;
+    m.style.left = left + 'px'; m.style.top = top + 'px';
+    m.querySelectorAll('button').forEach(b => b.onclick = () => { sel.value = b.dataset.v; close(); sel.onchange(); });
+    setTimeout(() => document.addEventListener('pointerdown', away, true), 0);
+  };
 }
 function setupChatTypeFilter() {
   const sel = document.getElementById('chatTypeFilter');
@@ -3707,6 +3750,7 @@ function setupChatTypeFilter() {
 function renderConvoList() {
   if (!conversationsLoaded) return; // still showing Loading… (see conversationsLoaded)
   setupChatTypeFilter();
+  setupChatLastFilter();
   const wrap = document.getElementById('convoList');
   const q = document.getElementById('chatSearchInput').value.trim().toLowerCase();
   let items = buildDirectory();
@@ -3715,14 +3759,17 @@ function renderConvoList() {
   if (channelsOnlyView) items = items.filter(i => i.isChannel);
   if (q) items = items.filter(i => i.name.toLowerCase().includes(q));
   const typeF = isStaffMe() ? (document.getElementById('chatTypeFilter')?.value || '') : '';
+  const lastF = isStaffMe() ? (document.getElementById('chatLastFilter')?.value || '') : '';
+  if (lastF === 'inbound') items = items.filter(i => i.lastInbound);
+  else if (lastF === 'scheduled') items = items.filter(i => i.lastScheduled);
   if (typeF) items = items.filter(i => chatTypeMatches(i, typeF));
   // Newest inbound: straight by time, newest first (no pinned/favorite jumps).
-  if (typeF === 'inbound' || typeF === 'scheduled') items = items.slice().sort((a, b) => new Date(b.timestamp || 0) - new Date(a.timestamp || 0));
+  if (lastF) items = items.slice().sort((a, b) => new Date(b.timestamp || 0) - new Date(a.timestamp || 0));
   // One-to-one chats with students/users stay out of the list unless
   // "Individuals" (or one of their kinds) is picked, or a name is searched
   // (Lee 2026-12-12). One with an unread message still shows, so nothing
   // sent to a coach directly gets missed. Chats with coaches/admins stay.
-  else if (isStaffMe() && !q) items = items.filter(i => i.isGroup || isStaffRole(i.avatarUser?.role || '') || i.unread);
+  else if (isStaffMe() && !q && !lastF) items = items.filter(i => i.isGroup || isStaffRole(i.avatarUser?.role || '') || i.unread);
   lastConvoItems = items;
   if (!items.length) {
     const msg = channelsOnlyView
