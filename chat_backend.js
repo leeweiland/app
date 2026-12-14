@@ -6853,7 +6853,7 @@ async function computeSessionLogs(fresh) {
       const endMs = elig?.endDates?.[u.role]?.get(nameKey(u.first, u.last));
       const group = convos.find(c => c.autoGroupType === "student" && c.autoGroupUserId === u.id);
       return {
-        id: u.id, name: `${u.first || ""} ${u.last || ""}`.trim(), program: u.role, convoId: group?.id || null,
+        id: u.id, name: `${u.first || ""} ${u.last || ""}`.trim(), program: u.role, convoId: group?.id || null, pic: u.profilePictureFileId || null,
         startDate: st ? new Date(st.startMs).toISOString().slice(0, 10) : null, endDate: endMs != null ? new Date(endMs).toISOString().slice(0, 10) : null,
         last: past[past.length - 1] || null, next: future[0] || null, past: past.slice(-12).reverse(), upcoming: future.slice(0, 12), pastCount: past.length,
       };
@@ -7769,6 +7769,20 @@ export async function handleChatRequest(req, res, url) {
     if (!isStaff(me)) return sendJson(res, 403, { error: "Coaches and admins only" });
     try { return sendJson(res, 200, await computeSessionLogs(url.searchParams.get("fresh") === "1")); }
     catch (e) { return sendJson(res, 502, { error: e.message }); }
+  }
+  // Logs' Schedule button: the app account's CRM contact, for the CRM
+  // Schedule popup (same one the staff Calendar uses).
+  if (p === "/api/staff/crm-contact" && req.method === "GET") {
+    const me = getSessionUser(req);
+    if (!me) return sendJson(res, 401, { error: "Not logged in" });
+    if (!isStaff(me)) return sendJson(res, 403, { error: "Coaches and admins only" });
+    const target = readJson(USERS_FILE, []).find(u => u.id === url.searchParams.get("appUserId"));
+    if (!target) return sendJson(res, 404, { error: "No such app user" });
+    try {
+      const contactId = await crmFindContactId(target.email, target.phone);
+      if (!contactId) return sendJson(res, 404, { error: `No CRM contact matches ${target.email || target.phone || "them"}` });
+      return sendJson(res, 200, { contactId });
+    } catch (e) { return sendJson(res, 502, { error: `CRM unreachable: ${e.message}` }); }
   }
   if (p === "/api/chat/crm-details" && (req.method === "GET" || req.method === "PATCH")) {
     const me = getSessionUser(req);

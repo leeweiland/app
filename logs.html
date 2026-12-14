@@ -12,8 +12,10 @@
   html { height: 100%; overflow: hidden; }
   body { margin: 0; position: fixed; inset: 0; height: 100%; height: 100dvh; height: var(--app-vh, 100dvh); overflow: hidden; }
   .pra-root { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden; }
-  #lg { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 12px 12px 90px; box-sizing: border-box; font-family: var(--font-primary); color: var(--pra-white); }
+  #lg { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 0 12px 90px; box-sizing: border-box; font-family: var(--font-primary); color: var(--pra-white); }
   .lg-wrap { max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
+  /* Tabs + search row stay pinned at the top while the list scrolls. */
+  .lg-top { position: sticky; top: 0; z-index: 5; background: var(--pra-black); padding: 12px 0 8px; display: flex; flex-direction: column; gap: 10px; }
   .lg-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
   .lg-tab { height: 40px; border-radius: 10px; border: 1px solid var(--pra-border); background: var(--pra-panel); color: var(--pra-dim); font: 700 .82rem var(--font-primary); cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; }
   .lg-tab b { font-weight: 700; font-size: .72rem; min-width: 20px; padding: 1px 6px; border-radius: 9px; background: rgba(255,255,255,.08); color: #fff; }
@@ -31,17 +33,24 @@
   .lg-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-top: 1px solid var(--pra-border); cursor: pointer; }
   .lg-row:first-child { border-top: 0; }
   .lg-row:active { background: rgba(255,255,255,.04); }
-  .lg-av { flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--pra-panel-2); border: 1px solid var(--pra-border); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: .8rem; color: #cfe9ff; }
+  .lg-av { flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--pra-panel-2); border: 1px solid var(--pra-border); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: .8rem; color: #cfe9ff; cursor: pointer; overflow: hidden; }
+  .lg-av img { width: 100%; height: 100%; object-fit: cover; }
+  .lg-av.online { border-color: #009bff; }
+  .lg-av.gym { border-color: #ff4fa3; }
   .lg-info { flex: 1; min-width: 0; }
   .lg-name { font-weight: 700; font-size: .9rem; display: flex; align-items: center; gap: 6px; }
   .lg-name span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .lg-prog { flex: none; font-size: .6rem; font-weight: 800; letter-spacing: .05em; padding: 1px 6px; border-radius: 6px; border: 1px solid; text-transform: uppercase; }
-  .lg-prog.online { color: #7cc8ff; border-color: rgba(0,155,255,.5); }
-  .lg-prog.gym { color: #ffb37c; border-color: rgba(255,140,60,.5); }
+  .lg-prog.online { color: #009bff; border-color: #009bff; background: rgba(0,155,255,.15); }
+  .lg-prog.gym { color: #ff4fa3; border-color: #ff4fa3; background: rgba(255,79,163,.15); }
   .lg-sub { font-size: .76rem; color: var(--pra-dim); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .lg-right { flex: none; text-align: right; font-size: .74rem; color: var(--pra-dim); }
   .lg-right b { display: block; font-size: .84rem; color: #fff; }
   .lg-right.warn b { color: #ff8a8a; }
+  .lg-sched { flex: none; height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid #009bff; background: rgba(0,155,255,.12); color: #fff; font: 700 .76rem var(--font-primary); cursor: pointer; }
+  .lg-sched:disabled { opacity: .5; }
+  .lg-sub .ago { color: #fff; }
+  .lg-sub .ago.warn { color: #ff8a8a; }
   .lg-tag { font-size: .62rem; font-weight: 700; padding: 1px 6px; border-radius: 6px; background: rgba(57,255,20,.12); color: #8dff7a; flex: none; }
   .lg-empty { padding: 18px 14px; text-align: center; color: var(--pra-dim); font-size: .84rem; }
   .lg-hist { display: none; padding: 0 12px 10px 58px; font-size: .74rem; color: var(--pra-dim); line-height: 1.6; }
@@ -55,6 +64,7 @@
   <div id="lg"><div id="lgMsg">Loading logs…</div></div>
 </div>
 <script src="/chat-app/chat-header.js"></script>
+<script src="/chat-app/profile-panel.js"></script>
 <script>
 (async function () {
   const host = document.getElementById('lg');
@@ -115,11 +125,41 @@
     const hist = [...s.upcoming.slice(0, 3).reverse().map(x => `Next: ${day(x.at)} ${time(x.at)} · ${esc(x.title)} <i>(${esc(x.cal)})</i>`),
       ...s.past.slice(0, 5).map(x => `${day(x.at)} ${time(x.at)} · ${esc(x.title)} <i>(${esc(x.cal)})</i>`)];
     return `<div class="lg-row" data-id="${s.id}">
-      <div class="lg-av">${esc(initials(s.name))}</div>
+      <div class="lg-av ${s.program}" data-prof="${s.id}" title="Profile">${s.pic ? `<img src="/api/chat/media/${encodeURIComponent(s.pic)}" alt=""/>` : esc(initials(s.name))}</div>
       <div class="lg-info"><div class="lg-name"><span>${esc(s.name)}</span><em class="lg-prog ${s.program}">${s.program}</em>${startTag(s)}</div><div class="lg-sub">${sub}</div></div>
       <div class="lg-right ${cls}">${right}</div>
     </div>
     <div class="lg-hist" data-h="${s.id}">${hist.length ? hist.join('<br>') : `Nothing on any calendar in the last ${data.weeksBack} weeks.`}${s.endDate ? `<br>Program ends ${ymd(s.endDate)}` : ''}${s.convoId ? `<br><a href="/chat-app/chat.html?convo=${encodeURIComponent(s.convoId)}">Open their group chat</a>` : ''}</div>`;
+  }
+
+  const schedBtn = (s) => `<button type="button" class="lg-sched" data-sched="${s.id}" data-kind="${s.program === 'gym' ? 'gym' : 'online'}">Schedule</button>`;
+  // Schedule = the CRM's Schedule popup (same as the staff Calendar), opened
+  // on this student's CRM contact; booked sessions show up here on refresh.
+  let spLoad = null;
+  function loadSchedulePopup() {
+    if (window.SchedulePopup) return Promise.resolve();
+    if (spLoad) return spLoad;
+    window.SchedulePopupMeEmail = me.email || '';
+    window.SchedulePopupApi = (u) => '/api/chat/crm-sched?path=' + encodeURIComponent(u);
+    spLoad = fetch('/api/chat/crm-sched/config').then(r => r.ok ? r.json() : null).then(cfg => new Promise((res, rej) => {
+      if (!cfg || !cfg.crmBase) return rej(new Error('Calendar is not connected to the CRM.'));
+      const sc = document.createElement('script');
+      sc.src = cfg.crmBase + '/schedule-popup.js?v=' + Date.now();
+      sc.onload = res; sc.onerror = () => rej(new Error('Could not load the scheduler.'));
+      document.body.appendChild(sc);
+    })).catch(e => { spLoad = null; throw e; });
+    return spLoad;
+  }
+  async function openSchedule(btn) {
+    const label = btn.textContent;
+    btn.disabled = true; btn.textContent = '…';
+    try {
+      const [, r] = await Promise.all([loadSchedulePopup(), fetch('/api/staff/crm-contact?appUserId=' + encodeURIComponent(btn.dataset.sched))]);
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || 'No CRM contact');
+      window.SchedulePopup.open({ contactId: d.contactId, kind: btn.dataset.kind, onDone: () => load(true) });
+    } catch (e) { alert(e.message); }
+    finally { btn.disabled = false; btn.textContent = label; }
   }
 
   function render() {
@@ -143,26 +183,25 @@
       }
     } else if (S.tab === 'seen') {
       picker = `<select class="pra-select lg-weeks" id="lgRange">${opt([1, 2, 3, 4], S.seenWeeks, v => v === 1 ? 'Last week' : `Last ${v} weeks`)}</select>`;
-      body = `<div class="lg-list">${L.seen.length ? L.seen.map(s => row(s, `<b>${ago(s.last.at)}</b>${day(s.last.at)}`, `${esc(s.last.title)} · ${esc(s.last.cal)}${s.next ? ` · next ${day(s.next.at)}` : ''}`)).join('') : '<div class="lg-empty">No one seen in this window.</div>'}</div>`;
+      body = `<div class="lg-list">${L.seen.length ? L.seen.map(s => row(s, schedBtn(s), `${day(s.last.at)} · <span class="ago">${ago(s.last.at)}</span>${s.next ? ` · next ${day(s.next.at)}` : ''}`)).join('') : '<div class="lg-empty">No one seen in this window.</div>'}</div>`;
     } else {
       picker = `<select class="pra-select lg-weeks" id="lgRange">${opt([1, 2, 3, 4, 6, 8, 12], S.notWeeks, v => `${v}+ week${v > 1 ? 's' : ''} since`)}</select>`;
-      note = `Nothing coming up, and nothing on any calendar in the last ${S.notWeeks} week${S.notWeeks > 1 ? 's' : ''}. Longest first.`;
-      body = `<div class="lg-list">${L.notSched.length ? L.notSched.map(s => row(s,
-        s.last ? `<b>${ago(s.last.at)}</b>${day(s.last.at)}` : `<b>None</b>in ${data.weeksBack}+ wks`,
-        s.last ? `Last: ${esc(s.last.title)} · ${esc(s.last.cal)}` : 'Nothing on the calendar yet', 'warn')).join('') : '<div class="lg-empty">Everyone has something on the calendar.</div>'}</div>`;
+      note = `Not seen in ${S.notWeeks}+ week${S.notWeeks > 1 ? 's' : ''} and nothing coming up. Longest first.`;
+      body = `<div class="lg-list">${L.notSched.length ? L.notSched.map(s => row(s, schedBtn(s),
+        s.last ? `${day(s.last.at)} · <span class="ago warn">${ago(s.last.at)}</span>` : `<span class="ago warn">Not seen in ${data.weeksBack}+ weeks</span>`)).join('') : '<div class="lg-empty">Everyone has been seen.</div>'}</div>`;
     }
     const scroll = host.scrollTop;
-    host.innerHTML = `<div class="lg-wrap">
+    host.innerHTML = `<div class="lg-wrap"><div class="lg-top">
       <div class="lg-tabs">
         <button class="lg-tab ${S.tab === 'upcoming' ? 'on' : ''}" data-tab="upcoming">Upcoming <b>${L.upcoming.length}</b></button>
         <button class="lg-tab ${S.tab === 'seen' ? 'on' : ''}" data-tab="seen">Seen <b>${L.seen.length}</b></button>
-        <button class="lg-tab ${S.tab === 'not' ? 'on' : ''}" data-tab="not">Not scheduled <b>${L.notSched.length}</b></button>
+        <button class="lg-tab ${S.tab === 'not' ? 'on' : ''}" data-tab="not">Not Seen <b>${L.notSched.length}</b></button>
       </div>
       <div class="lg-bar">
         <input class="pra-input" id="lgQ" placeholder="Search name…" value="${esc(S.q)}"/>
         <div class="lg-seg">${[['', 'All'], ['online', 'Online'], ['gym', 'Gym']].map(([v, t]) => `<button data-prog="${v}" class="${S.prog === v ? 'on' : ''}">${t}</button>`).join('')}</div>
         ${picker}
-      </div>
+      </div></div>
       ${note ? `<div class="lg-note">${note}</div>` : ''}
       ${body}
       <div class="lg-note">From every staff calendar (${esc([...new Set(data.students.flatMap(s => [...s.past, ...s.upcoming].map(x => x.cal)))].join(', ') || 'none')}) plus app bookings, matched by name. Tap a person for their recent sessions. Updated ${time(data.at)} · <a href="#" id="lgRefresh" style="color:var(--pra-blue)">Refresh</a>${data.errors && data.errors.length ? ` · <span style="color:#ff8a8a">${esc(data.errors.join('; '))}</span>` : ''}</div>
@@ -174,6 +213,8 @@
     if (rg) rg.onchange = () => { const v = +rg.value; if (S.tab === 'upcoming') S.upDays = v; else if (S.tab === 'seen') S.seenWeeks = v; else S.notWeeks = v; save(); render(); };
     const qi = document.getElementById('lgQ');
     qi.oninput = () => { S.q = qi.value; clearTimeout(qi._t); qi._t = setTimeout(() => { render(); const n = document.getElementById('lgQ'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 200); };
+    host.querySelectorAll('[data-prof]').forEach(a => a.onclick = (e) => { e.stopPropagation(); if (window.PRAProfile) PRAProfile.open(a.dataset.prof); });
+    host.querySelectorAll('.lg-sched').forEach(b => b.onclick = (e) => { e.stopPropagation(); openSchedule(b); });
     host.querySelectorAll('.lg-row').forEach(r => r.onclick = () => host.querySelectorAll(`.lg-hist[data-h="${r.dataset.id}"]`).forEach(h => h.classList.toggle('open')));
     document.getElementById('lgRefresh').onclick = (e) => { e.preventDefault(); e.currentTarget.textContent = 'Refreshing…'; load(true); };
   }
