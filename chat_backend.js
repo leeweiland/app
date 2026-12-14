@@ -6780,34 +6780,67 @@ function enrichGroupCallMessages(msgs) {
 const SL_WEEKS_BACK = 12, SL_WEEKS_AHEAD = 4;
 let sessionLogsCache = null, sessionLogsInFlight = null;
 function slNorm(t) {
-  return " " + String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim() + " ";
+  return " " + String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/['\u2019`]/g, "").replace(/[^a-z0-9]+/g, " ").trim() + " ";
+}
+// Every Google Calendar on the connected PRA account (Lee's): his own, the
+// team members' (Alexis, Alfred, Megan, Josh...) and the group calendars
+// (GYM 90 MINUTE TRAINING BLOCK, GYM COACHING, GYM 1:1, ONLINE GUESTS...).
+// Read straight from Google so guests' emails can be matched too.
+function slCalName(c) {
+  const sum = String(c.summaryOverride || c.summary || c.id).replace(/^\*\s*/, "").trim();
+  const m = sum.match(/^([^@\s]+)@pacificrimathletics\.com$/i);
+  if (m) return m[1].charAt(0).toUpperCase() + m[1].slice(1).toLowerCase();
+  if (/90 MINUTE TRAINING BLOCK/i.test(sum)) return "Gym Sessions";
+  return sum.toLowerCase().replace(/(^|\s)\S/g, t => t.toUpperCase());
 }
 async function slCalendarEvents() {
-  const sr = await crmFetch("/api/scheduling/admin/staff-calendars");
-  if (!sr.ok) throw new Error(`CRM calendars: ${sr.status}`);
-  const people = ((await sr.json()).people || []);
-  const from = Date.now() - SL_WEEKS_BACK * 7 * FS_DAY, to = Date.now() + SL_WEEKS_AHEAD * 7 * FS_DAY;
-  const chunk = 21 * FS_DAY; // the CRM returns at most 500 events per call
-  const out = [], errors = [];
-  await Promise.all(people.map(async (person) => {
-    const who = person.kind === "extra" ? `calendar=${encodeURIComponent(person.email)}` : `userId=${encodeURIComponent(person.id)}`;
-    for (let a = from; a < to; a += chunk) {
-      const b = Math.min(to, a + chunk);
-      try {
-        const r = await crmFetch(`/api/scheduling/admin/my-calendar?${who}&start=${new Date(a).toISOString()}&end=${new Date(b).toISOString()}`);
-        const d = await r.json().catch(() => ({}));
-        if (!r.ok || d.mode !== "events") { if (!r.ok) errors.push(`${person.name}: ${d.error || r.status}`); break; }
-        for (const e of d.events || []) if (!e.allDay && e.start && e.title) out.push({ start: e.start, end: e.end, title: String(e.title).trim(), cal: person.name, contactId: e.booking?.contactId || null });
-      } catch (e) { errors.push(`${person.name}: ${e.message}`); break; }
-    }
+  const token = await getCalendarAccessToken();
+  const H = { Authorization: `Bearer ${token}` };
+  const lr = await fetch("https://www.googleapis.com/calendar/v3/users/me/calendarList?maxResults=250", { headers: H });
+  const ld = await lr.json();
+  if (!lr.ok) throw new Error(`Google calendars: ${ld.error?.message || lr.status}`);
+  const cals = (ld.items || []).filter(c => !/^Transferred from /i.test(c.summary || "") && c.accessRole !== "freeBusyReader");
+  const from = new Date(Date.now() - SL_WEEKS_BACK * 7 * FS_DAY).toISOString(), to = new Date(Date.now() + SL_WEEKS_AHEAD * 7 * FS_DAY).toISOString();
+  const out = [], errors = [], used = [];
+  await Promise.all(cals.map(async (c) => {
+    const name = slCalName(c);
+    let pageToken = "", n = 0;
+    try {
+      do {
+        const q = new URLSearchParams({ timeMin: from, timeMax: to, singleEvents: "true", maxResults: "2500", fields: "nextPageToken,items(id,status,summary,description,start,end,attendees(email,responseStatus,self))" });
+        if (pageToken) q.set("pageToken", pageToken);
+        const r = await fetch(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(c.id)}/events?${q}`, { headers: H });
+        const d = await r.json();
+        if (!r.ok) { errors.push(`${name}: ${d.error?.message || r.status}`); break; }
+        for (const e of d.items || []) {
+          if (e.status === "cancelled" || !e.start?.dateTime || !e.summary) continue;
+          out.push({ start: e.start.dateTime, title: String(e.summary).trim(), desc: String(e.description || "").slice(0, 3000), cal: name,
+            guests: (e.attendees || []).filter(a => !a.self && a.responseStatus !== "declined").map(a => String(a.email || "").toLowerCase()).filter(Boolean) });
+          n++;
+        }
+        pageToken = d.nextPageToken || "";
+      } while (pageToken);
+    } catch (e) { errors.push(`${name}: ${e.message}`); }
+    if (n) used.push(name);
   }));
-  return { events: out, errors };
+  return { events: out, errors, calendars: [...new Set(used)].sort() };
+}
+// Optimal string alignment distance (typos like "Krml", "Kornada").
+function slTypoDist(a, b) {
+  if (Math.abs(a.length - b.length) > 1) return 9;
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+  }
+  return d[a.length][b.length];
 }
 async function computeSessionLogs(fresh) {
   if (!fresh && sessionLogsCache && Date.now() - sessionLogsCache.at < 5 * 60 * 1000) return sessionLogsCache.data;
   if (sessionLogsInFlight) return sessionLogsInFlight;
   sessionLogsInFlight = (async () => {
-    const [{ events, errors }, elig] = await Promise.all([slCalendarEvents(), fetchStudentEligibility().catch(() => null)]);
+    const [{ events, errors, calendars }, elig] = await Promise.all([slCalendarEvents(), fetchStudentEligibility().catch(() => null)]);
     const users = readJson(USERS_FILE, []);
     const students = users.filter(u => !u.archived && isClientRole(u.role) && (u.first || u.last));
     const convos = readJson(CONVOS_FILE, []);
@@ -6822,7 +6855,8 @@ async function computeSessionLogs(fresh) {
     for (const u of users) if (!u.archived && isStaff(u)) for (const t of (slNorm(u.first) + slNorm(u.last)).split(" ")) if (t) SL_STOP.add(t);
     const tokCount = new Map();
     for (const u of students) for (const t of new Set((slNorm(u.first) + slNorm(u.last)).split(" ").filter(Boolean))) tokCount.set(t, (tokCount.get(t) || 0) + 1);
-    const evN = events.map(e => { const n = slNorm(e.title); return { ...e, n, ms: Date.parse(e.start), toks: n.trim().split(" ").filter(t => t && !SL_STOP.has(t)) }; }).filter(e => !isNaN(e.ms));
+    // A cancelled / no-show entry isn't a session.
+    const evN = events.filter(e => !/\b(cancel+ed|no[ -]?show)\b/i.test(e.title)).map(e => { const n = slNorm(e.title); return { ...e, n, all: n.trim().split(" "), ms: Date.parse(e.start), toks: n.trim().split(" ").filter(t => t && !SL_STOP.has(t)) }; }).filter(e => !isNaN(e.ms));
     const appts = readJson("chat_appointments.json", []), gymB = readJson(GYM_BOOKINGS_FILE, []);
     const startsByKey = new Map();
     for (const s of elig?.starts || []) if (!startsByKey.has(s.key) || startsByKey.get(s.key).startMs < s.startMs) startsByKey.set(s.key, s);
@@ -6832,8 +6866,19 @@ async function computeSessionLogs(fresh) {
       const ini = fFirst + " " + l.charAt(0);
       const iniOk = fFirst && l && initialCount.get(ini) === 1;
       const sessions = [];
+      const em = String(u.email || "").trim().toLowerCase();
+      // "Kevin Polk" for Kev, "Matt Devine" for Matthew; "Stefan Krml" for Kraml.
+      const nearName = (e) => {
+        if (!fFirst || fFirst.length < 3 || !lLast || lLast.length < 4) return false;
+        for (let i = 0; i + 1 < e.all.length; i++) {
+          const a = e.all[i], b = e.all[i + 1];
+          const firstOk = a === fFirst || (a.length >= 3 && (a.startsWith(fFirst) || fFirst.startsWith(a)));
+          if (firstOk && (b === lLast || (a === fFirst && slTypoDist(b, lLast) <= 1))) return true;
+        }
+        return false;
+      };
       for (const e of evN) {
-        const hit = (f && l && e.n.includes(` ${f} ${l} `))
+        const hit = (em && (e.guests.includes(em) || e.desc.toLowerCase().includes(em))) || nearName(e) || (f && l && e.n.includes(` ${f} ${l} `))
           || (fFirst && lLast && e.n.includes(` ${fFirst} `) && e.n.includes(` ${lLast} `))
           || (iniOk && e.n.includes(` ${ini} `))
           || (e.toks.length && e.toks.length <= 3 && e.toks.some(t => t.length >= 3 && tokCount.get(t) === 1 && (` ${f} ${l} `).includes(` ${t} `)
@@ -6841,7 +6886,6 @@ async function computeSessionLogs(fresh) {
             && e.toks.every(o => o === t || o.length < 3 || (` ${f} ${l} `).includes(` ${o} `))));
         if (hit) sessions.push({ at: new Date(e.ms).toISOString(), title: e.title, cal: e.cal });
       }
-      const em = String(u.email || "").trim().toLowerCase();
       for (const a of appts) if (a.startISO && ((a.clientIds || []).includes(u.id) || a.clientId === u.id)) sessions.push({ at: a.startISO, title: a.isGym ? "Gym session (app)" : "Coaching call (app)", cal: "App" });
       if (em) for (const b of gymB) if (b.startISO && !b.cancelledAt && b.status !== "cancelled" && String(b.email || "").trim().toLowerCase() === em) sessions.push({ at: b.startISO, title: "Gym session (booking page)", cal: "Gym page" });
       // Same student at the same minute on two calendars = one session.
@@ -6858,7 +6902,7 @@ async function computeSessionLogs(fresh) {
         last: past[past.length - 1] || null, next: future[0] || null, past: past.slice(-12).reverse(), upcoming: future.slice(0, 12), pastCount: past.length,
       };
     }).sort((a, b) => a.name.localeCompare(b.name));
-    const data = { at: new Date().toISOString(), weeksBack: SL_WEEKS_BACK, weeksAhead: SL_WEEKS_AHEAD, students: rows, errors };
+    const data = { at: new Date().toISOString(), weeksBack: SL_WEEKS_BACK, weeksAhead: SL_WEEKS_AHEAD, students: rows, errors, calendars };
     sessionLogsCache = { at: Date.now(), data };
     return data;
   })().finally(() => { sessionLogsInFlight = null; });

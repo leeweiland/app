@@ -220,7 +220,7 @@
       </div></div>
       ${note ? `<div class="lg-note">${note}</div>` : ''}
       ${body}
-      <div class="lg-note">From every staff calendar (${esc([...new Set(data.students.flatMap(s => [...s.past, ...s.upcoming].map(x => x.cal)))].join(', ') || 'none')}) plus app bookings, matched by name. Tap a person for their recent sessions. Updated ${time(data.at)} · <a href="#" id="lgRefresh" style="color:var(--pra-blue)">Refresh</a>${data.errors && data.errors.length ? ` · <span style="color:#ff8a8a">${esc(data.errors.join('; '))}</span>` : ''}</div>
+      <div class="lg-note">From ${esc((data.calendars || []).join(', ') || 'no calendars')} plus app bookings, matched by name or guest email. Tap a person for their recent sessions. Updated ${time(data.at)} · <a href="#" id="lgRefresh" style="color:var(--pra-blue)">Refresh</a>${data.errors && data.errors.length ? ` · <span style="color:#ff8a8a">${esc(data.errors.join('; '))}</span>` : ''}</div>
     </div>`;
     host.scrollTop = scroll;
     host.querySelectorAll('.lg-tab').forEach(b => b.onclick = () => { S.tab = b.dataset.tab; save(); host.scrollTop = 0; render(); });
