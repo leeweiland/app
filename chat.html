@@ -1097,6 +1097,11 @@
   #notifPrompt .np-how { font-size: .82rem; color: #c3c9d1; line-height: 1.45; background: rgba(0,155,255,.1); border: 1px solid rgba(0,155,255,.4); border-radius: 10px; padding: 10px 12px; }
   #notifPrompt .np-go { width: 100%; }
   #notifPrompt .np-later { background: none; border: 0; color: #8b929c; font: inherit; font-size: .82rem; cursor: pointer; padding: 6px; }
+  /* "Not now" once = an "Are you sure?" row above the card (absolutely placed so nothing moves); a second tap closes it. */
+  #notifPrompt .np-card { position: relative; }
+  #notifPrompt .np-sure { position: absolute; bottom: calc(100% + 18px); left: 0; right: 0; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 1.2rem; font-weight: 800; color: #fff; animation: npSureIn .22s ease-out; }
+  #notifPrompt .np-sure svg { width: 30px; height: 30px; flex: none; filter: drop-shadow(0 0 8px rgba(227,0,27,.55)); }
+  @keyframes npSureIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
   /* Message box right-click / long-press menu (Copy, Paste, Links). */
   #composerMenu { position: fixed; z-index: 2500; width: 260px; max-width: calc(100vw - 16px); overflow: hidden; border-radius: 12px; background: #15161b; border: 1px solid #2b2d36; box-shadow: 0 10px 30px rgba(0,0,0,.55); font-family: "Century Gothic", Poppins, "Trebuchet MS", sans-serif; }
   #composerMenu .cm-track { display: flex; width: 200%; transition: transform .2s ease; }
@@ -10270,7 +10275,16 @@ async function renderPermsPrompt() {
     ${deniedLabels.length && native ? '<button type="button" class="pra-btn np-settings">Open Settings</button>' : ''}
     <button type="button" class="np-later">Not now</button></div>`;
   document.body.appendChild(el);
-  el.querySelector('.np-later').onclick = () => { try { sessionStorage.setItem(PERM_DISMISS_KEY, '1'); } catch {} hideNotifPrompt(); };
+  // First "Not now" asks "Are you sure?" on the same screen (Lee, 2026-12-14); the second one closes it.
+  el.querySelector('.np-later').onclick = () => {
+    const card = el.querySelector('.np-card');
+    if (!card.querySelector('.np-sure')) {
+      card.insertAdjacentHTML('afterbegin', '<div class="np-sure" role="alert"><svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10.2" fill="#e3001b"/><path d="M12 6.6v6.6" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="17" r="1.45" fill="#fff"/></svg><span>Are you sure?</span></div>');
+      return;
+    }
+    try { sessionStorage.setItem(PERM_DISMISS_KEY, '1'); } catch {}
+    hideNotifPrompt();
+  };
   const go = el.querySelector('.np-go');
   if (go) go.onclick = async () => {
     hideNotifPrompt();
