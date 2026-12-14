@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
+<title>Logs — PRA</title>
+<link rel="stylesheet" href="/chat-app/pra-design-system.css"/>
+<style>
+  /* Staff Logs (Lee, 2026-12-14): who's coming up, who's been seen, who has
+     had nothing on any staff calendar for N weeks. Data: /api/staff/session-logs
+     (every staff Google Calendar + app bookings, matched by student name). */
+  html { height: 100%; overflow: hidden; }
+  body { margin: 0; position: fixed; inset: 0; height: 100%; height: 100dvh; height: var(--app-vh, 100dvh); overflow: hidden; }
+  .pra-root { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden; }
+  #lg { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 12px 12px 90px; box-sizing: border-box; font-family: var(--font-primary); color: var(--pra-white); }
+  .lg-wrap { max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
+  .lg-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .lg-tab { height: 40px; border-radius: 10px; border: 1px solid var(--pra-border); background: var(--pra-panel); color: var(--pra-dim); font: 700 .82rem var(--font-primary); cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; }
+  .lg-tab b { font-weight: 700; font-size: .72rem; min-width: 20px; padding: 1px 6px; border-radius: 9px; background: rgba(255,255,255,.08); color: #fff; }
+  .lg-tab.on { border-color: var(--pra-blue); color: #fff; box-shadow: 0 0 10px rgba(0,155,255,.3); }
+  .lg-tab.on b { background: var(--pra-blue); }
+  .lg-bar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .lg-bar input { flex: 1 1 140px; min-width: 0; height: 36px; box-sizing: border-box; font-size: .85rem; padding: 6px 10px; }
+  .lg-seg { display: flex; border: 1px solid var(--pra-border); border-radius: 10px; overflow: hidden; height: 36px; }
+  .lg-seg button { border: 0; background: transparent; color: var(--pra-dim); font: 600 .76rem var(--font-primary); padding: 0 10px; cursor: pointer; }
+  .lg-seg button.on { background: var(--pra-blue-dim); color: #fff; }
+  .lg-weeks { height: 36px; font-size: .78rem; padding: 0 8px; border-radius: 10px; }
+  .lg-note { font-size: .76rem; color: var(--pra-dim); line-height: 1.4; }
+  .lg-day { font-size: .72rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #cfe9ff; margin: 8px 2px 0; }
+  .lg-list { background: var(--pra-panel); border: 1px solid var(--pra-border); border-radius: 14px; overflow: hidden; }
+  .lg-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-top: 1px solid var(--pra-border); cursor: pointer; }
+  .lg-row:first-child { border-top: 0; }
+  .lg-row:active { background: rgba(255,255,255,.04); }
+  .lg-av { flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--pra-panel-2); border: 1px solid var(--pra-border); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: .8rem; color: #cfe9ff; }
+  .lg-info { flex: 1; min-width: 0; }
+  .lg-name { font-weight: 700; font-size: .9rem; display: flex; align-items: center; gap: 6px; }
+  .lg-name span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lg-prog { flex: none; font-size: .6rem; font-weight: 800; letter-spacing: .05em; padding: 1px 6px; border-radius: 6px; border: 1px solid; text-transform: uppercase; }
+  .lg-prog.online { color: #7cc8ff; border-color: rgba(0,155,255,.5); }
+  .lg-prog.gym { color: #ffb37c; border-color: rgba(255,140,60,.5); }
+  .lg-sub { font-size: .76rem; color: var(--pra-dim); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lg-right { flex: none; text-align: right; font-size: .74rem; color: var(--pra-dim); }
+  .lg-right b { display: block; font-size: .84rem; color: #fff; }
+  .lg-right.warn b { color: #ff8a8a; }
+  .lg-tag { font-size: .62rem; font-weight: 700; padding: 1px 6px; border-radius: 6px; background: rgba(57,255,20,.12); color: #8dff7a; flex: none; }
+  .lg-empty { padding: 18px 14px; text-align: center; color: var(--pra-dim); font-size: .84rem; }
+  .lg-hist { display: none; padding: 0 12px 10px 58px; font-size: .74rem; color: var(--pra-dim); line-height: 1.6; }
+  .lg-hist.open { display: block; }
+  .lg-hist a { color: var(--pra-blue); text-decoration: none; font-weight: 700; }
+  #lgMsg { padding: 30px 20px; text-align: center; color: var(--pra-dim); }
+</style>
+</head>
+<body>
+<div class="pra-root">
+  <div id="lg"><div id="lgMsg">Loading logs…</div></div>
+</div>
+<script src="/chat-app/chat-header.js"></script>
+<script>
+(async function () {
+  const host = document.getElementById('lg');
+  let me = null;
+  try { const r = await fetch('/api/auth/me'); if (r.ok) me = (await r.json()).user; } catch {}
+  if (!me) { location.href = '/chat-app/login.html'; return; }
+  if (!['coach', 'admin', 'admin2'].includes(me.role)) { host.innerHTML = '<div id="lgMsg">Logs are for coaches and admins.</div>'; return; }
+
+  const DAY = 864e5, WEEK = 7 * DAY;
+  const st = (() => { try { return JSON.parse(localStorage.getItem('pra-logs') || '{}'); } catch { return {}; } })();
+  const S = { tab: st.tab || 'upcoming', prog: st.prog || '', upDays: st.upDays || 7, seenWeeks: st.seenWeeks || 1, notWeeks: st.notWeeks || 2, q: '' };
+  const save = () => { try { localStorage.setItem('pra-logs', JSON.stringify({ tab: S.tab, prog: S.prog, upDays: S.upDays, seenWeeks: S.seenWeeks, notWeeks: S.notWeeks })); } catch {} };
+  let data = null;
+  const esc = (t) => String(t || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const day = (iso) => new Date(iso).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+  const time = (iso) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const ago = (iso) => {
+    const d = Math.floor((Date.now() - Date.parse(iso)) / DAY);
+    if (d <= 0) return 'today'; if (d === 1) return 'yesterday'; if (d < 14) return d + ' days ago';
+    return Math.floor(d / 7) + ' wks ago';
+  };
+  const ymd = (s) => s ? new Date(s + 'T12:00:00').toLocaleDateString([], { month: 'short', day: 'numeric' }) : '';
+  const initials = (n) => n.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+  const startTag = (s) => {
+    if (!s.startDate) return '';
+    const ms = Date.parse(s.startDate + 'T12:00:00');
+    if (ms > Date.now()) return `<span class="lg-tag">Starts ${ymd(s.startDate)}</span>`;
+    if (Date.now() - ms < 14 * DAY) return `<span class="lg-tag">New ${ymd(s.startDate)}</span>`;
+    return '';
+  };
+
+  async function load(fresh) {
+    try {
+      const r = await fetch('/api/staff/session-logs' + (fresh ? '?fresh=1' : ''));
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || r.status);
+      data = d; render();
+    } catch (e) { if (!data) host.innerHTML = `<div id="lgMsg">Could not load logs (${esc(e.message)}). Open Logs again to retry.</div>`; }
+  }
+
+  function lists() {
+    const now = Date.now();
+    const q = S.q.trim().toLowerCase();
+    const all = data.students.filter(s => (!S.prog || s.program === S.prog) && (!q || s.name.toLowerCase().includes(q)));
+    const upTo = now + S.upDays * DAY;
+    const upcoming = [];
+    for (const s of all) for (const x of s.upcoming) if (Date.parse(x.at) <= upTo) upcoming.push({ s, x });
+    upcoming.sort((a, b) => Date.parse(a.x.at) - Date.parse(b.x.at));
+    const seenFrom = now - S.seenWeeks * WEEK;
+    const seen = all.filter(s => s.last && Date.parse(s.last.at) >= seenFrom).sort((a, b) => Date.parse(b.last.at) - Date.parse(a.last.at));
+    const notFrom = now - S.notWeeks * WEEK;
+    const notSched = all.filter(s => !s.next && (!s.last || Date.parse(s.last.at) < notFrom))
+      .sort((a, b) => (a.last ? Date.parse(a.last.at) : 0) - (b.last ? Date.parse(b.last.at) : 0) || a.name.localeCompare(b.name));
+    return { upcoming, seen, notSched };
+  }
+
+  function row(s, right, sub, cls = '') {
+    const hist = [...s.upcoming.slice(0, 3).reverse().map(x => `Next: ${day(x.at)} ${time(x.at)} · ${esc(x.title)} <i>(${esc(x.cal)})</i>`),
+      ...s.past.slice(0, 5).map(x => `${day(x.at)} ${time(x.at)} · ${esc(x.title)} <i>(${esc(x.cal)})</i>`)];
+    return `<div class="lg-row" data-id="${s.id}">
+      <div class="lg-av">${esc(initials(s.name))}</div>
+      <div class="lg-info"><div class="lg-name"><span>${esc(s.name)}</span><em class="lg-prog ${s.program}">${s.program}</em>${startTag(s)}</div><div class="lg-sub">${sub}</div></div>
+      <div class="lg-right ${cls}">${right}</div>
+    </div>
+    <div class="lg-hist" data-h="${s.id}">${hist.length ? hist.join('<br>') : `Nothing on any calendar in the last ${data.weeksBack} weeks.`}${s.endDate ? `<br>Program ends ${ymd(s.endDate)}` : ''}${s.convoId ? `<br><a href="/chat-app/chat.html?convo=${encodeURIComponent(s.convoId)}">Open their group chat</a>` : ''}</div>`;
+  }
+
+  function render() {
+    const L = lists();
+    const opt = (vals, cur, fmt) => vals.map(v => `<option value="${v}" ${+cur === v ? 'selected' : ''}>${fmt(v)}</option>`).join('');
+    let picker = '', body = '', note = '';
+    if (S.tab === 'upcoming') {
+      picker = `<select class="pra-select lg-weeks" id="lgRange">${opt([1, 3, 7, 14, 28], S.upDays, v => v === 1 ? 'Next 24 hours' : v === 28 ? 'Next 4 weeks' : `Next ${v} days`)}</select>`;
+      if (!L.upcoming.length) body = `<div class="lg-list"><div class="lg-empty">Nothing booked in this window.</div></div>`;
+      else {
+        let cur = '', chunk = [];
+        const flush = () => { if (chunk.length) body += `<div class="lg-day">${cur}</div><div class="lg-list">${chunk.join('')}</div>`; chunk = []; };
+        const today = new Date().toDateString(), tmr = new Date(Date.now() + DAY).toDateString();
+        for (const { s, x } of L.upcoming) {
+          const d = new Date(x.at).toDateString();
+          const label = d === today ? 'Today' : d === tmr ? 'Tomorrow' : day(x.at);
+          if (label !== cur) { flush(); cur = label; }
+          chunk.push(row(s, `<b>${time(x.at)}</b>${esc(x.cal)}`, esc(x.title)));
+        }
+        flush();
+      }
+    } else if (S.tab === 'seen') {
+      picker = `<select class="pra-select lg-weeks" id="lgRange">${opt([1, 2, 3, 4], S.seenWeeks, v => v === 1 ? 'Last week' : `Last ${v} weeks`)}</select>`;
+      body = `<div class="lg-list">${L.seen.length ? L.seen.map(s => row(s, `<b>${ago(s.last.at)}</b>${day(s.last.at)}`, `${esc(s.last.title)} · ${esc(s.last.cal)}${s.next ? ` · next ${day(s.next.at)}` : ''}`)).join('') : '<div class="lg-empty">No one seen in this window.</div>'}</div>`;
+    } else {
+      picker = `<select class="pra-select lg-weeks" id="lgRange">${opt([1, 2, 3, 4, 6, 8, 12], S.notWeeks, v => `${v}+ week${v > 1 ? 's' : ''} since`)}</select>`;
+      note = `Nothing coming up, and nothing on any calendar in the last ${S.notWeeks} week${S.notWeeks > 1 ? 's' : ''}. Longest first.`;
+      body = `<div class="lg-list">${L.notSched.length ? L.notSched.map(s => row(s,
+        s.last ? `<b>${ago(s.last.at)}</b>${day(s.last.at)}` : `<b>None</b>in ${data.weeksBack}+ wks`,
+        s.last ? `Last: ${esc(s.last.title)} · ${esc(s.last.cal)}` : 'Nothing on the calendar yet', 'warn')).join('') : '<div class="lg-empty">Everyone has something on the calendar.</div>'}</div>`;
+    }
+    const scroll = host.scrollTop;
+    host.innerHTML = `<div class="lg-wrap">
+      <div class="lg-tabs">
+        <button class="lg-tab ${S.tab === 'upcoming' ? 'on' : ''}" data-tab="upcoming">Upcoming <b>${L.upcoming.length}</b></button>
+        <button class="lg-tab ${S.tab === 'seen' ? 'on' : ''}" data-tab="seen">Seen <b>${L.seen.length}</b></button>
+        <button class="lg-tab ${S.tab === 'not' ? 'on' : ''}" data-tab="not">Not scheduled <b>${L.notSched.length}</b></button>
+      </div>
+      <div class="lg-bar">
+        <input class="pra-input" id="lgQ" placeholder="Search name…" value="${esc(S.q)}"/>
+        <div class="lg-seg">${[['', 'All'], ['online', 'Online'], ['gym', 'Gym']].map(([v, t]) => `<button data-prog="${v}" class="${S.prog === v ? 'on' : ''}">${t}</button>`).join('')}</div>
+        ${picker}
+      </div>
+      ${note ? `<div class="lg-note">${note}</div>` : ''}
+      ${body}
+      <div class="lg-note">From every staff calendar (${esc([...new Set(data.students.flatMap(s => [...s.past, ...s.upcoming].map(x => x.cal)))].join(', ') || 'none')}) plus app bookings, matched by name. Tap a person for their recent sessions. Updated ${time(data.at)} · <a href="#" id="lgRefresh" style="color:var(--pra-blue)">Refresh</a>${data.errors && data.errors.length ? ` · <span style="color:#ff8a8a">${esc(data.errors.join('; '))}</span>` : ''}</div>
+    </div>`;
+    host.scrollTop = scroll;
+    host.querySelectorAll('.lg-tab').forEach(b => b.onclick = () => { S.tab = b.dataset.tab; save(); host.scrollTop = 0; render(); });
+    host.querySelectorAll('[data-prog]').forEach(b => b.onclick = () => { S.prog = b.dataset.prog; save(); render(); });
+    const rg = document.getElementById('lgRange');
+    if (rg) rg.onchange = () => { const v = +rg.value; if (S.tab === 'upcoming') S.upDays = v; else if (S.tab === 'seen') S.seenWeeks = v; else S.notWeeks = v; save(); render(); };
+    const qi = document.getElementById('lgQ');
+    qi.oninput = () => { S.q = qi.value; clearTimeout(qi._t); qi._t = setTimeout(() => { render(); const n = document.getElementById('lgQ'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 200); };
+    host.querySelectorAll('.lg-row').forEach(r => r.onclick = () => host.querySelectorAll(`.lg-hist[data-h="${r.dataset.id}"]`).forEach(h => h.classList.toggle('open')));
+    document.getElementById('lgRefresh').onclick = (e) => { e.preventDefault(); e.currentTarget.textContent = 'Refreshing…'; load(true); };
+  }
+
+  load(false);
+})();
+</script>
+</body>
+</html>

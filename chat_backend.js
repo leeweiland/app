@@ -6770,6 +6770,101 @@ function enrichGroupCallMessages(msgs) {
   });
 }
 
+// ── Session Logs (staff Logs tab, Lee 2026-12-14) ────────────────────────
+// Every current Online/Gym student (app accounts with those roles) against
+// every staff Google Calendar the CRM scheduler can read (Lee, Alexis, Kai,
+// Alfred, Gym Sessions...) plus app-booked sessions. A calendar event counts
+// as that student's session when its title names them: "First Last", first
+// and last name anywhere in it ("Lynn 3 Gray"), or first name + last initial
+// ("Aimee D") when only one student fits that. 12 weeks back, 4 ahead.
+const SL_WEEKS_BACK = 12, SL_WEEKS_AHEAD = 4;
+let sessionLogsCache = null, sessionLogsInFlight = null;
+function slNorm(t) {
+  return " " + String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim() + " ";
+}
+async function slCalendarEvents() {
+  const sr = await crmFetch("/api/scheduling/admin/staff-calendars");
+  if (!sr.ok) throw new Error(`CRM calendars: ${sr.status}`);
+  const people = ((await sr.json()).people || []);
+  const from = Date.now() - SL_WEEKS_BACK * 7 * FS_DAY, to = Date.now() + SL_WEEKS_AHEAD * 7 * FS_DAY;
+  const chunk = 21 * FS_DAY; // the CRM returns at most 500 events per call
+  const out = [], errors = [];
+  await Promise.all(people.map(async (person) => {
+    const who = person.kind === "extra" ? `calendar=${encodeURIComponent(person.email)}` : `userId=${encodeURIComponent(person.id)}`;
+    for (let a = from; a < to; a += chunk) {
+      const b = Math.min(to, a + chunk);
+      try {
+        const r = await crmFetch(`/api/scheduling/admin/my-calendar?${who}&start=${new Date(a).toISOString()}&end=${new Date(b).toISOString()}`);
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || d.mode !== "events") { if (!r.ok) errors.push(`${person.name}: ${d.error || r.status}`); break; }
+        for (const e of d.events || []) if (!e.allDay && e.start && e.title) out.push({ start: e.start, end: e.end, title: String(e.title).trim(), cal: person.name, contactId: e.booking?.contactId || null });
+      } catch (e) { errors.push(`${person.name}: ${e.message}`); break; }
+    }
+  }));
+  return { events: out, errors };
+}
+async function computeSessionLogs(fresh) {
+  if (!fresh && sessionLogsCache && Date.now() - sessionLogsCache.at < 5 * 60 * 1000) return sessionLogsCache.data;
+  if (sessionLogsInFlight) return sessionLogsInFlight;
+  sessionLogsInFlight = (async () => {
+    const [{ events, errors }, elig] = await Promise.all([slCalendarEvents(), fetchStudentEligibility().catch(() => null)]);
+    const users = readJson(USERS_FILE, []);
+    const students = users.filter(u => !u.archived && isClientRole(u.role) && (u.first || u.last));
+    const convos = readJson(CONVOS_FILE, []);
+    const now = Date.now(), from = now - SL_WEEKS_BACK * 7 * FS_DAY;
+    // first + last-initial is only trusted when it points at one student.
+    const initialCount = new Map();
+    for (const u of students) { const k = slNorm(u.first).trim().split(" ")[0] + " " + slNorm(u.last).trim().charAt(0); initialCount.set(k, (initialCount.get(k) || 0) + 1); }
+    // Short titles with one name ("Audun", "Grippo", "J petty" on Alfred's
+    // calendar): a first or last name counts when exactly one student has
+    // it. Staff names and calendar words never count.
+    const SL_STOP = new Set(["gym", "minute", "training", "block", "session", "sessions", "call", "calls", "body", "mastery", "family", "zoom", "master", "warm", "up", "assessment", "1st", "2nd", "first", "and", "the", "with", "busy", "msg", "if", "no", "new", "online", "check", "in", "x2", "x3", "out", "recurring", "back", "flu", "sick", "cancelled", "canceled", "resched", "reschedule"]);
+    for (const u of users) if (!u.archived && isStaff(u)) for (const t of (slNorm(u.first) + slNorm(u.last)).split(" ")) if (t) SL_STOP.add(t);
+    const tokCount = new Map();
+    for (const u of students) for (const t of new Set((slNorm(u.first) + slNorm(u.last)).split(" ").filter(Boolean))) tokCount.set(t, (tokCount.get(t) || 0) + 1);
+    const evN = events.map(e => { const n = slNorm(e.title); return { ...e, n, ms: Date.parse(e.start), toks: n.trim().split(" ").filter(t => t && !SL_STOP.has(t)) }; }).filter(e => !isNaN(e.ms));
+    const appts = readJson("chat_appointments.json", []), gymB = readJson(GYM_BOOKINGS_FILE, []);
+    const startsByKey = new Map();
+    for (const s of elig?.starts || []) if (!startsByKey.has(s.key) || startsByKey.get(s.key).startMs < s.startMs) startsByKey.set(s.key, s);
+    const rows = students.map(u => {
+      const f = slNorm(u.first).trim(), l = slNorm(u.last).trim();
+      const fFirst = f.split(" ")[0], lLast = l.split(" ").pop() || "";
+      const ini = fFirst + " " + l.charAt(0);
+      const iniOk = fFirst && l && initialCount.get(ini) === 1;
+      const sessions = [];
+      for (const e of evN) {
+        const hit = (f && l && e.n.includes(` ${f} ${l} `))
+          || (fFirst && lLast && e.n.includes(` ${fFirst} `) && e.n.includes(` ${lLast} `))
+          || (iniOk && e.n.includes(` ${ini} `))
+          || (e.toks.length && e.toks.length <= 3 && e.toks.some(t => t.length >= 3 && tokCount.get(t) === 1 && (` ${f} ${l} `).includes(` ${t} `)
+            // ...and no other full word in it that isn't theirs ("Brian Fosse" is not Brian Collier).
+            && e.toks.every(o => o === t || o.length < 3 || (` ${f} ${l} `).includes(` ${o} `))));
+        if (hit) sessions.push({ at: new Date(e.ms).toISOString(), title: e.title, cal: e.cal });
+      }
+      const em = String(u.email || "").trim().toLowerCase();
+      for (const a of appts) if (a.startISO && ((a.clientIds || []).includes(u.id) || a.clientId === u.id)) sessions.push({ at: a.startISO, title: a.isGym ? "Gym session (app)" : "Coaching call (app)", cal: "App" });
+      if (em) for (const b of gymB) if (b.startISO && !b.cancelledAt && b.status !== "cancelled" && String(b.email || "").trim().toLowerCase() === em) sessions.push({ at: b.startISO, title: "Gym session (booking page)", cal: "Gym page" });
+      // Same student at the same minute on two calendars = one session.
+      const seen = new Set();
+      const list = sessions.filter(x => { const ms = Date.parse(x.at); if (ms < from) return false; const k = Math.round(ms / 60000); if (seen.has(k)) return false; seen.add(k); return true; })
+        .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+      const past = list.filter(x => Date.parse(x.at) <= now), future = list.filter(x => Date.parse(x.at) > now);
+      const st = startsByKey.get(nameKey(u.first, u.last));
+      const endMs = elig?.endDates?.[u.role]?.get(nameKey(u.first, u.last));
+      const group = convos.find(c => c.autoGroupType === "student" && c.autoGroupUserId === u.id);
+      return {
+        id: u.id, name: `${u.first || ""} ${u.last || ""}`.trim(), program: u.role, convoId: group?.id || null,
+        startDate: st ? new Date(st.startMs).toISOString().slice(0, 10) : null, endDate: endMs != null ? new Date(endMs).toISOString().slice(0, 10) : null,
+        last: past[past.length - 1] || null, next: future[0] || null, past: past.slice(-12).reverse(), upcoming: future.slice(0, 12), pastCount: past.length,
+      };
+    }).sort((a, b) => a.name.localeCompare(b.name));
+    const data = { at: new Date().toISOString(), weeksBack: SL_WEEKS_BACK, weeksAhead: SL_WEEKS_AHEAD, students: rows, errors };
+    sessionLogsCache = { at: Date.now(), data };
+    return data;
+  })().finally(() => { sessionLogsInFlight = null; });
+  return sessionLogsInFlight;
+}
+
 // ── Route handler ────────────────────────────────────────────────────────
 const BULK_SEND_JOBS = new Map();
 // A person's sessions, soonest first: app appointments they're a client in
@@ -7665,6 +7760,15 @@ export async function handleChatRequest(req, res, url) {
       res.writeHead(r.status, { "Content-Type": "application/json" });
       return res.end(text || "{}");
     } catch (e) { return sendJson(res, 502, { error: `CRM unreachable: ${e.message}` }); }
+  }
+  // Staff Logs tab (logs.html, Lee 2026-12-14): who has been seen, who's
+  // coming up, who has had nothing on the calendar for N weeks.
+  if (p === "/api/staff/session-logs" && req.method === "GET") {
+    const me = getSessionUser(req);
+    if (!me) return sendJson(res, 401, { error: "Not logged in" });
+    if (!isStaff(me)) return sendJson(res, 403, { error: "Coaches and admins only" });
+    try { return sendJson(res, 200, await computeSessionLogs(url.searchParams.get("fresh") === "1")); }
+    catch (e) { return sendJson(res, 502, { error: e.message }); }
   }
   if (p === "/api/chat/crm-details" && (req.method === "GET" || req.method === "PATCH")) {
     const me = getSessionUser(req);
