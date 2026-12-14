@@ -1473,6 +1473,7 @@
         <button type="button" class="chat-type-btn" id="chatTypeBtn" title="Show one kind of chat" style="display:none"><span id="chatTypeLabel">All</span><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         <select class="pra-select chat-type-filter" id="chatTypeFilter" style="display:none" aria-hidden="true" tabindex="-1">
           <option value="">All</option>
+          <option value="inbound">Newest inbound</option>
           <option value="groups">All groups</option>
           <option value="students">All students</option>
           <option value="online-groups">Online student groups</option>
@@ -2961,6 +2962,9 @@ function buildDirectory() {
       // lastMessage.status) — used to show a read-receipt tick in the
       // unread-count badge's slot once there's nothing left to count.
       lastMessageStatus: c.lastMessage?.status,
+      // Last message came from a student/user, not staff (the "Newest
+      // inbound" pick in the type dropdown, Lee 2026-12-14).
+      lastInbound: (() => { const sid = c.lastMessage?.senderId; const s = sid && c.participants.find(p => p.id === sid); return !!(s && !isStaffRole(s.role || '')); })(),
     };
   });
   const dmContactIds = new Set(
@@ -3649,6 +3653,7 @@ let channelsOnlyView = false;
 
 // The sidebar's type dropdown (coaches/admins): one kind of person or chat.
 function chatTypeMatches(i, f) {
+  if (f === 'inbound') return !!i.lastInbound;
   const role = i.avatarUser?.role || '';
   const group = !!i.isGroup;
   if (f === 'groups') return group;
@@ -3707,6 +3712,8 @@ function renderConvoList() {
   if (q) items = items.filter(i => i.name.toLowerCase().includes(q));
   const typeF = isStaffMe() ? (document.getElementById('chatTypeFilter')?.value || '') : '';
   if (typeF) items = items.filter(i => chatTypeMatches(i, typeF));
+  // Newest inbound: straight by time, newest first (no pinned/favorite jumps).
+  if (typeF === 'inbound') items = items.slice().sort((a, b) => new Date(b.timestamp || 0) - new Date(a.timestamp || 0));
   // One-to-one chats with students/users stay out of the list unless
   // "Individuals" (or one of their kinds) is picked, or a name is searched
   // (Lee 2026-12-12). One with an unread message still shows, so nothing
