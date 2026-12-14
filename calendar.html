@@ -19,6 +19,8 @@
   #calHost .pra-btn-sm { padding: 6px 12px; font-size: .8rem; border-radius: 8px; }
   #calHost .pra-btn-ghost { background: transparent; border: 1px solid var(--pra-border); color: var(--pra-white); }
   #calHost .pra-select, #calHost .pra-input { box-sizing: border-box; }
+  /* Phones: edge to edge, no card frame (Lee, 2026-12-14). */
+  @media (max-width: 900px) { #calHost { padding: 0; } #calHost .sp-sheet { border-left: 0; border-right: 0; border-bottom: 0; border-radius: 0; } }
   #calMsg { padding: 30px 20px; text-align: center; color: var(--pra-dim); font-family: var(--font-primary); }
 </style>
 </head>
