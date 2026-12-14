@@ -21,6 +21,27 @@
   #calHost .pra-select, #calHost .pra-input { box-sizing: border-box; }
   /* Phones: edge to edge, no card frame (Lee, 2026-12-14). */
   @media (max-width: 900px) { #calHost { padding: 0; } #calHost .sp-sheet { border-left: 0; border-right: 0; border-bottom: 0; border-radius: 0; } }
+  /* Student view (Lee, 2026-12-14): their sessions + connect their own calendar. */
+  #myCal { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 14px 14px 90px; box-sizing: border-box; font-family: var(--font-primary); color: var(--pra-white); }
+  #myCal .mc-wrap { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+  #myCal .mc-card { background: var(--pra-panel); border: 1px solid var(--pra-border); border-radius: 14px; padding: 14px; }
+  #myCal .mc-h { font-weight: 800; font-size: 1.02rem; margin: 0 0 4px; }
+  #myCal .mc-sub { font-size: .82rem; color: var(--pra-dim); line-height: 1.4; margin-bottom: 12px; }
+  #myCal .mc-conn { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  #myCal .mc-conn a, #myCal .mc-conn button { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; border-radius: 10px; border: 1px solid var(--pra-border); background: var(--pra-panel-2); color: #fff; font: 700 .86rem var(--font-primary); text-decoration: none; cursor: pointer; padding: 8px; box-sizing: border-box; }
+  #myCal .mc-conn a.first { border-color: #009bff; box-shadow: 0 0 12px rgba(0,155,255,.35); }
+  #myCal .mc-conn svg { width: 20px; height: 20px; flex: none; }
+  #myCal .mc-note { font-size: .74rem; color: var(--pra-dim); margin-top: 10px; line-height: 1.4; }
+  #myCal .mc-ses { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--pra-border); }
+  #myCal .mc-ses:first-of-type { border-top: 0; }
+  #myCal .mc-date { flex: none; width: 52px; text-align: center; border-radius: 10px; background: rgba(0,155,255,.14); border: 1px solid rgba(0,155,255,.45); padding: 5px 0; }
+  #myCal .mc-date b { display: block; font-size: 1.2rem; line-height: 1.1; }
+  #myCal .mc-date span { font-size: .62rem; text-transform: uppercase; letter-spacing: .06em; color: #cfe9ff; }
+  #myCal .mc-info { flex: 1; min-width: 0; }
+  #myCal .mc-t { font-weight: 700; font-size: .9rem; }
+  #myCal .mc-w { font-size: .78rem; color: var(--pra-dim); margin-top: 2px; }
+  #myCal .mc-open { flex: none; font-size: .74rem; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--pra-border); color: #fff; text-decoration: none; }
+  #myCal .mc-empty { font-size: .84rem; color: var(--pra-dim); padding: 6px 0 2px; }
   #calMsg { padding: 30px 20px; text-align: center; color: var(--pra-dim); font-family: var(--font-primary); }
 </style>
 </head>
@@ -30,12 +51,58 @@
 </div>
 <script src="/chat-app/chat-header.js"></script>
 <script>
+// Everyone who isn't staff: their sessions + buttons to subscribe their own
+// calendar app to them (one private feed link per person).
+async function renderMyCalendar() {
+  const host = document.getElementById('calHost');
+  host.id = 'myCal';
+  host.innerHTML = '<div class="mc-wrap"><div class="mc-card"><div class="mc-empty">Loading your sessions…</div></div></div>';
+  let d = null;
+  try { const r = await fetch('/api/chat/my-sessions'); if (r.ok) d = await r.json(); } catch {}
+  if (!d) { host.innerHTML = '<div class="mc-wrap"><div class="mc-card"><div class="mc-empty">Could not load your sessions. Open Calendar again to retry.</div></div></div>'; return; }
+  const esc = (t) => String(t || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const webcal = 'webcal://' + d.feedPath, https = 'https://' + d.feedPath;
+  const plat = (window.Capacitor && Capacitor.getPlatform && Capacitor.getPlatform()) || (/iPhone|iPad|Macintosh/.test(navigator.userAgent) ? 'ios' : /Android/.test(navigator.userAgent) ? 'android' : 'web');
+  const G = '<svg viewBox="0 0 24 24" fill="none"><rect x="3.5" y="4.5" width="17" height="16" rx="2.5" stroke="#fff" stroke-width="1.6"/><path d="M3.5 9h17" stroke="#009bff" stroke-width="1.6"/><path d="M8 3v3M16 3v3" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/></svg>';
+  const btns = [
+    { k: 'google', label: 'Google Calendar', href: 'https://calendar.google.com/calendar/r?cid=' + encodeURIComponent(webcal) },
+    { k: 'apple', label: 'Apple Calendar', href: webcal },
+    { k: 'outlook', label: 'Outlook', href: 'https://outlook.live.com/calendar/0/addfromweb?url=' + encodeURIComponent(https) + '&name=' + encodeURIComponent('PRA Sessions') },
+  ];
+  if (plat === 'ios') btns.unshift(btns.splice(1, 1)[0]);
+  const fmtDay = (iso) => new Date(iso).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+  const fmtTime = (iso, mins) => { const a = new Date(iso), b = new Date(+a + mins * 60000); const o = { hour: 'numeric', minute: '2-digit' }; return a.toLocaleTimeString([], o) + ' – ' + b.toLocaleTimeString([], o); };
+  const sessions = (d.sessions || []).filter(x => Date.parse(x.startISO) + x.durationMinutes * 60000 > Date.now());
+  host.innerHTML = `<div class="mc-wrap">
+    <div class="mc-card">
+      <div class="mc-h">My sessions</div>
+      ${sessions.length ? sessions.map(x => { const dt = new Date(x.startISO); return `<div class="mc-ses">
+        <div class="mc-date"><span>${dt.toLocaleDateString([], { month: 'short' })}</span><b>${dt.getDate()}</b></div>
+        <div class="mc-info"><div class="mc-t">${esc(x.title)}</div><div class="mc-w">${fmtDay(x.startISO)} · ${fmtTime(x.startISO, x.durationMinutes)}</div></div>
+        ${x.conversationId ? `<a class="mc-open" href="/chat-app/chat.html?convo=${encodeURIComponent(x.conversationId)}">Chat</a>` : ''}
+      </div>`; }).join('') : '<div class="mc-empty">No sessions booked yet. When your coach books one, it shows up here.</div>'}
+    </div>
+    <div class="mc-card" id="mcConnect">
+      <div class="mc-h">Connect your calendar</div>
+      <div class="mc-sub">Put your PRA sessions in the calendar you already use, so they sit next to everything else and remind you 30 minutes before. New sessions show up there on their own.</div>
+      <div class="mc-conn">
+        ${btns.map((b, i) => `<a href="${esc(b.href)}" target="_blank" rel="noopener" class="${i === 0 ? 'first' : ''}" data-k="${b.k}">${G}${b.label}</a>`).join('')}
+        <button type="button" id="mcCopy">${G}Copy link</button>
+      </div>
+      <div class="mc-note">Other calendar apps: tap Copy link and add it as a subscribed calendar (from URL). Keep the link private: it shows your sessions.</div>
+    </div>
+  </div>`;
+  document.getElementById('mcCopy').onclick = async (e) => {
+    try { await navigator.clipboard.writeText(https); e.currentTarget.lastChild.textContent = 'Copied'; }
+    catch { prompt('Copy this link', https); }
+  };
+}
 (async function () {
   const msg = (t) => { const m = document.getElementById('calMsg'); if (m) m.textContent = t; };
   let me = null;
   try { const r = await fetch('/api/auth/me'); if (r.ok) me = (await r.json()).user; } catch {}
   if (!me) { location.href = '/chat-app/login.html'; return; }
-  if (!['coach', 'admin', 'admin2'].includes(me.role)) { location.href = '/chat-app/chat.html'; return; }
+  if (!['coach', 'admin', 'admin2'].includes(me.role)) { renderMyCalendar(); return; }
   window.SchedulePopupMeEmail = me.email || '';
   window.SchedulePopupApi = (u) => '/api/chat/crm-sched?path=' + encodeURIComponent(u);
   const cfg = await fetch('/api/chat/crm-sched/config').then(r => r.ok ? r.json() : null).catch(() => null);

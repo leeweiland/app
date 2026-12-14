@@ -30,6 +30,7 @@
     shop: { test: p => p === '/chat-app/shop.html', url: '/chat-app/shop.html' },
     retreats: { test: p => p === '/chat-app/retreats.html', url: '/chat-app/retreats.html' },
     profile: { test: p => p === '/chat-app/profile.html', url: '/chat-app/profile.html' },
+    calendar: { test: p => p === '/chat-app/calendar.html', url: '/chat-app/calendar.html' },
   };
   // ── App areas a part can point at (Admin Panel > Quick Start dropdown) ──
   // Each part = one area + its wording + options. The area says which page it
@@ -56,6 +57,8 @@
     nav_protocol: nav('Top bar: Train', top('My Training Protocol'), 'protocol'),
     nav_videos: nav('Top bar: Videos', top('Powerbatics Training Videos'), 'videos'),
     nav_profile: nav('Top bar: Profile', top('My profile'), 'profile'),
+    nav_calendar: nav('Top bar: Calendar', top('Calendar'), 'calendar'),
+    calendar_connect: { label: 'Calendar: connect your calendar buttons', page: 'calendar', skipIfMissing: true, wait: 4000, targets: ['#mcConnect'] },
     protocol_training: { label: 'Protocol: Your Training tab', page: 'protocol', activate: true, targets: ['#pageViewBtn', '#ownPageBtn', '#programViewBtn', '#lowTicketBtn', '#flowViewBtn', '#viewModeToggle'] },
     protocol_flow: { label: 'Protocol: Your Flow tab', page: 'protocol', activate: true, skipIfMissing: true, targets: ['#flowViewBtn', '#ownFlowBtn'] },
     protocol_katas: { label: 'Protocol: Katas tab', page: 'protocol', activate: true, targets: ['#katasViewBtn'] },
@@ -100,6 +103,8 @@
     [
       { area: 'gym_calendar', gymOnly: true, title: 'Book your gym sessions', text: 'Tap Schedule to book your gym sessions.' },
       { area: 'back_to_chats', phoneOnly: true, mustTap: true, title: 'Back to your chats', text: 'Tap back to return to your chats.' },
+      { area: 'nav_calendar', title: 'Calendar', text: 'Your sessions with your coaches live under Calendar.' },
+      { area: 'calendar_connect', title: 'Connect your calendar', text: 'Tap Google or Apple to put your sessions in the calendar you already use.' },
       { area: 'nav_protocol', title: 'Train', text: 'Your training plan lives under Train. Tap it or hit Next.' },
       { area: 'protocol_training', title: 'Your Training', text: 'Your custom training protocol, day by day.', traineeText: 'Your Handstand Protocol, day by day.' },
       { area: 'protocol_katas', title: 'Katas', text: 'Flow routines to learn, film and level up.' },

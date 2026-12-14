@@ -6772,6 +6772,27 @@ function enrichGroupCallMessages(msgs) {
 
 // ── Route handler ────────────────────────────────────────────────────────
 const BULK_SEND_JOBS = new Map();
+// A person's sessions, soonest first: app appointments they're a client in
+// (coaching calls + gym sessions) and public gym bookings under their email.
+function mySessions(me, users, { pastDays = 0 } = {}) {
+  const from = Date.now() - pastDays * 864e5 - 2 * 3600e3;
+  const name = (id) => { const u = users.find(x => x.id === id); return u ? String(u.first || "").trim() : ""; };
+  const out = [];
+  for (const a of readJson("chat_appointments.json", [])) {
+    if (!(a.clientIds || []).includes(me.id) || !a.startISO || Date.parse(a.startISO) < from) continue;
+    const coaches = (a.coachIds && a.coachIds.length ? a.coachIds : a.coachId ? [a.coachId] : []).map(name).filter(Boolean);
+    out.push({ id: a.id, startISO: a.startISO, durationMinutes: a.durationMinutes || 30, isGym: !!a.isGym, conversationId: a.conversationId || null,
+      coaches, title: a.isGym ? "PRA gym session" : `Coaching call${coaches.length ? " with " + coaches.join(" & ") : ""}` });
+  }
+  const em = String(me.email || "").trim().toLowerCase();
+  if (em) for (const b of readJson(GYM_BOOKINGS_FILE, [])) {
+    if (String(b.email || "").trim().toLowerCase() !== em || !b.startISO || Date.parse(b.startISO) < from || b.status === "cancelled" || b.cancelledAt) continue;
+    if (out.some(o => o.startISO === b.startISO)) continue;
+    out.push({ id: b.id, startISO: b.startISO, durationMinutes: b.durationMinutes || 90, isGym: true, conversationId: null, coaches: [], title: "PRA gym session" });
+  }
+  return out.sort((x, y) => Date.parse(x.startISO) - Date.parse(y.startISO));
+}
+
 export async function handleChatRequest(req, res, url) {
   const p = url.pathname;
 
@@ -6796,6 +6817,44 @@ export async function handleChatRequest(req, res, url) {
     const accessToken = await getDriveAccessToken();
     if (req.method === "HEAD") await streamDriveMediaHead(res, driveId, accessToken);
     else await streamDriveMedia(req, res, driveId, accessToken);
+    return true;
+  }
+  // ─── My sessions + calendar feed (Lee, 2026-12-14) ───────────────────────
+  // Everyone gets a Calendar tab. A student's page lists their upcoming
+  // sessions (coaching calls booked from their chat's Schedule button, gym
+  // sessions) and gives them a private feed link to subscribe to in Google /
+  // Apple / Outlook, so the sessions sit in their own calendar next to
+  // everything else. The feed is public by an unguessable per-user token.
+  if (p === "/api/chat/my-sessions" && req.method === "GET") {
+    const user = getSessionUser(req);
+    if (!user) return sendJson(res, 401, { error: "Not signed in" });
+    const users = readJson(USERS_FILE, []);
+    const me = users.find(u => u.id === user.id);
+    if (!me) return sendJson(res, 404, { error: "No account" });
+    if (!me.calToken) { me.calToken = randomBytes(18).toString("hex"); writeJson(USERS_FILE, users); }
+    const host = req.headers["x-forwarded-host"] || req.headers.host || "";
+    return sendJson(res, 200, { sessions: mySessions(me, users), feedPath: `${host}/api/chat/calendar/${me.calToken}.ics` });
+  }
+  const icsMatch = p.match(/^\/api\/chat\/calendar\/([a-f0-9]{36})\.ics$/);
+  if (icsMatch && (req.method === "GET" || req.method === "HEAD")) {
+    const users = readJson(USERS_FILE, []);
+    const me = users.find(u => u.calToken === icsMatch[1]);
+    if (!me) { res.writeHead(404); res.end(); return true; }
+    const host = req.headers["x-forwarded-host"] || req.headers.host || "";
+    const stamp = (iso) => new Date(iso).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+    const esc = (t) => String(t || "").replace(/\\/g, "\\\\").replace(/;/g, "\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+    const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Pacific Rim Athletics//PRA App//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
+      "X-WR-CALNAME:PRA Sessions", "X-PUBLISHED-TTL:PT1H", "REFRESH-INTERVAL;VALUE=DURATION:PT1H"];
+    for (const ses of mySessions(me, users, { pastDays: 60 })) {
+      lines.push("BEGIN:VEVENT", `UID:${ses.id}@pra-app`, `DTSTAMP:${stamp(new Date().toISOString())}`,
+        `DTSTART:${stamp(ses.startISO)}`, `DTEND:${stamp(new Date(Date.parse(ses.startISO) + ses.durationMinutes * 60000).toISOString())}`,
+        `SUMMARY:${esc(ses.title)}`, `DESCRIPTION:${esc(ses.isGym ? "Pacific Rim Athletics gym session." : "Your coaching video call. Join it in the PRA app chat when it starts.")}`,
+        ...(ses.isGym ? ["LOCATION:Pacific Rim Athletics"] : [`URL:https://${host}/chat-app/chat.html${ses.conversationId ? "?convo=" + ses.conversationId : ""}`]),
+        "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + esc(ses.title), "TRIGGER:-PT30M", "END:VALARM", "END:VEVENT");
+    }
+    lines.push("END:VCALENDAR");
+    res.writeHead(200, { "Content-Type": "text/calendar; charset=utf-8", "Cache-Control": "no-cache" });
+    res.end(req.method === "HEAD" ? "" : lines.map(l => l.length > 74 ? l.match(/.{1,73}/g).join("\r\n ") : l).join("\r\n") + "\r\n");
     return true;
   }
   // ─── Bulk send runs on the server ────────────────────────────────────────

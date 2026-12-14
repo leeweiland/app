@@ -603,9 +603,9 @@ window.PRABack = (function () {
     // Bars show words, not icons (2026-11-24). `title` stays as-is: tutorial.js
     // and the Black Friday pointer find these links by title.
     { href: '/chat-app/chat.html', name: 'Chat', title: 'Chat', trainee: true },
-    // Staff Calendar (2026-11-28): the CRM calendar -- book online calls /
-    // gym sessions or a manual event.
-    { href: '/chat-app/calendar.html', name: 'Calendar', title: 'Calendar', staffOnly: true },
+    // Calendar: staff get the CRM calendar (book calls / gym sessions);
+    // everyone else their own sessions + connect-your-calendar (2026-12-14).
+    { href: '/chat-app/calendar.html', name: 'Calendar', title: 'Calendar', trainee: true },
     { selfProtocol: true, name: 'Train', title: 'My Training Protocol', trainee: true },
     { href: '/chat-app/moves-dictionary.html', name: 'Videos', title: 'Powerbatics Training Videos' },
     { href: '/chat-app/admin-panel.html', name: 'Admin', title: 'Admin panel', adminOnly: true },
