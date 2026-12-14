@@ -1474,6 +1474,7 @@
         <select class="pra-select chat-type-filter" id="chatTypeFilter" style="display:none" aria-hidden="true" tabindex="-1">
           <option value="">All</option>
           <option value="inbound">Newest inbound</option>
+          <option value="scheduled">Newest scheduled</option>
           <option value="groups">All groups</option>
           <option value="students">All students</option>
           <option value="online-groups">Online student groups</option>
@@ -2964,7 +2965,9 @@ function buildDirectory() {
       lastMessageStatus: c.lastMessage?.status,
       // Last message came from a student/user, not staff (the "Newest
       // inbound" pick in the type dropdown, Lee 2026-12-14).
-      lastInbound: (() => { const sid = c.lastMessage?.senderId; const s = sid && c.participants.find(p => p.id === sid); return !!(s && !isStaffRole(s.role || '')); })(),
+      // A booked session (appointment message) is its own pick, "Newest scheduled".
+      lastInbound: (() => { if (c.lastMessage?.type === 'appointment') return false; const sid = c.lastMessage?.senderId; const s = sid && c.participants.find(p => p.id === sid); return !!(s && !isStaffRole(s.role || '')); })(),
+      lastScheduled: c.lastMessage?.type === 'appointment',
     };
   });
   const dmContactIds = new Set(
@@ -3654,6 +3657,7 @@ let channelsOnlyView = false;
 // The sidebar's type dropdown (coaches/admins): one kind of person or chat.
 function chatTypeMatches(i, f) {
   if (f === 'inbound') return !!i.lastInbound;
+  if (f === 'scheduled') return !!i.lastScheduled;
   const role = i.avatarUser?.role || '';
   const group = !!i.isGroup;
   if (f === 'groups') return group;
@@ -3713,7 +3717,7 @@ function renderConvoList() {
   const typeF = isStaffMe() ? (document.getElementById('chatTypeFilter')?.value || '') : '';
   if (typeF) items = items.filter(i => chatTypeMatches(i, typeF));
   // Newest inbound: straight by time, newest first (no pinned/favorite jumps).
-  if (typeF === 'inbound') items = items.slice().sort((a, b) => new Date(b.timestamp || 0) - new Date(a.timestamp || 0));
+  if (typeF === 'inbound' || typeF === 'scheduled') items = items.slice().sort((a, b) => new Date(b.timestamp || 0) - new Date(a.timestamp || 0));
   // One-to-one chats with students/users stay out of the list unless
   // "Individuals" (or one of their kinds) is picked, or a name is searched
   // (Lee 2026-12-12). One with an unread message still shows, so nothing
