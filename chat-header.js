@@ -394,7 +394,7 @@ window.PRABack = (function () {
            tiny"). CSS starts big; fitNavWords() shrinks the row until every
            word fits its box with a little room each side. */
         #chat-app-header .cah-icon {
-          flex: 1 1 0; min-width: 0; padding: 0 3px; height: 34px;
+          flex: 1 1 auto; min-width: 0; padding: 0 4px; height: 34px;
           font-size: clamp(10px, 4.6cqi, 18px);
         }
         #chat-app-header.cah-admin .cah-icon { font-size: clamp(10px, 4.6cqi, 18px); }
@@ -608,7 +608,7 @@ window.PRABack = (function () {
     { href: '/chat-app/chat.html', name: 'Chat', title: 'Chat', trainee: true },
     // Calendar: staff get the CRM calendar (book calls / gym sessions);
     // everyone else their own sessions + connect-your-calendar (2026-12-14).
-    { href: '/chat-app/calendar.html', name: 'Calendar', title: 'Calendar', trainee: true },
+    { href: '/chat-app/calendar.html', name: 'Cal', title: 'Calendar', trainee: true },
     // Logs: coaches/admins see who's coming up, who's been seen, and who has
     // had nothing on the calendar for N weeks (Lee, 2026-12-14).
     { href: '/chat-app/logs.html', name: 'Logs', title: 'Session logs', staffOnly: true },
