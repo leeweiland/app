@@ -3874,7 +3874,7 @@ function previewText(m) {
     if (start.getTime() <= Date.now()) return 'Last Session · ' + start.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: tz });
     const when = start.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: tz }) + ' at ' +
       start.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: tz });
-    return `<span class="convo-preview-appt"><span class="preview-icon">${svgCalendar()}</span> Upcoming Session</span><div class="convo-preview-sub convo-preview-appt">${when}</div>`;
+    return `<span class="convo-preview-appt"><span class="preview-icon">${svgCalendar()}</span> ${when}</span>`; // no "Upcoming Session" label: one line (Lee, 2026-12-15)
   }
   if (m.type === 'call') return `<span class="preview-icon">${svgVideoCam()}</span> ${m.callOutcome === 'missed' ? 'Missed video call' : 'Video call'}`;
   if (m.type === 'groupcall') return `<span class="preview-icon">${svgVideoCam()}</span> Group Call: ${escapeHtml(m.text || '')}`;
@@ -5401,7 +5401,7 @@ function updateThreadApptHeader(messages, convo) {
   const cancelLink = canCancel
     ? `<span class="thread-appt-cancel" data-mid="${upcoming.id}">Cancel</span>`
     : '';
-  el.innerHTML = `<span>Upcoming Session</span><span>${dateStr} at ${timeStr}${theirTime}</span>${calLink}${zoomLink}${cancelLink}`;
+  el.innerHTML = `<span>${dateStr} at ${timeStr}${theirTime}</span>${calLink}${zoomLink}${cancelLink}`;
   el.style.display = 'flex';
 }
 
