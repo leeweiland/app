@@ -5576,7 +5576,12 @@ function crmBuyerContactFor(u, crm, users, depth = 0) {
     const viaHost = host && crmBuyerContactFor(host, crm, users, depth + 1);
     if (viaHost) return viaHost;
   }
-  return crm.find(idMatch) || null;
+  const own = crm.find(idMatch);
+  if (own) return own;
+  // Logged in with another email than the CRM one: the one enrolled contact
+  // with their full name.
+  const sameName = names[0] ? crm.filter(c => c.first && c.last && nameKey(c.first, c.last) === names[0]) : [];
+  return sameName.length === 1 ? sameName[0] : null;
 }
 // Whose Levels rows an app account shows: usually just its own name. A
 // shared family/couple login ("Nick Victoria Kiriako") shows everyone on it:
