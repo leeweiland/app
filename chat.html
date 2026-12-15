@@ -1064,6 +1064,8 @@
   .students-row { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; column-gap: 12px; min-width: 0; padding: 11px 12px; border: 1px solid var(--pra-border); border-radius: 10px; background: transparent; color: #fff; cursor: pointer; text-align: left; font-size: .88rem; }
   .students-row .nm { white-space: normal; }
   .students-row .src { color: var(--pra-dim); min-width: 0; overflow-wrap: anywhere; }
+  .students-row .nm.wide { grid-column: 2 / -1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .students-row .src-in { color: var(--pra-dim); font-size: .86em; }
   .students-row .n { text-align: right; min-width: 2.2em; }
   .students-checks { font-size: .72rem; margin: 16px 0 7px; text-transform: uppercase; letter-spacing: .06em; color: var(--pra-dim); }
   .students-row:hover { border-color: var(--pra-blue); }
@@ -11557,7 +11559,11 @@ function renderStudentsOverview() {
   const extras = new Set(['crm_no_app', 'app_not_enrolled']);
   // Grid with subgrid rows so every "(source)" starts at the same spot,
   // right after the longest name.
-  const rowHtml = (b) => `<button type="button" class="students-row${extras.has(b.key) ? ' extra' : ''}" data-key="${b.key}"><span class="n">${b.count}</span><span class="nm">${escapeHtml(b.name)}</span><span class="src">${b.source ? '(' + escapeHtml(b.source) + ')' : ''}</span></button>`;
+  // A description (Ronin / Rogues) sits right after the name on one row,
+  // spanning the (source) column too; plain sources like CRM keep their column.
+  const rowHtml = (b) => `<button type="button" class="students-row${extras.has(b.key) ? ' extra' : ''}" data-key="${b.key}"><span class="n">${b.count}</span>${b.source && b.source !== 'CRM'
+    ? `<span class="nm wide">${escapeHtml(b.name)} <span class="src-in">(${escapeHtml(b.source)})</span></span>`
+    : `<span class="nm">${escapeHtml(b.name)}</span><span class="src">${b.source ? '(' + escapeHtml(b.source) + ')' : ''}</span>`}</button>`;
   const buckets = studentsData?.buckets || [];
   document.getElementById('studentsBody').innerHTML =
     '<div class="students-grid">' + buckets.filter(b => !extras.has(b.key)).map(rowHtml).join('') + '</div>' +
