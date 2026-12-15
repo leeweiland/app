@@ -10858,6 +10858,39 @@ export async function handleChatRequest(req, res, url) {
       return sendJson(res, 200, { incomingCall: { id: call.id, conversationId: call.conversationId, name: name || "PRA" } });
     }
 
+    // Chat list search by anyone a chat covers (Lee 2026-12-15: "Mikko" /
+    // "Ainsley" / "Betsy" should bring up the group they're in): for each of
+    // my chats, the names of the students in it plus everyone their login
+    // covers (CRM family members, Levels-sheet people on a shared login).
+    // Fetched by the search box once, not on every poll.
+    if (p === "/api/chat/convo-search-names" && req.method === "GET") {
+      const users = readJson(USERS_FILE, []);
+      const byId = new Map(users.map(u => [u.id, u]));
+      let people = null;
+      try { people = await fetchAllLevels(); } catch {}
+      const cache = new Map();
+      const namesOf = (u) => {
+        if (cache.has(u.id)) return cache.get(u.id);
+        let list = [];
+        try { list = katasPeopleForUser(u, people).map(m => `${m.first || ""} ${m.last || ""}`.trim()); } catch {}
+        list.push(`${u.first || ""} ${u.last || ""}`.trim(), u.name || "");
+        const out = [...new Set(list.filter(Boolean).map(x => x.toLowerCase()))];
+        cache.set(u.id, out);
+        return out;
+      };
+      const names = {};
+      for (const c of readJson(CONVOS_FILE, [])) {
+        if (!c.participantIds.includes(user.id)) continue;
+        const set = new Set();
+        for (const id of c.participantIds) {
+          const u = byId.get(id);
+          if (!u || id === user.id || isStaff(u)) continue;
+          namesOf(u).forEach(n => set.add(n));
+        }
+        if (set.size) names[c.id] = [...set].join(" | ");
+      }
+      return sendJson(res, 200, { names });
+    }
     if (p === "/api/chat/conversations" && req.method === "GET") {
       if (!isTrainee(user)) ensureSelfConvo(user);
       const blockedUserIds = new Set(readJson(BLOCKS_FILE, []).filter(b => b.blockerId === user.id).map(b => b.blockedId));

@@ -2882,6 +2882,7 @@ async function init() {
   setupSidebarResize();
   setupComposerResize();
   document.getElementById('chatSearchInput').addEventListener('input', () => renderConvoList());
+  document.getElementById('chatSearchInput').addEventListener('focus', () => loadConvoSearchNames());
   document.getElementById('favoritesViewToggle').addEventListener('click', () => {
     favoritesOnlyView = !favoritesOnlyView;
     document.getElementById('favoritesViewToggle').classList.toggle('on', favoritesOnlyView);
@@ -3750,6 +3751,17 @@ function setupChatTypeFilter() {
     setTimeout(() => document.addEventListener('pointerdown', away, true), 0);
   };
 }
+// Everyone each chat covers (its students + their family / shared-login
+// people), so searching "Mikko" brings up the Steber Family group. Loaded
+// when a search starts, refreshed at most every 5 minutes.
+let convoSearchNames = {}, convoSearchNamesAt = 0, convoSearchNamesBusy = false;
+function loadConvoSearchNames() {
+  if (convoSearchNamesBusy || Date.now() - convoSearchNamesAt < 5 * 60 * 1000) return;
+  convoSearchNamesBusy = true;
+  fetch('/api/chat/convo-search-names', { credentials: 'same-origin' }).then(r => r.ok ? r.json() : null).then(d => {
+    if (d && d.names) { convoSearchNames = d.names; convoSearchNamesAt = Date.now(); if (document.getElementById('chatSearchInput').value.trim()) renderConvoList(); }
+  }).catch(() => {}).finally(() => { convoSearchNamesBusy = false; });
+}
 function renderConvoList() {
   if (!conversationsLoaded) return; // still showing Loading… (see conversationsLoaded)
   setupChatTypeFilter();
@@ -3760,7 +3772,7 @@ function renderConvoList() {
   if (favoritesOnlyView) items = items.filter(i => i.favorite);
   if (unreadOnlyView) items = items.filter(i => i.unread || i.renewal?.unhandled || i.futureStart);
   if (channelsOnlyView) items = items.filter(i => i.isChannel);
-  if (q) items = items.filter(i => i.name.toLowerCase().includes(q));
+  if (q) { loadConvoSearchNames(); items = items.filter(i => i.name.toLowerCase().includes(q) || (i.convoId && (convoSearchNames[i.convoId] || '').includes(q))); }
   const typeF = isStaffMe() ? (document.getElementById('chatTypeFilter')?.value || '') : '';
   const lastF = isStaffMe() ? (document.getElementById('chatLastFilter')?.value || '') : '';
   if (lastF === 'inbound') items = items.filter(i => i.lastInbound);
