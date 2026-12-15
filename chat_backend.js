@@ -5863,15 +5863,40 @@ function syncDefaultGroups() {
     const host = u.sharedGroupWith && active.find(h => h.id === u.sharedGroupWith && isClientRole(h.role));
     if (host && isClientRole(u.role)) sharers.set(host.id, [...(sharers.get(host.id) || []), u.id]);
   });
+  // Everyone this login's group covers: its CRM family / shared-login people
+  // plus the other accounts sitting in the group. 2+ people, one last name
+  // -> "<Last> Family"; otherwise "". null = the CRM list isn't loaded yet.
+  const inOtherFamilyGroup = new Set(active.flatMap(u => Array.isArray(u.groupAlsoIds) ? u.groupAlsoIds : []));
+  function familyGroupName(person, accountIds) {
+    // Already sits in the family's group (Garrick in Kira's "Steber Family"):
+    // their own group keeps their own name, so there's one family group.
+    if (inOtherFamilyGroup.has(person.id)) return "";
+    if (!crmEnrolledSnapshot()) return null;
+    let ppl = [];
+    try { ppl = katasPeopleForUser(person, null); } catch {}
+    const all = [{ first: person.first, last: person.last }, ...ppl, ...accountIds.map(id => active.find(a => a.id === id)).filter(Boolean).map(a => ({ first: a.first, last: a.last }))]
+      .filter(m => m.first);
+    if (new Set(all.map(m => nameKey(m.first, m.last))).size < 2) return "";
+    const lasts = new Set(all.map(m => String(m.last || "").trim().toLowerCase()));
+    if (lasts.size !== 1 || !String(person.last || "").trim()) return "";
+    return `${titleCase(person.last)} Family`;
+  }
   function ensurePersonalGroup(person, autoType, staffIds) {
     const extra = autoType === "student" ? (sharers.get(person.id) || []) : [];
     // `groupAlsoIds`: other active accounts (e.g. a parent with their own
     // login and group) who also sit in this one, keeping their own group.
     const also = autoType === "student" && Array.isArray(person.groupAlsoIds) ? person.groupAlsoIds.filter(id => active.some(a => a.id === id)) : [];
     const desired = Array.from(new Set([person.id, ...extra, ...also, ...staffIds]));
-    // `groupName`: a shared family login's own group name ("Mooring Kids").
-    const name = String(person.groupName || "").trim() || `${titleCase(person.first)} ${titleCase(person.last)} Group`;
     let convo = convos.find(c => c.autoGroupType === autoType && c.autoGroupUserId === person.id);
+    // `groupName`: a shared family login's own group name ("Mooring Kids").
+    // Otherwise a family whose people all share a last name is
+    // "<Last> Family" (Lee 2026-12-15: Cody + Zack = "Henderson Family",
+    // Joshua + Betsy, Lonnie... = "Campbell Family"). Until the CRM list has
+    // loaded, an existing group keeps the name it has.
+    const fam = autoType === "student" ? familyGroupName(person, [...extra, ...also]) : "";
+    const name = String(person.groupName || "").trim()
+      || fam
+      || (fam === null && convo ? convo.name : `${titleCase(person.first)} ${titleCase(person.last)} Group`);
     // User Management can switch off creating NEW student groups (existing ones stay).
     if (!convo && autoType === "student" && getConfig().studentGroupEnabled === false) return;
     if (!convo) {
@@ -6025,6 +6050,10 @@ function canCreateDm(creator, otherUser) {
 // roster drift from before this feature existed) without waiting for the
 // next signup/role-change to trigger it.
 syncDefaultGroups();
+// Family group names ("Campbell Family") need the CRM family list: once it
+// has loaded, and every 15 minutes after (families change in the CRM).
+crmEnrolledContacts().then(() => syncDefaultGroups()).catch(() => {});
+setInterval(() => { crmEnrolledContacts().then(() => syncDefaultGroups()).catch(() => {}); }, 15 * 60 * 1000);
 
 // ── Read receipts (WhatsApp-style: sent / delivered / read) ────────────────
 // "Delivered" is set the moment a recipient's own client actually fetches
