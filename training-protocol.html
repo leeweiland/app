@@ -412,6 +412,8 @@
         <span></span>
       </div>
       <div id="clientBadges" class="prab-inline" style="margin:0 0 8px;justify-content:center"></div>
+      <!-- A family on one login: whose katas / protocol is showing (syncPersonRow). -->
+      <div id="personRow" style="display:none;justify-content:center;margin:0 0 8px"><select class="pra-select" id="personSelect" style="width:auto;min-width:180px"></select></div>
       <input class="tile-val-input" id="protocolTitleInput" placeholder="Name this protocol…" style="display:none;width:100%;text-align:center;font-size:1.1rem;font-weight:600;color:#fff;margin:2px 0 2px"/>
       <div class="pra-muted" id="protocolBuilderNote" style="display:none;font-size:.78rem;text-align:center;margin:0 0 10px">Editing the shared Flow Builder draft — not tied to any student until you Apply it.</div>
       <label id="defaultProtocolRow" style="display:none;align-items:center;justify-content:center;gap:8px;font-size:.78rem;color:var(--pra-dim);margin:0 0 10px;cursor:pointer">
@@ -845,6 +847,10 @@ const programKey = (id) => '__program__' + id;
 // Flow Builder draft, never auto-applies, never applies to a student.
 let editingTemplate = null; // {id, name, record} while builderMode === 'tpl'
 let activeId = targetUserId;
+// Family on one login: see syncPersonRow.
+let familyPeople = [];   // [{key, first, last, buyer, hasProtocol}] from /api/chat/training-protocol-people
+let personKey = null;    // the picked person's protocol key (null = the login's own)
+let kataPeople = [], kataPersonIdx = 0, kataData = null, kataPeopleFor = null;
 // The conversation "Ask a Question" (student-only) posts into — resolved
 // once by setupBackToChatLink() (same logic the "Back To Chat" button
 // already needs: ?convo= if we arrived from a thread, else this student's
@@ -1225,6 +1231,7 @@ async function init() {
   setupProtocolTemplates();
   setupAiGenerate();
   setupViewModeToggle();
+  loadFamilyPeople();
   if (canEdit) setupApplyProtocol();
   const titleInput = document.getElementById('protocolTitleInput');
   titleInput.addEventListener('blur', saveProtocolName);
@@ -2302,6 +2309,58 @@ function applyViewModeDisplay() {
     (hasSteps && viewMode === 'page' && document.getElementById('pageDaySelect').options.length > 1) ? 'flex' : 'none';
   document.getElementById('autoplayRow').style.display = ((hasSteps && viewMode === 'page') || viewMode === 'program') ? 'flex' : 'none';
   syncViewLock();
+  syncPersonRow();
+}
+// ── Family on one login (Lee, 2026-12-15) ──
+// Lynn Gray's login trains Lynn, Oliver and Ainsley. Katas: a name dropdown
+// with each person's own katas (the whole CRM family, for students too).
+// Flow / Training: coaches pick any name on the login to see or build that
+// person's own protocol ("<userId>~<name>" on the server); the student only
+// gets the dropdown once a coach has built one for someone besides the buyer.
+async function loadFamilyPeople() {
+  if (!targetUserId) return;
+  const d = await fetch('/api/chat/training-protocol-people/' + encodeURIComponent(targetUserId)).then(r => r.ok ? r.json() : null).catch(() => null);
+  familyPeople = (d && d.people) || [];
+  syncPersonRow();
+}
+function syncPersonRow() {
+  const row = document.getElementById('personRow'), sel = document.getElementById('personSelect');
+  if (!row || !sel) return;
+  const katas = viewMode === 'katas' && kataPeople.length > 1;
+  const protocol = (viewMode === 'flow' || viewMode === 'page') && builderMode === 'false' && familyPeople.length > 1;
+  row.style.display = katas || protocol ? 'flex' : 'none';
+  if (!katas && !protocol) return;
+  const opts = katas
+    ? kataPeople.map((m, i) => ({ v: String(i), t: `${m.first} ${m.last}` }))
+    : familyPeople.map(m => ({ v: m.key, t: `${m.first} ${m.last}` + (canEdit && !m.buyer && !m.hasProtocol ? ' (no protocol yet)' : '') }));
+  const want = katas ? String(kataPersonIdx) : (personKey || targetUserId);
+  const sig = opts.map(o => o.v + o.t).join('|');
+  if (sel.dataset.sig !== sig) { sel.innerHTML = opts.map(o => `<option value="${escapeHtml(o.v)}">${escapeHtml(o.t)}</option>`).join(''); sel.dataset.sig = sig; }
+  sel.value = want;
+}
+document.getElementById('personSelect').addEventListener('change', async (e) => {
+  if (viewMode === 'katas') {
+    kataPersonIdx = Number(e.target.value) || 0;
+    renderKataPerson();
+    return;
+  }
+  const key = e.target.value;
+  personKey = key === targetUserId ? null : key;
+  if (builderMode !== 'false') return;
+  activeId = personKey || targetUserId;
+  undoStack = []; redoStack = [];
+  updateUndoRedoButtons();
+  await loadSteps();
+  if (viewMode === 'flow' && canvasInitialized) fitCanvasToView();
+  // A coach building a protocol for someone new: the student's dropdown
+  // picks them up once it has steps.
+  if (canEdit) loadFamilyPeople();
+});
+function renderKataPerson() {
+  const list = document.getElementById('katasList');
+  const p = kataPeople[kataPersonIdx];
+  PRAKatas.renderList(list, p ? { katas: p.katas } : kataData);
+  syncPersonRow();
 }
 // A User or Trainee can see every view button, but Flow / Page / Katas they
 // don't have (User Management > Access by Role; Trainees never have their own
@@ -2359,7 +2418,7 @@ async function setProtocolMode(mode, builder) {
   if (key !== 'tpl' && editingTemplate) leaveTemplateEditorState();
   // The program editor has no protocol record at all -- loadSteps/saveSteps
   // go to the template, and every training-protocol write is guarded.
-  activeId = key === 'tpl' ? null : key === 'program' ? programKey(editingProgram.id) : key === 'true' ? BUILDER_PROTOCOL_ID : targetUserId;
+  activeId = key === 'tpl' ? null : key === 'program' ? programKey(editingProgram.id) : key === 'true' ? BUILDER_PROTOCOL_ID : (personKey || targetUserId);
   syncTemplateEditorChrome();
   document.querySelectorAll('.view-mode-btn[data-mode]').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.mode === mode && btn.dataset.builder === key);
@@ -2508,7 +2567,11 @@ async function showKatas(which) {
   try {
     const data = await PRAKatas.get(userId, true);
     if (viewMode !== 'katas') return;
-    PRAKatas.renderList(list, data);
+    kataData = data;
+    if (kataPeopleFor !== userId) { kataPersonIdx = 0; kataPeopleFor = userId; }
+    kataPeople = data.people || [];
+    if (kataPersonIdx >= kataPeople.length) kataPersonIdx = 0;
+    renderKataPerson();
   } catch (e) {
     list.innerHTML = `<div class="kata-empty">${escapeHtml(e.message || 'Could not load katas')}</div>`;
   }

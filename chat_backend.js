@@ -370,7 +370,7 @@ function recordProtocolAiDraft(targetUserId, by, prompt, days) {
 // own protocols together, copies of the same plan counted once.
 function recentProtocolsForAi(count, excludeUserId) {
   const users = readJson(USERS_FILE, []);
-  const nameOf = (id) => { const u = users.find(x => x.id === id); return u ? ([u.first, u.last].filter(Boolean).join(" ") || u.email || "") : ""; };
+  const nameOf = (id) => { const u = users.find(x => x.id === protocolOwnerId(id)); return u ? ([u.first, u.last].filter(Boolean).join(" ") || u.email || "") : ""; };
   const candidates = [
     ...readJson(PROTOCOL_TEMPLATES_FILE, []).map(t => ({ steps: t.steps, at: t.updatedAt || t.createdAt, label: `Template "${t.name || "untitled"}"`, by: nameOf(t.savedBy), uid: null })),
     ...Object.entries(readJson(TRAINING_PROTOCOLS_FILE, {}))
@@ -2175,10 +2175,10 @@ async function fetchKataLibrary(force) {
 // (only until they're on other levels), then each numbered element they've reached (an unrecorded
 // element reads as Level 1 once Foundation is done -- same rule as the
 // profile chips).
-async function katasForPerson(first, last) {
+async function katasForPerson(first, last, loaded = null) {
   // Always re-read the folders here so adding/renaming/removing a video in
   // Drive shows up the next time a Katas page or profile opens.
-  const [people, lib] = await Promise.all([fetchAllLevels(), fetchKataLibrary(true)]);
+  const [people, lib] = loaded || await Promise.all([fetchAllLevels(), fetchKataLibrary(true)]);
   const entries = findLevelsEntries(people, first, last);
   const checked = (v) => ["x", "yes"].includes(String(v || "").trim().toLowerCase());
   const foundationDone = entries.some(e => checked(e.levels?.FOUNDATION));
@@ -2194,6 +2194,39 @@ async function katasForPerson(first, last) {
   }
   if (!katas.length) katas.unshift({ cat: "FOUNDATION", level: 0, label: "Foundation", video: pick("FOUNDATION", 0) });
   return { katas, hasLevels: entries.length > 0 };
+}
+// Whose katas an account can open (Lee, 2026-12-15): everyone on its login
+// (levelsPeopleForUser), then the rest of its CRM family -- a family member
+// on their own login (Garrick Steber) sees the whole family's too.
+function katasPeopleForUser(u, people) {
+  const out = [], seen = new Set();
+  const add = (m) => { const k = nameKey(m.first, m.last); if (!m.first || seen.has(k)) return; seen.add(k); out.push({ first: m.first, last: m.last }); };
+  const login = levelsPeopleForUser(u, people), own = nameKey(u.first, u.last);
+  // The account's own name first (Kira on the Stebers' login, not Gavin).
+  [...login.filter(m => nameKey(m.first, m.last) === own), ...login].forEach(add);
+  if (isClientRole(u.role) || u.role === "user") {
+    const hit = crmEnrollmentFor(u, crmEnrolledSnapshot());
+    (hit?.contact.familyMembers || []).forEach(add);
+  }
+  return out;
+}
+// Custom protocols for the other people on a shared family login live in
+// TRAINING_PROTOCOLS_FILE under "<userId>~<name>" (Oliver on Lynn Gray's
+// login = "<lynn id>~olivergray"); the login's own name keeps <userId>.
+const memberProtocolKey = (userId, first, last) => `${userId}~${String(first || "").concat(last || "").toLowerCase().replace(/[^a-z0-9]/g, "")}`;
+const protocolOwnerId = (key) => String(key || "").split("~")[0];
+async function protocolPeopleForUser(u) {
+  let people = null;
+  try { people = await fetchAllLevels(); } catch {}
+  const who = levelsPeopleForUser(u, people);
+  if (who.length <= 1) return [];
+  const own = nameKey(u.first, u.last);
+  const buyer = who.find(m => nameKey(m.first, m.last) === own) || { first: String(u.first || "").trim(), last: String(u.last || "").trim() };
+  const all = readJson(TRAINING_PROTOCOLS_FILE, {});
+  return [buyer, ...who.filter(m => nameKey(m.first, m.last) !== own)].map((m, i) => {
+    const key = i === 0 ? u.id : memberProtocolKey(u.id, m.first, m.last);
+    return { key, first: m.first, last: m.last, buyer: i === 0, hasProtocol: !!all[key]?.steps?.length };
+  });
 }
 
 function findLevelsEntries(people, first, last) {
@@ -8016,7 +8049,7 @@ export async function handleChatRequest(req, res, url) {
         // allowed, not just one.
         // ...or a step/bump clip of a program they're enrolled in (Handstand
         // Protocol steps are read live from the template, never copied).
-        const ownsIt = (allProtocols[mediaUser.id]?.steps || []).some(s => s.driveFileId === fileId)
+        const ownsIt = Object.keys(allProtocols).some(k => (k === mediaUser.id || k.startsWith(mediaUser.id + "~")) && (allProtocols[k]?.steps || []).some(s => s.driveFileId === fileId))
           || (!isStaff(mediaUser) && programOwnsFile(mediaUser.id, allProtocols[mediaUser.id], fileId, mediaUser.hcBumps));
         if (!ownsIt && !isStaff(mediaUser)) {
           // Doesn't own it and isn't staff -- still distinguish "this
@@ -8477,7 +8510,7 @@ export async function handleChatRequest(req, res, url) {
       writeJson(FAVORITES_FILE, readJson(FAVORITES_FILE, []).filter(f => f.userId !== targetId));
 
       const protocols = readJson(TRAINING_PROTOCOLS_FILE, {});
-      delete protocols[targetId];
+      Object.keys(protocols).forEach(k => { if (k === targetId || k.startsWith(targetId + "~")) delete protocols[k]; });
       writeJson(TRAINING_PROTOCOLS_FILE, protocols);
 
       // DMs involving the deleted user have no one left to keep them for —
@@ -9427,8 +9460,13 @@ export async function handleChatRequest(req, res, url) {
       const target = readJson(USERS_FILE, []).find(u => u.id === targetId);
       if (!target) return sendJson(res, 404, { error: "User not found" });
       try {
-        const r = await katasForPerson(target.first, target.last);
-        return sendJson(res, 200, { user: { id: target.id, first: target.first, last: target.last }, ...r });
+        const loaded = await Promise.all([fetchAllLevels(), fetchKataLibrary(true)]);
+        const who = katasPeopleForUser(target, loaded[0]);
+        // A family: one katas list per person (the Katas tab's name dropdown,
+        // the profile panel's chips per person). Top-level katas = the first.
+        const list = await Promise.all((who.length ? who : [{ first: target.first, last: target.last }]).map(async m => ({ first: m.first, last: m.last, ...(await katasForPerson(m.first, m.last, loaded)) })));
+        const r = list[0];
+        return sendJson(res, 200, { user: { id: target.id, first: target.first, last: target.last }, katas: r.katas, hasLevels: r.hasLevels, people: list.length > 1 ? list : [] });
       } catch (e) {
         return sendJson(res, 500, { error: e.message });
       }
@@ -9625,11 +9663,27 @@ export async function handleChatRequest(req, res, url) {
       return sendJson(res, 200, { program: buildProgramView(template, enr, { staffView, ownedBumps: target.hcBumps || [] }), ownedBumps: target.hcBumps || [] });
     }
 
+    // A shared family login's people for the Flow/Training name dropdown.
+    // Coaches get everyone on the login (so they can build anyone a protocol);
+    // the student only sees the login's own name plus anyone a coach has
+    // actually built a protocol for (Lee, 2026-12-15).
+    const protocolPeopleMatch = p.match(/^\/api\/chat\/training-protocol-people\/([^/]+)$/);
+    if (protocolPeopleMatch && req.method === "GET") {
+      const targetUserId = protocolPeopleMatch[1];
+      if (targetUserId !== user.id && !isStaff(user)) return sendJson(res, 403, { error: "Not allowed" });
+      const target = readJson(USERS_FILE, []).find(u => u.id === targetUserId);
+      if (!target) return sendJson(res, 404, { error: "User not found" });
+      let people = await protocolPeopleForUser(target);
+      if (!isStaff(user)) people = people.filter(m => m.buyer || m.hasProtocol);
+      return sendJson(res, 200, { people: people.length > 1 ? people : [] });
+    }
+
     const TRAINING_PROTOCOL_RESERVED_SUBPATHS = ["upload-image", "upload-video", "search-videos", "video-folders", "label-video", "ai-generate", "apply", "default-protocol", "video-error"];
     const protocolMatch = p.match(/^\/api\/chat\/training-protocol\/([^/]+)$/);
     if (protocolMatch && !TRAINING_PROTOCOL_RESERVED_SUBPATHS.includes(protocolMatch[1])) {
       const targetUserId = protocolMatch[1];
-      const canView = user.id === targetUserId || isStaff(user);
+      // "<userId>~<name>" = another person on that shared family login (protocolPeopleForUser).
+      const canView = user.id === protocolOwnerId(targetUserId) || isStaff(user);
       if (!canView) return sendJson(res, 403, { error: "Not allowed" });
 
       if (req.method === "GET") {

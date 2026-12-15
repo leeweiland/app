@@ -402,7 +402,10 @@
         const cat = el.dataset.cat, e = state.entries[Number(el.dataset.idx)];
         if (cat === 'TEAM' || (!e && cat !== 'FOUNDATION')) return;
         const level = cat === 'FOUNDATION' ? 0 : effectiveLevel(e, cat);
-        const kata = (data.katas || []).find(k => k.cat === cat && k.level === level && k.video);
+        // A shared family login: each person's chips use that person's katas.
+        const nk = (f, l) => `${String(f || '').trim().toLowerCase()}|${String(l || '').trim().toLowerCase()}`;
+        const person = e && (data.people || []).find(pp => nk(pp.first, pp.last) === nk(e.first, e.last));
+        const kata = ((person || data).katas || []).find(k => k.cat === cat && k.level === level && k.video);
         rows.push({ el, kata, chip: el.closest('.pp-chip') });
       });
       if (!rows.some(r => r.kata)) return;
