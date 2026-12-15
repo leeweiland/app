@@ -5487,6 +5487,10 @@ async function crmEnrolledContacts(fresh = false) {
   }
   const contacts = all.map(c => ({
     id: c.id, first: c.first || "", last: c.last || "", email: c.email || "", phone: c.phone || "", programType: (c.programType || "").toLowerCase(),
+    // Other emails/phones on the same CRM record (merged records, a new
+    // PayPal address) -- an app login made with one of those is still them.
+    altEmails: (Array.isArray(c.altEmails) ? c.altEmails : []).map(e => String(e || "").trim().toLowerCase()).filter(Boolean),
+    altPhones: (Array.isArray(c.altPhones) ? c.altPhones : []).filter(Boolean),
     // Family / couple enrollment (CRM enroll popup "Add names"): every
     // student on it, and "The Kiriakos". Empty for a one-person enrollment.
     familyMembers: parseFamilyMembers(c.customFields?.["family-members"], c.last),
@@ -5630,12 +5634,25 @@ function buildStudentsOverview(crm, crmError, sheet, levelsPeople = null) {
   const userByPhone = new Map(users.filter(u => last10(u.phone)).map(u => [last10(u.phone), u]));
   const crmByEmail = new Map(crm.filter(c => c.email).map(c => [c.email.toLowerCase(), c]));
   const crmByPhone = new Map(crm.filter(c => last10(c.phone)).map(c => [last10(c.phone), c]));
+  // A login made with another email than the CRM one (Dora, Melessa, Robert
+  // Hall...): the record's other emails/phones, else the same full name when
+  // only one enrolled contact has it.
+  for (const c of crm) {
+    for (const e of c.altEmails || []) if (!crmByEmail.has(e)) crmByEmail.set(e, c);
+    for (const ph of c.altPhones || []) if (last10(ph) && !crmByPhone.has(last10(ph))) crmByPhone.set(last10(ph), c);
+  }
+  const crmByName = new Map();
+  for (const c of crm) { if (!c.first || !c.last) continue; const k = nameKey(c.first, c.last); crmByName.set(k, crmByName.has(k) ? null : c); }
   const fromUser = (u) => {
-    const c = crmByEmail.get((u.email || "").toLowerCase()) || (last10(u.phone) && crmByPhone.get(last10(u.phone))) || null;
+    const c = crmByEmail.get((u.email || "").toLowerCase()) || (last10(u.phone) && crmByPhone.get(last10(u.phone)))
+      || (u.first && u.last ? crmByName.get(nameKey(u.first, u.last)) : null) || null;
     return { name: `${u.first || ""} ${u.last || ""}`.trim(), email: u.email || "", phone: u.phone || "", appUserId: u.id, role: u.role, platforms: [...(platforms.get(u.id) || [])], crmContactId: c?.id || null, programType: c?.programType || null, enrolled: !!c };
   };
   const fromCrm = (c) => {
-    const u = userByEmail.get(c.email.toLowerCase()) || (last10(c.phone) && userByPhone.get(last10(c.phone))) || null;
+    const u = userByEmail.get(c.email.toLowerCase()) || (last10(c.phone) && userByPhone.get(last10(c.phone)))
+      || (c.altEmails || []).map(e => userByEmail.get(e)).find(Boolean)
+      || (c.altPhones || []).map(ph => last10(ph) && userByPhone.get(last10(ph))).find(Boolean)
+      || (c.first && c.last && crmByName.get(nameKey(c.first, c.last)) === c ? userByName.get(nameKey(c.first, c.last)) : null) || null;
     // CRM name, else the kickoff/buyers sheet's, else their app account's.
     const name = `${c.first} ${c.last}`.trim()
       || sheet?.namesByEmail?.get(c.email.toLowerCase()) || (last10(c.phone) && sheet?.namesByPhone?.get(last10(c.phone)))
