@@ -10867,7 +10867,8 @@ export async function handleChatRequest(req, res, url) {
       const users = readJson(USERS_FILE, []);
       const byId = new Map(users.map(u => [u.id, u]));
       let people = null;
-      try { people = await fetchAllLevels(); } catch {}
+      // Cold server: wait for the CRM family list instead of answering without it.
+      await Promise.all([fetchAllLevels().then(x => { people = x; }).catch(() => {}), crmEnrolledCache ? null : crmEnrolledContacts().catch(() => {})]);
       const cache = new Map();
       const namesOf = (u) => {
         if (cache.has(u.id)) return cache.get(u.id);
