@@ -687,26 +687,56 @@
   // A sideways swipe either way leaves the feed for their own chat group
   // (Lee, 2026-12-15), like X does when the feed opened by itself.
   function wireSwipe() {
-    let sx = 0, sy = 0, st = 0, on = false;
+    let sx = 0, sy = 0, st = 0, on = false, lock = 0, dx = 0;
+    const el = () => root;
     scroller.addEventListener('touchstart', (e) => {
       const t = e.touches[0];
       on = e.touches.length === 1 && !e.target.closest('.vc-track, input, textarea, button');
-      sx = t.clientX; sy = t.clientY; st = Date.now();
+      sx = t.clientX; sy = t.clientY; st = Date.now(); lock = 0; dx = 0;
     }, { passive: true });
-    scroller.addEventListener('touchend', (e) => {
+    // The feed follows the finger sideways (the chat shows behind it).
+    scroller.addEventListener('touchmove', (e) => {
+      if (!on || !root) return;
+      const t = e.touches[0], mx = t.clientX - sx, my = t.clientY - sy;
+      if (!lock) {
+        if (Math.abs(mx) > 12 && Math.abs(mx) > Math.abs(my) * 1.5) lock = 1;
+        else if (Math.abs(my) > 12) { lock = -1; }
+      }
+      if (lock !== 1) return;
+      dx = mx;
+      const r = el(); r.style.transition = 'none';
+      r.style.transform = `translateX(${dx}px)`;
+      r.style.boxShadow = '0 0 40px rgba(0,0,0,.6)';
+    }, { passive: true });
+    const end = () => {
       if (!on) return;
       on = false;
-      const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
-      if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 2 && Date.now() - st < 800) toGroup();
-    }, { passive: true });
+      const r = el(); if (!r || lock !== 1) return;
+      const fast = Math.abs(dx) > 40 && Date.now() - st < 300;
+      if (Math.abs(dx) > window.innerWidth * 0.28 || fast) return slideOut(dx > 0 ? 1 : -1);
+      r.style.transition = 'transform .22s cubic-bezier(.2,.8,.2,1)';
+      r.style.transform = 'translateX(0)';
+      setTimeout(() => { if (root === r) { r.style.transition = ''; r.style.transform = ''; r.style.boxShadow = ''; } }, 240);
+    };
+    scroller.addEventListener('touchend', end, { passive: true });
+    scroller.addEventListener('touchcancel', end, { passive: true });
   }
-  async function toGroup() {
+  function slideOut(dir) {
+    const r = root; if (!r) return;
+    stopPlayer();
+    r.style.transition = 'transform .26s cubic-bezier(.3,.6,.3,1)';
+    r.style.transform = `translateX(${dir * 105}vw)`;
+    toGroup(r);
+  }
+  async function toGroup(sliding) {
     hideXTip(true);
-    close();
     if (!me.groupConvoId && mePending) { try { me.groupConvoId = (await mePending).groupConvoId || null; } catch {} }
-    if (!me.groupConvoId) return;
-    if (location.pathname === '/chat-app/chat.html' && typeof window.openConvo === 'function') window.openConvo(me.groupConvoId);
-    else location.href = '/chat-app/chat.html?convo=' + encodeURIComponent(me.groupConvoId);
+    const inChat = location.pathname === '/chat-app/chat.html' && typeof window.openConvo === 'function';
+    // The group opens behind the feed while it slides off.
+    if (me.groupConvoId && inChat) window.openConvo(me.groupConvoId);
+    if (sliding) await new Promise(res => setTimeout(res, 270));
+    if (root === sliding || !sliding) close();
+    if (me.groupConvoId && !inChat) location.href = '/chat-app/chat.html?convo=' + encodeURIComponent(me.groupConvoId);
   }
 
   async function onX() {
