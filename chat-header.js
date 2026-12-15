@@ -611,7 +611,7 @@ window.PRABack = (function () {
     { href: '/chat-app/calendar.html', name: 'Cal', title: 'Calendar', trainee: true },
     // Logs: coaches/admins see who's coming up, who's been seen, and who has
     // had nothing on the calendar for N weeks (Lee, 2026-12-14).
-    { href: '/chat-app/logs.html', name: 'Logs', title: 'Session logs', staffOnly: true },
+    { href: '/chat-app/logs.html', name: 'Log', title: 'Session logs', staffOnly: true },
     { selfProtocol: true, name: 'Train', title: 'My Training Protocol', trainee: true },
     { href: '/chat-app/moves-dictionary.html', name: 'Videos', title: 'Powerbatics Training Videos' },
     { href: '/chat-app/admin-panel.html', name: 'Admin', title: 'Admin panel', adminOnly: true },
