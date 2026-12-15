@@ -1210,7 +1210,9 @@ window.PRABack = (function () {
     // So measure on the device and shrink the words until each row fits.
     function fitNavWords() {
       const fit = (items, overflowing) => {
-        if (!items.length) return;
+        // Hidden (app still opening, feed cover up): nothing to measure yet --
+        // the ResizeObserver below re-runs this once the row has a width.
+        if (!items.length || !items[0].offsetWidth) return;
         items.forEach(a => { a.style.fontSize = ''; });
         let fs = parseFloat(getComputedStyle(items[0]).fontSize) || 13;
         let shrank = false;
@@ -1238,6 +1240,18 @@ window.PRABack = (function () {
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitNavWords);
     let fitTimer = null;
     window.addEventListener('resize', () => { clearTimeout(fitTimer); fitTimer = setTimeout(fitNavWords, 120); });
+    // Lee 2026-12-15: on his phone the words stayed full size (they ran out of
+    // their buttons) -- the fit had run while the header was still hidden at
+    // app open, and nothing ran it again. Re-fit whenever a row's width changes.
+    if (window.ResizeObserver) {
+      const lastW = new WeakMap();
+      const ro = new ResizeObserver((entries) => {
+        if (!entries.some(en => { const w = Math.round(en.contentRect.width); const changed = lastW.get(en.target) !== w; lastW.set(en.target, w); return changed && w > 0; })) return;
+        clearTimeout(fitTimer); fitTimer = setTimeout(fitNavWords, 60);
+      });
+      [bar, bottomLeftGroup].forEach(el => el && ro.observe(el));
+    }
+    window.addEventListener('pageshow', () => setTimeout(fitNavWords, 60));
 
     // Black Friday pointer: a neon callout floating over the main chat panel
     // with an arrow down to the Shop icon. Shows when the app opens (main
