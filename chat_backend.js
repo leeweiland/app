@@ -5769,7 +5769,8 @@ function buildStudentsOverview(crm, crmError, sheet, levelsPeople = null) {
     // App account made but the app was never installed on a phone.
     ["unaccepted", "Unaccepted Invites", "", appItems.filter(i => !i.platforms.length)],
     // Checks: enrolled but no app account; app students not ENROLLED in the CRM.
-    ["crm_no_app", "Students Not on App", "", crmItems.filter(i => !i.appUserId)],
+    // A coach/admin login counts too (Daniel Caballero trains AND coaches).
+    ["crm_no_app", "Students Not on App", "", crmItems.filter(i => !i.appUserId && !acctEmail.has(String(i.email || "").toLowerCase()) && !(last10(i.phone).length === 10 && acctPhone.has(last10(i.phone))))],
     ["app_not_enrolled", "App Students Not Enrolled", "", appItems.filter(i => (i.role === "online" || i.role === "gym") && !i.enrolled)],
   ].map(([key, name, source, items]) => ({ key, name, source, label: source ? `${name} (${source})` : name, count: items.length, items: byName(items) }));
   return { buckets, crmError };
