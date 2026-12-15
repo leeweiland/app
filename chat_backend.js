@@ -5675,7 +5675,17 @@ function buildStudentsOverview(crm, crmError, sheet, levelsPeople = null) {
   const acctEmail = new Set(allAccounts.map(u => String(u.email || "").toLowerCase()).filter(Boolean));
   const acctPhone = new Set(allAccounts.map(u => last10(u.phone)).filter(p => p.length === 10));
   const acctName = new Set(allAccounts.filter(u => u.first && u.last).map(u => nameKey(u.first, u.last)));
-  const historyItems = (readJson(HISTORY_STUDENTS_FILE, { people: [] }).people || [])
+  // Rogues stay Rogues until they enroll (Lee, 2026-12-15): a former student
+  // who makes a plain "user" account is still a Rogue, not a Ronin.
+  const historyPeople = readJson(HISTORY_STUDENTS_FILE, { people: [] }).people || [];
+  const histEmail = new Set(historyPeople.map(h => String(h.email || "").toLowerCase()).filter(Boolean));
+  const histPhone = new Set(historyPeople.map(h => last10(h.phone)).filter(p => p.length === 10));
+  const histName = new Set(historyPeople.filter(h => h.first && h.last).map(h => nameKey(h.first, h.last)));
+  const formerIds = new Set(allAccounts.filter(u => u.role === "user" && (u.migratedRogueId
+    || (u.email && histEmail.has(String(u.email).toLowerCase())) || (last10(u.phone).length === 10 && histPhone.has(last10(u.phone)))
+    || (u.first && u.last && histName.has(nameKey(u.first, u.last))))).map(u => u.id));
+  const rogueAccounts = allAccounts.filter(u => formerIds.has(u.id)).map(u => ({ ...fromUser(u), role: "rogue" }));
+  const historyItems = historyPeople
     .filter(h => !((h.email && acctEmail.has(h.email)) || (h.phone && acctPhone.has(h.phone)) || (h.first && h.last && acctName.has(nameKey(h.first, h.last)))))
     .map(h => ({ name: `${h.first || ""} ${h.last || ""}`.trim(), email: h.email || "", phone: h.phone || "", appUserId: null, role: null, platforms: [],
       crmContactId: h.crmContactId || null, programType: (h.programs || [])[0] || null, enrolled: h.crmStatus === "ENROLLED", history: true, sources: h.sources || [],
@@ -5697,8 +5707,8 @@ function buildStudentsOverview(crm, crmError, sheet, levelsPeople = null) {
     ["app_trainees", "Trainees on App", "", onPhone.filter(i => i.role === "trainee")],
     // "Ronin" = plain user accounts on the app; "Rogues" = past students migrated
     // from the records (accounts with no login yet, never contacted).
-    ["app_users", "Ronin", "Users not enrolled yet", onPhone.filter(i => i.role === "user")],
-    ["rogues", "Rogues", "Former students", historyItems.map(i => ({ ...i, levels: i.levels || levelsMatch(i.name) }))],
+    ["app_users", "Ronin", "Users not enrolled yet", onPhone.filter(i => i.role === "user" && !formerIds.has(i.appUserId))],
+    ["rogues", "Rogues", "Former students", [...rogueAccounts, ...historyItems].map(i => ({ ...i, levels: i.levels || levelsMatch(i.name) }))],
     // App account made but the app was never installed on a phone.
     ["unaccepted", "Unaccepted Invites", "", appItems.filter(i => !i.platforms.length)],
     // Checks: enrolled but no app account; app students not ENROLLED in the CRM.
