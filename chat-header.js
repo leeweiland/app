@@ -390,12 +390,14 @@ window.PRABack = (function () {
         /* Words shrink to fit one row (no sliding, Lee 2026-11-28); fitNavWords()
            shrinks the font further if a word still doesn't fit. The slide
            fades/chevrons only appear if a row ever overflows anyway. */
+        /* Lee 2026-12-15: words as big as the boxes allow ("right now they're
+           tiny"). CSS starts big; fitNavWords() shrinks the row until every
+           word fits its box with a little room each side. */
         #chat-app-header .cah-icon {
-          flex: 1 1 0; min-width: 0; max-width: 88px; padding: 0 2px; height: 27px;
-          font-size: clamp(8.5px, 2.6cqi, 12px);
+          flex: 1 1 0; min-width: 0; padding: 0 3px; height: 34px;
+          font-size: clamp(10px, 4.6cqi, 18px);
         }
-        /* Admins have the most words (Calendar + Admin): .5pt smaller. */
-        #chat-app-header.cah-admin .cah-icon { font-size: clamp(7.83px, calc(2.6cqi - .67px), 11.33px); }
+        #chat-app-header.cah-admin .cah-icon { font-size: clamp(10px, 4.6cqi, 18px); }
         #chat-app-header .cah-fade { display: block; position: absolute; top: 0; bottom: 0; width: 34px; pointer-events: none; opacity: 0; transition: opacity .2s; z-index: 1; }
         #chat-app-header .cah-fade-l { left: 0; background: linear-gradient(90deg, #101014 30%, rgba(16,16,20,0)); }
         #chat-app-header .cah-fade-r { right: 0; background: linear-gradient(270deg, #101014 30%, rgba(16,16,20,0)); }
@@ -416,9 +418,10 @@ window.PRABack = (function () {
           width: 100%; gap: clamp(3px, 1cqi, 6px); justify-content: center; flex-wrap: wrap;
         }
         #chat-app-bottom-bar .cah-bottom-item.cah-bottom-text {
-          flex: 0 1 auto; min-width: 0; height: 25px; padding: 0 clamp(3px, 1.4cqi, 7px); border-color: #383842;
-          font-size: clamp(8.5px, 2.7cqi, 11.5px);
+          flex: 1 1 auto; min-width: 0; height: 34px; padding: 0 clamp(4px, 1.6cqi, 8px); border-color: #383842;
+          font-size: clamp(10px, 4.8cqi, 19px);
         }
+        #chat-app-bottom-bar div.cah-bottom-group { flex-wrap: nowrap; }
       }
       #chat-app-header .cah-icon svg {
         width: 19px; height: 19px; overflow: visible;
@@ -1210,10 +1213,13 @@ window.PRABack = (function () {
         if (!items.length) return;
         items.forEach(a => { a.style.fontSize = ''; });
         let fs = parseFloat(getComputedStyle(items[0]).fontSize) || 13;
+        let shrank = false;
         for (let i = 0; i < 25 && overflowing(); i++) {
-          fs *= 0.94;
+          fs *= 0.94; shrank = true;
           items.forEach(a => { a.style.fontSize = fs + 'px'; });
         }
+        // Phones: a little breathing room around the longest word once it fits.
+        if (shrank && window.innerWidth <= 700) items.forEach(a => { a.style.fontSize = (fs * 0.9) + 'px'; });
       };
       const topItems = [...icons.querySelectorAll('a.cah-icon')];
       // Wide layouts (logo · Quick Start · words in one row): the whole row
