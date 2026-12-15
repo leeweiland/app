@@ -5676,10 +5676,20 @@ function buildStudentsOverview(crm, crmError, sheet, levelsPeople = null) {
     // A family member who also has their own CRM contact (the Roviras) counts once.
     .filter((i, idx, arr) => !i.name || arr.findIndex(x => nameKey(...x.name.split(/ (?=[^ ]+$)/)) === nameKey(...i.name.split(/ (?=[^ ]+$)/))) === idx);
   // Same on the app side: a shared family login is one item per person on it.
+  // A person named on an enrolled family (CRM FAMILY MEMBERS) is enrolled
+  // even when their own login's email isn't the buyer's (Merle Owens, the
+  // Mooring kids, Joshua Campbell).
+  const famByName = new Map();
+  for (const c of crm) for (const m of c.familyMembers || []) famByName.set(nameKey(m.first, m.last), c);
+  const viaFamily = (item, first, last) => {
+    if (item.enrolled) return item;
+    const c = famByName.get(nameKey(first, last));
+    return c ? { ...item, crmContactId: c.id, programType: c.programType || null, enrolled: true } : item;
+  };
   const appItems = users.flatMap(u => {
-    const base = fromUser(u);
+    const base = viaFamily(fromUser(u), u.first, u.last);
     const who = levelsPeopleForUser(u, levelsCache?.people || null, crm);
-    return who.length > 1 ? who.map(m => ({ ...base, name: `${m.first} ${m.last}`, family: `${u.first || ""} ${u.last || ""}`.trim() })) : [base];
+    return who.length > 1 ? who.map(m => viaFamily({ ...base, name: `${m.first} ${m.last}`, family: `${u.first || ""} ${u.last || ""}`.trim() }, m.first, m.last)) : [base];
   });
   const onPhone = appItems.filter(i => i.platforms.length);
   // "All" (Lee, 2026-11-24): every Online/Gym buyer on record -- CRM, buyer
