@@ -1222,7 +1222,16 @@
   .call-screen.minimized .call-control-btn:not(.end-call):not(.minimize-btn) { display: none; }
   .minimize-btn svg { transition: transform .15s; }
   .call-screen.minimized .minimize-btn svg { transform: rotate(180deg); }
-  .call-control-btn.off { background: rgba(255,255,255,0.35); color: #0a0a0f; }
+  .call-control-btn.off { background: #ea4335; color: #fff; }
+  .call-control-btn .off-slash { display: none; }
+  .call-control-btn.off .off-slash { display: inline; }
+  /* Muted mic: say it in words over the controls (students tapped the plain
+     mic icon thinking it turned the mic ON, and talked into a muted call). */
+  .call-muted-note { display: none; align-self: center; margin: 0 auto 4px; background: #ea4335; color: #fff; font-size: .82rem; font-weight: 600; padding: 6px 14px; border-radius: 999px; border: none; cursor: pointer; flex-shrink: 0; }
+  .call-muted-note.show { display: block; }
+  .call-screen.minimized .call-muted-note { display: none; }
+  .call-tile-muted { display: none; position: absolute; left: 8px; bottom: 30px; background: #ea4335; color: #fff; font-size: .72rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; align-items: center; gap: 4px; }
+  .call-tile.mic-off .call-tile-muted { display: inline-flex; }
   .call-control-btn.active { background: var(--pra-blue); }
   .call-control-btn.end-call { background: #ff3b30; }
 
@@ -2256,9 +2265,10 @@
     </div>
     <div class="call-warn" id="callWarn" role="alert"><svg viewBox="0 0 24 24" fill="none" width="18" height="18"><path d="M12 3.5 21.5 20h-19L12 3.5Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M12 10v4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="17.2" r="1" fill="currentColor"/></svg><span id="callWarnText"></span><button type="button" id="callWarnRetry">Try again</button><button type="button" id="callWarnClose" aria-label="Dismiss">&times;</button></div>
     <div class="call-video-grid" id="callVideoGrid"></div>
+    <button class="call-muted-note" id="callMutedNote" type="button">You're muted. Tap to talk</button>
     <div class="call-controls">
-      <button class="call-control-btn" id="callMicBtn" title="Mute"><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" width="20" height="20"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Z" stroke="currentColor" stroke-width="1.7"/><path d="M6 11a6 6 0 0 0 12 0M12 19v2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button>
-      <button class="call-control-btn" id="callCamBtn" title="Camera"><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect x="2.5" y="6.5" width="13" height="11" rx="2.4" stroke="currentColor" stroke-width="1.7"/><path d="M15.5 10.3l5-2.9v9.2l-5-2.9" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg></button>
+      <button class="call-control-btn" id="callMicBtn" title="Mute" aria-label="Mute"><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" width="20" height="20"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Z" stroke="currentColor" stroke-width="1.7"/><path d="M6 11a6 6 0 0 0 12 0M12 19v2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path class="off-slash" d="M4 4l16 16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+      <button class="call-control-btn" id="callCamBtn" title="Camera"><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect x="2.5" y="6.5" width="13" height="11" rx="2.4" stroke="currentColor" stroke-width="1.7"/><path d="M15.5 10.3l5-2.9v9.2l-5-2.9" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path class="off-slash" d="M4 4l16 16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
       <div style="position:relative">
         <button class="call-control-btn" id="callSwitchCamBtn" title="Switch camera"><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" width="20" height="20"><path d="M4 8a8 8 0 0 1 13.5-4.5L20 6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M20 3v4h-4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 16a8 8 0 0 1-13.5 4.5L4 18" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M4 21v-4h4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         <div class="call-device-menu" id="callCameraMenu"></div>
@@ -10902,7 +10912,7 @@ async function joinCall(call, token, convoId, displayName) {
   setCallMinimized(false); // a fresh call always starts full-screen
   document.getElementById('callScreen').classList.add('show');
   localAudioOn = true; localVideoOn = true;
-  document.getElementById('callMicBtn').classList.remove('off');
+  showCallMicState();
   document.getElementById('callCamBtn').classList.remove('off');
   document.getElementById('callBgBtn').classList.toggle('active', getCallBgMode() !== 'off');
   document.getElementById('callStatusName').textContent = displayName || '';
@@ -10988,7 +10998,7 @@ async function retryCallDevices(media) {
     if (audio) dailyCallObject.setLocalAudio(false);
     await new Promise(r => setTimeout(r, 300));
     if (video) { dailyCallObject.setLocalVideo(true); localVideoOn = true; document.getElementById('callCamBtn').classList.remove('off'); }
-    if (audio) { dailyCallObject.setLocalAudio(true); localAudioOn = true; document.getElementById('callMicBtn').classList.remove('off'); }
+    if (audio) { dailyCallObject.setLocalAudio(true); localAudioOn = true; showCallMicState(); }
   } catch (e) { console.error('[call] retry devices', e); }
 }
 function onCallCameraError(e) {
@@ -11170,6 +11180,20 @@ function onCallParticipantJoined(e) {
   }
   renderCallParticipants();
 }
+// Mic on/off: red slashed button + "You're muted" pill, so nobody talks
+// into a muted call thinking the mic is on.
+function showCallMicState() {
+  const btn = document.getElementById('callMicBtn');
+  btn.classList.toggle('off', !localAudioOn);
+  btn.title = localAudioOn ? 'Mute' : 'Unmute';
+  btn.setAttribute('aria-label', btn.title);
+  document.getElementById('callMutedNote').classList.toggle('show', !localAudioOn);
+}
+function setCallMic(on) {
+  localAudioOn = on;
+  dailyCallObject?.setLocalAudio(on);
+  showCallMicState();
+}
 function renderCallParticipants() {
   if (!dailyCallObject) return;
   const grid = document.getElementById('callVideoGrid');
@@ -11182,7 +11206,7 @@ function renderCallParticipants() {
     if (!tile) {
       const el = document.createElement('div');
       el.className = 'call-tile';
-      el.innerHTML = `<video autoplay playsinline${p.local ? ' muted' : ''}></video><div class="call-tile-avatar" style="display:none"></div><div class="call-tile-name"></div>`;
+      el.innerHTML = `<video autoplay playsinline${p.local ? ' muted' : ''}></video><div class="call-tile-avatar" style="display:none"></div><div class="call-tile-name"></div><div class="call-tile-muted"><svg viewBox="0 0 24 24" fill="none" width="12" height="12"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Z" stroke="currentColor" stroke-width="2"/><path d="M4 4l16 16" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>Muted</div>`;
       grid.appendChild(el);
       tile = { el, video: el.querySelector('video'), avatar: el.querySelector('.call-tile-avatar'), nameEl: el.querySelector('.call-tile-name') };
       callTiles.set(p.session_id, tile);
@@ -11203,6 +11227,9 @@ function renderCallParticipants() {
     tile.avatar.style.display = hasVideo ? 'none' : 'flex';
     if (!hasVideo) tile.avatar.textContent = (p.user_name || '?').trim().slice(0, 1).toUpperCase();
     tile.el.classList.toggle('audio-only', !hasVideo);
+    // Their mic is switched off (or blocked) -- the other side sees "Muted"
+    // on the tile instead of wondering why they can't hear.
+    tile.el.classList.toggle('mic-off', audioTrack?.state === 'off' || audioTrack?.state === 'blocked');
   });
   for (const [sessionId, tile] of callTiles) {
     if (!seen.has(sessionId)) { tile.el.remove(); callTiles.delete(sessionId); }
@@ -11711,11 +11738,8 @@ function setupCallUI() {
   document.getElementById('callScreen').addEventListener('click', (e) => {
     if (callMinimized && !callDragSuppressClick) setCallMinimized(false);
   });
-  document.getElementById('callMicBtn').onclick = () => {
-    localAudioOn = !localAudioOn;
-    dailyCallObject?.setLocalAudio(localAudioOn);
-    document.getElementById('callMicBtn').classList.toggle('off', !localAudioOn);
-  };
+  document.getElementById('callMicBtn').onclick = () => setCallMic(!localAudioOn);
+  document.getElementById('callMutedNote').onclick = () => setCallMic(true);
   document.getElementById('callCamBtn').onclick = () => {
     localVideoOn = !localVideoOn;
     dailyCallObject?.setLocalVideo(localVideoOn);
