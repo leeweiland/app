@@ -2205,8 +2205,12 @@ function katasPeopleForUser(u, people) {
   // The account's own name first (Kira on the Stebers' login, not Gavin).
   [...login.filter(m => nameKey(m.first, m.last) === own), ...login].forEach(add);
   if (isClientRole(u.role) || u.role === "user") {
-    const hit = crmEnrollmentFor(u, crmEnrolledSnapshot());
-    (hit?.contact.familyMembers || []).forEach(add);
+    const crm = crmEnrolledSnapshot() || [];
+    const hit = crmEnrollmentFor(u, crm);
+    // Their login can match a contact of their own (Garrick's) -- the family
+    // enrollment that lists them by name still counts.
+    const fam = hit?.contact.familyMembers?.length ? hit.contact : crm.find(c => c.familyMembers.some(m => nameKey(m.first, m.last) === own));
+    (fam?.familyMembers || []).forEach(add);
   }
   return out;
 }
