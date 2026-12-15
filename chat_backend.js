@@ -5671,10 +5671,12 @@ function buildStudentsOverview(crm, crmError, sheet, levelsPeople = null) {
   }
   const crmByName = new Map();
   for (const c of crm) { if (!c.first || !c.last) continue; const k = nameKey(c.first, c.last); crmByName.set(k, crmByName.has(k) ? null : c); }
+  // alwaysEnrolled (on the user record): Oren and Apple's review login count as
+  // enrolled and are never demoted by a CRM FINISHED (Lee, 2026-12-15).
   const fromUser = (u) => {
     const c = crmByEmail.get((u.email || "").toLowerCase()) || (last10(u.phone) && crmByPhone.get(last10(u.phone)))
       || (u.first && u.last ? crmByName.get(nameKey(u.first, u.last)) : null) || null;
-    return { name: `${u.first || ""} ${u.last || ""}`.trim(), email: u.email || "", phone: u.phone || "", appUserId: u.id, role: u.role, platforms: [...(platforms.get(u.id) || [])], crmContactId: c?.id || null, programType: c?.programType || null, enrolled: !!c };
+    return { name: `${u.first || ""} ${u.last || ""}`.trim(), email: u.email || "", phone: u.phone || "", appUserId: u.id, role: u.role, platforms: [...(platforms.get(u.id) || [])], crmContactId: c?.id || null, programType: c?.programType || null, enrolled: !!c || !!u.alwaysEnrolled };
   };
   const fromCrm = (c) => {
     const u = userByEmail.get(c.email.toLowerCase()) || (last10(c.phone) && userByPhone.get(last10(c.phone)))
@@ -5768,7 +5770,7 @@ function buildStudentsOverview(crm, crmError, sheet, levelsPeople = null) {
     ["unaccepted", "Unaccepted Invites", "", appItems.filter(i => !i.platforms.length)],
     // Checks: enrolled but no app account; app students not ENROLLED in the CRM.
     ["crm_no_app", "Students Not on App", "", crmItems.filter(i => !i.appUserId)],
-    ["app_not_enrolled", "App Students Not in CRM", "", appItems.filter(i => (i.role === "online" || i.role === "gym") && !i.enrolled)],
+    ["app_not_enrolled", "App Students Not Enrolled", "", appItems.filter(i => (i.role === "online" || i.role === "gym") && !i.enrolled)],
   ].map(([key, name, source, items]) => ({ key, name, source, label: source ? `${name} (${source})` : name, count: items.length, items: byName(items) }));
   return { buckets, crmError };
 }
@@ -7226,7 +7228,7 @@ export async function handleChatRequest(req, res, url) {
     if (!u) return sendJson(res, 200, { ok: true, matched: false });
     const st = String(status || "").toUpperCase();
     let action = "none";
-    if (st === "FINISHED" && cfg.crmFinishedSync !== false && isClientRole(u.role)) {
+    if (st === "FINISHED" && cfg.crmFinishedSync !== false && isClientRole(u.role) && !u.alwaysEnrolled) {
       u.role = "user"; action = "made-user";
       writeJson(USERS_FILE, users);
       pullFromStaffOnlyChats(u.id, users);
