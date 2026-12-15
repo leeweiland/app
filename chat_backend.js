@@ -3608,29 +3608,31 @@ async function deleteCalendarEvent({ eventId, calendarId }) {
   }
 }
 
-// ── SMS via Close CRM (same account already used for the YT law SMS
-// sequences). Close's one-off /activity/sms/ send needs a lead_id, so we
-// look the client up by email first — if they're not a Close lead (e.g. a
-// gym-only account never routed through the sales pipeline) this throws and
-// the caller treats it as a soft failure rather than blocking the schedule.
-async function sendApptSms(toEmail, toPhone, text) {
-  const CLOSE_API_KEY = process.env.CLOSE_API_KEY;
-  const CLOSE_FROM_PHONE = process.env.CLOSE_FROM_PHONE;
-  if (!CLOSE_API_KEY || !CLOSE_FROM_PHONE) throw new Error("CLOSE_API_KEY / CLOSE_FROM_PHONE not set in .env");
-  if (!toPhone) throw new Error("Client has no phone number on file");
-  const auth = "Basic " + Buffer.from(CLOSE_API_KEY + ":").toString("base64");
-  const leadRes = await fetch(`https://api.close.com/api/v1/lead/?query=${encodeURIComponent("email:" + toEmail)}`, { headers: { Authorization: auth } });
-  const leadData = await leadRes.json();
-  const lead = (leadData.data || [])[0];
-  if (!lead) throw new Error("No matching Close lead found for " + toEmail);
-  const r = await fetch("https://api.close.com/api/v1/activity/sms/", {
-    method: "POST",
-    headers: { Authorization: auth, "Content-Type": "application/json" },
-    body: JSON.stringify({ lead_id: lead.id, local_phone: CLOSE_FROM_PHONE, remote_phone: toPhone, direction: "outbound", status: "outbox", text }),
-  });
-  const d = await r.json();
-  if (!r.ok) throw new Error("Close SMS send failed: " + JSON.stringify(d));
-  return d;
+// ── Session texts go through the PRA CRM (Lee, 2026-12-15) ──────────────
+// Was Close, which isn't connected anymore ("CLOSE_API_KEY / CLOSE_FROM_PHONE
+// not set" on every booking). Now: find the student's CRM contact by email /
+// phone and send with the CRM's /api/inbox/send as the coach who booked it
+// (their own CRM user), else as Lee -- so the text lands on the student's CRM
+// thread like every other text. A failure is still a soft failure: the
+// caller notes it and the booking goes ahead.
+async function sendApptSms(toEmail, toPhone, text, fromEmails = []) {
+  if (!toEmail && !toPhone) throw new Error("Client has no email or phone on file");
+  const contactId = await crmFindContactId(toEmail, toPhone);
+  if (!contactId) throw new Error(`No CRM contact matches ${toEmail || toPhone}`);
+  const users = readJson(USERS_FILE, []);
+  const lee = users.find(u => isAdmin(u) && !u.archived && u.first === "Lee" && u.last === "Weiland");
+  const senders = [...new Set([...fromEmails, lee?.email].map(e => String(e || "").trim().toLowerCase()).filter(Boolean))];
+  let last = "no sender";
+  for (const em of senders) {
+    const u = users.find(x => String(x.email || "").toLowerCase() === em);
+    const r = await crmFetch("/api/inbox/send", { method: "POST", body: JSON.stringify({ contactId, channel: "sms", body: text }),
+      headers: { "x-pra-app-actor": `${u?.first || ""} ${u?.last || ""}`.trim(), "x-pra-app-actor-email": em } });
+    const d = await r.json().catch(() => ({}));
+    if (r.ok) return d;
+    last = d.error || `CRM ${r.status}`;
+    if (r.status !== 401 && r.status !== 403) break; // not a CRM user -> try the next sender
+  }
+  throw new Error("CRM text failed: " + last);
 }
 
 // Cheap {{token}} substitution — templates are plain strings edited in the
@@ -3968,7 +3970,7 @@ async function checkAppointmentReminders() {
             await sendEmail(client.email, `${client.first} ${client.last}`, fillTemplate(subjectTpl, vars), fillTemplate(bodyTpl, vars));
           } else {
             const smsTpl = apptCfg.smsReminderUsesInitialTemplate ? apptCfg.smsTemplate : apptCfg.smsReminderTemplate;
-            await sendApptSms(client.email, client.phone, fillTemplate(smsTpl, vars));
+            await sendApptSms(client.email, client.phone, fillTemplate(smsTpl, vars), [coach?.email]);
           }
           appt.remindersSent.push(key);
           changed = true;
@@ -11810,7 +11812,7 @@ export async function handleChatRequest(req, res, url) {
 
           if (apptCfg.smsEnabled) {
             try {
-              await sendApptSms(client.email, client.phone, fillTemplate(apptCfg.smsTemplate, vars));
+              await sendApptSms(client.email, client.phone, fillTemplate(apptCfg.smsTemplate, vars), [user.email, ...coaches.map(c => c.email)]);
               smsResults.push({ ok: true });
             } catch (e) { smsResults.push({ ok: false, error: e.message }); }
           } else smsResults.push({ ok: false, error: "disabled" });
@@ -11940,7 +11942,7 @@ export async function handleChatRequest(req, res, url) {
 
         if (apptCfg.smsEnabled) {
           try {
-            await sendApptSms(clientCandidate.email, clientCandidate.phone, fillTemplate(apptCfg.smsTemplate, vars));
+            await sendApptSms(clientCandidate.email, clientCandidate.phone, fillTemplate(apptCfg.smsTemplate, vars), [user.email, coach?.email]);
             status.sms = { ok: true };
           } catch (e) { status.sms = { ok: false, error: e.message }; }
         } else status.sms = { ok: false, error: "disabled" };
@@ -12080,7 +12082,7 @@ export async function handleChatRequest(req, res, url) {
                   const clientTz = gymTz || client.timezone || apptCfg.timezone;
                   const dateStr = start.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: clientTz });
                   const timeStr = start.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: clientTz });
-                  sendApptSms(client.email, client.phone, `Hi ${client.first}, your session with ${coachName} on ${dateStr} at ${timeStr} has been cancelled.`)
+                  sendApptSms(client.email, client.phone, `Hi ${client.first}, your session with ${coachName} on ${dateStr} at ${timeStr} has been cancelled.`, coaches.map(c => c.email))
                     .catch(e => console.error("[appt cancel] SMS failed", e.message));
                 });
               }
