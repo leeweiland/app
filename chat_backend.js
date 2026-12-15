@@ -695,7 +695,7 @@ export function getConfig() {
   if (cfg.traineeWelcomeByProduct.hc21 === undefined) cfg.traineeWelcomeByProduct.hc21 = cfg.traineeWelcomeText;
   if (cfg.traineeWelcomeByProduct.bsp21 === undefined) cfg.traineeWelcomeByProduct.bsp21 = "Hey {{firstName}}, welcome to the Bodyweight Strength Protocol! This is your private chat with me and Alexis. Start with Day 1, and send us a video any time you want feedback.";
   if (cfg.traineeWelcomeByProduct["hc21-gym"] === undefined) cfg.traineeWelcomeByProduct["hc21-gym"] = cfg.traineeWelcomeByProduct.hc21;
-  if (cfg.traineeWelcomeByProduct["bmss-gym"] === undefined) cfg.traineeWelcomeByProduct["bmss-gym"] = "Hey {{firstName}}, welcome! Pick your Anchorage Super Session time from the link in your email. This is your private chat with me and Alexis. Try your 6 moves and send us a video any time.";
+  if (cfg.traineeWelcomeByProduct["bmss-gym"] === undefined) cfg.traineeWelcomeByProduct["bmss-gym"] = "Hey {{firstName}}, welcome! Pick your Anchorage Master Session time from the link in your email. This is your private chat with me and Alexis. Take your Home Self-Test and send us a video any time.";
   if (cfg.traineeRefundMakeUser === undefined) cfg.traineeRefundMakeUser = true;
   if (cfg.traineeCrosscheckEnabled === undefined) cfg.traineeCrosscheckEnabled = true;
   if (!cfg.productPrograms || typeof cfg.productPrograms !== "object") cfg.productPrograms = {};
@@ -5180,8 +5180,8 @@ const PRODUCTS = {
   bsp21: { templateName: "Bodyweight Strength Protocol", bumps: ["bsp_knees", "bsp_spine", "bsp_neck", "bsp_openers", "bsp_kata", "bsp_fastpass"] },
   // The Handstand Protocol: Anchorage (2026-12-03): the gym duplicate of hc21, same add-ons, its own program template.
   "hc21-gym": { templateName: "Powerbatics Handstand Protocol: Anchorage", bumps: ["wrist", "shoulder", "hips"] },
-  // Anchorage Super Session (2026-12-10): $17 1-on-1 in-person session, 6-move page. Bumps: +1 person, session film, Handstand Protocol (the CRM also grants hc21-gym).
-  "bmss-gym": { templateName: "Anchorage Super Session", bumps: ["ss_partner", "ss_film", "ss_hc"] },
+  // Anchorage Master Session (2026-12-15, was the Super Session): $27 1-on-1 in-person session, Home Self-Test page. Bump: the stretch add-on.
+  "bmss-gym": { templateName: "Anchorage Master Session", bumps: ["ms_stretch"] },
 };
 const productOf = (sku) => PRODUCTS[String(sku || "hc21")] ? String(sku || "hc21") : null;
 // Refund (CRM -> /api/bridge/trainee/revoke, or the Admin Panel's Refund):
@@ -7288,6 +7288,21 @@ export async function handleChatRequest(req, res, url) {
     const t = findProductTemplate(readJson(PROTOCOL_TEMPLATES_FILE, []), sku);
     if (!t || !Array.isArray(t.steps)) return sendJson(res, 404, { error: "No template" });
     return sendJson(res, 200, t);
+  }
+  // The website members page renders the app's own program view (Lee,
+  // 2026-12-15: "if i modify the lowticket stuff in chat app it should
+  // populate in framer"). GET /api/bridge/program-view?sku=&startedAt=&bumps=a,b
+  // -> { program } in the same shape /api/chat/protocol-program gives a student.
+  if (p === "/api/bridge/program-view" && req.method === "GET") {
+    if (!process.env.PRA_APP_BRIDGE_KEY) return sendJson(res, 503, { error: "Bridge not configured" });
+    if (!bridgeKeyOk(req)) return sendJson(res, 401, { error: "Bad key" });
+    const sku = String(url.searchParams.get("sku") || "");
+    if (!PRODUCTS[sku]) return sendJson(res, 400, { error: "Unknown product" });
+    const t = findProductTemplate(readJson(PROTOCOL_TEMPLATES_FILE, []), sku);
+    if (!t || !Array.isArray(t.steps)) return sendJson(res, 404, { error: "No template" });
+    const startedAt = String(url.searchParams.get("startedAt") || "");
+    const ownedBumps = String(url.searchParams.get("bumps") || "").split(",").map(s => s.trim()).filter(Boolean);
+    return sendJson(res, 200, { program: buildProgramView(t, { startedAt: Date.parse(startedAt) ? startedAt : new Date().toISOString() }, { staffView: false, ownedBumps }) });
   }
   if (p === "/api/bridge/trainee/revoke") {
     if (!process.env.PRA_APP_BRIDGE_KEY) return sendJson(res, 503, { error: "Bridge not configured" });

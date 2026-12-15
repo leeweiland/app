@@ -8,6 +8,9 @@
   const NEON = '#d4ff00';
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const pad2 = (n) => String(n).padStart(2, '0');
+  // Media URLs: the app streams Drive files at /api/chat/media/<id>; a page
+  // elsewhere (the website members page) sets window.PRAProgramMedia.
+  const mediaUrl = (id) => (typeof window.PRAProgramMedia === 'function' ? window.PRAProgramMedia(id) : '/api/chat/media/' + encodeURIComponent(id));
 
   const CSS = `
   .pv { max-width: 1100px; margin: 18px auto 0; }
@@ -278,10 +281,10 @@
     if (s.type === 'video') {
       const label = s.moveLabel || s.name || '';
       return `<div class="pv-step" data-step-id="${esc(s.id)}">${label || askBtn ? `<div class="pv-step-label"><span class="pv-label" data-edit="moveLabel">${esc(label)}</span>${askBtn}</div>` : ''}
-        ${s.sound ? `<video data-sound data-src="/api/chat/media/${encodeURIComponent(s.driveFileId)}#t=0.5" controls preload="metadata" playsinline></video>` : `<video data-src="/api/chat/media/${encodeURIComponent(s.driveFileId)}#t=0.5" controls loop autoplay muted preload="metadata" playsinline></video>`}</div>`;
+        ${s.sound ? `<video data-sound data-src="${mediaUrl(s.driveFileId)}#t=0.5" controls preload="metadata" playsinline></video>` : `<video data-src="${mediaUrl(s.driveFileId)}#t=0.5" controls loop autoplay muted preload="metadata" playsinline></video>`}</div>`;
     }
     if (s.type === 'image') {
-      return `<div class="pv-step" data-step-id="${esc(s.id)}">${askBtn ? `<div class="pv-step-label"><span></span>${askBtn}</div>` : ''}<img loading="lazy" src="/api/chat/media/${encodeURIComponent(s.driveFileId)}" alt="${esc(s.alt || s.caption || '')}"/></div>`;
+      return `<div class="pv-step" data-step-id="${esc(s.id)}">${askBtn ? `<div class="pv-step-label"><span></span>${askBtn}</div>` : ''}<img loading="lazy" src="${mediaUrl(s.driveFileId)}" alt="${esc(s.alt || s.caption || '')}"/></div>`;
     }
     if (s.type === 'text') return `<div class="pv-step" data-step-id="${esc(s.id)}">${textHtml(s.content, s.title)}</div>`;
     if (['timer', 'cta', 'youtube'].includes(s.type)) return `<div class="pv-step" data-step-id="${esc(s.id)}">${stepHtml(s, { settings: ctx.settings, dayNumber: ctx.dayNumber, autoplay: ctx.autoplay })}</div>`;
@@ -357,8 +360,8 @@
       ${bumps.map(b => `<details class="pv-block pv-bump" data-bump="${esc(b.key)}"><summary class="pv-head"><div class="pv-head-text"><div class="pv-head-title" data-bump-field="title">${esc(b.title)}</div><div class="pv-chips"><span class="pv-addon-chip">ADD-ON</span></div>
         ${staff && !opts.preview ? `<div class="pv-chips"><span class="pv-chip ${b.owned ? 'on' : 'off'}">${b.owned ? 'Owned by student' : 'Not owned by student'}</span></div>` : ''}</div><span class="pv-caret">▾</span></summary>
         <div class="pv-body">${b.intro || staff ? `<div class="pv-bump-intro" data-bump-field="intro">${esc(b.intro || '')}</div>` : ''}
-        ${(b.moves || []).map((m, mi) => `<div class="pv-bump-move" data-mi="${mi}">${m.clip || m.driveFileId ? `<div class="pv-bump-media"><video data-src="/api/chat/media/${encodeURIComponent(m.clip || m.driveFileId)}#t=0.5" controls loop autoplay muted preload="metadata" playsinline></video></div>` : ''}
-          <h4 data-move-field="move">${esc(m.move || '')}</h4>${m.how || staff ? `<span class="pv-label">How</span><p data-move-field="how">${esc(m.how || '')}</p>` : ''}${(m.diagnosis || []).length || staff ? `<span class="pv-label">Diagnosis</span><ul class="pv-x" data-diag-list>${(m.diagnosis || []).map((x, di) => `<li data-diag-i="${di}">${esc(String(x).replace(/^\s*✕\s*/, ''))}</li>`).join('')}</ul>` : ''}${m.dose || staff ? `<span class="pv-label">Dose</span><p data-move-field="dose">${esc(m.dose || '')}</p>` : ''}${m.why || staff ? `<span class="pv-label">${esc((pr.settings && pr.settings.bumpWhyLabel) || 'How it builds your handstand')}</span><p class="why" data-move-field="why">${esc(m.why || '')}</p>` : ''}${m.handstandImage ? `<div class="pv-bump-media pv-bump-imgwrap" data-img-field="handstandImage"><img class="pv-bump-img" loading="lazy" src="/api/chat/media/${encodeURIComponent(m.handstandImage)}" alt="${esc(m.move || '')}: how it builds your handstand"/></div>` : ''}${m.image ? `<div class="pv-bump-media pv-bump-imgwrap" data-img-field="image"><img class="pv-bump-img" loading="lazy" src="/api/chat/media/${encodeURIComponent(m.image)}" alt="${esc(m.move || '')} anatomy"/></div>` : ''}</div>`).join('')}</div></details>`).join('')}</section>` : '';
+        ${(b.moves || []).map((m, mi) => `<div class="pv-bump-move" data-mi="${mi}">${m.clip || m.driveFileId ? `<div class="pv-bump-media"><video data-src="${mediaUrl(m.clip || m.driveFileId)}#t=0.5" controls loop autoplay muted preload="metadata" playsinline></video></div>` : ''}
+          <h4 data-move-field="move">${esc(m.move || '')}</h4>${m.how || staff ? `<span class="pv-label">How</span><p data-move-field="how">${esc(m.how || '')}</p>` : ''}${(m.diagnosis || []).length || staff ? `<span class="pv-label">Diagnosis</span><ul class="pv-x" data-diag-list>${(m.diagnosis || []).map((x, di) => `<li data-diag-i="${di}">${esc(String(x).replace(/^\s*✕\s*/, ''))}</li>`).join('')}</ul>` : ''}${m.dose || staff ? `<span class="pv-label">Dose</span><p data-move-field="dose">${esc(m.dose || '')}</p>` : ''}${m.why || staff ? `<span class="pv-label">${esc((pr.settings && pr.settings.bumpWhyLabel) || 'How it builds your handstand')}</span><p class="why" data-move-field="why">${esc(m.why || '')}</p>` : ''}${m.handstandImage ? `<div class="pv-bump-media pv-bump-imgwrap" data-img-field="handstandImage"><img class="pv-bump-img" loading="lazy" src="${mediaUrl(m.handstandImage)}" alt="${esc(m.move || '')}: how it builds your handstand"/></div>` : ''}${m.image ? `<div class="pv-bump-media pv-bump-imgwrap" data-img-field="image"><img class="pv-bump-img" loading="lazy" src="${mediaUrl(m.image)}" alt="${esc(m.move || '')} anatomy"/></div>` : ''}</div>`).join('')}</div></details>`).join('')}</section>` : '';
 
     const keepTimer = container.querySelector('.pv-ftimer');
     if (keepTimer) keepTimer.remove();
