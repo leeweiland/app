@@ -460,6 +460,7 @@
       for (const en of entries) if (en.isIntersecting) playSlide(Number(en.target.dataset.i));
     }, { root: scroller, threshold: 0.6 });
     if (!scroller._scrub) { scroller._scrub = true; wireScrub(); }
+    if (!scroller._swipe) { scroller._swipe = true; wireSwipe(); }
     renderMore(Math.max(BATCH, startIndex + 3));
     scroller.scrollTop = 0;
     if (startIndex > 0) requestAnimationFrame(() => { scroller.scrollTop = startIndex * scroller.clientHeight; });
@@ -573,6 +574,31 @@
     tip.style.left = Math.max(12, Math.min(W - tw - 12, r.right - tw + 6)) + 'px';
     tip.style.top = (r.bottom + 66) + 'px';
     tip.querySelector('button').onclick = (e) => { e.stopPropagation(); hideXTip(true); };
+  }
+
+  // A sideways swipe either way leaves the feed for their own chat group
+  // (Lee, 2026-12-15), like X does when the feed opened by itself.
+  function wireSwipe() {
+    let sx = 0, sy = 0, st = 0, on = false;
+    scroller.addEventListener('touchstart', (e) => {
+      const t = e.touches[0];
+      on = e.touches.length === 1 && !e.target.closest('.vc-track, input, textarea, button');
+      sx = t.clientX; sy = t.clientY; st = Date.now();
+    }, { passive: true });
+    scroller.addEventListener('touchend', (e) => {
+      if (!on) return;
+      on = false;
+      const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+      if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 2 && Date.now() - st < 800) toGroup();
+    }, { passive: true });
+  }
+  async function toGroup() {
+    hideXTip(true);
+    close();
+    if (!me.groupConvoId && mePending) { try { me.groupConvoId = (await mePending).groupConvoId || null; } catch {} }
+    if (!me.groupConvoId) return;
+    if (location.pathname === '/chat-app/chat.html' && typeof window.openConvo === 'function') window.openConvo(me.groupConvoId);
+    else location.href = '/chat-app/chat.html?convo=' + encodeURIComponent(me.groupConvoId);
   }
 
   async function onX() {
