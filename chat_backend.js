@@ -5555,6 +5555,29 @@ function crmEnrollmentFor(u, crm) {
   const byName = crm.find(c => nameKey(c.first, c.last) === key || c.familyMembers.some(m => nameKey(m.first, m.last) === key));
   return byName ? { contact: byName, via: "name" } : null;
 }
+// The CRM contact an admin's Details panel opens for an app account: the
+// family's BUYER whenever the account belongs to an enrolled family -- their
+// own name on its FAMILY MEMBERS, their email/phone on it (or its other
+// emails/phones), the names on a shared kids' login, or the student whose
+// group they share -- else the enrolled contact with their email/phone
+// (Lee 2026-12-15: Garrick, Joshua Campbell and the Mooring kids' login must
+// open Kira's, Betsy's and Wes's contacts, not a stray one).
+function crmBuyerContactFor(u, crm, users, depth = 0) {
+  if (!crm || !u) return null;
+  const em = String(u.email || "").trim().toLowerCase(), ph = last10(u.phone);
+  const idMatch = c => (em && (c.email.trim().toLowerCase() === em || (c.altEmails || []).includes(em)))
+    || (ph.length === 10 && (last10(c.phone) === ph || (c.altPhones || []).some(x => last10(x) === ph)));
+  const names = [u.first && u.last ? nameKey(u.first, u.last) : null, ...(Array.isArray(u.levelsLinks) ? u.levelsLinks.map(m => nameKey(m.first, m.last)) : [])].filter(Boolean);
+  const families = crm.filter(c => c.familyMembers.length);
+  const fam = families.find(idMatch) || families.find(c => c.familyMembers.some(m => names.includes(nameKey(m.first, m.last))));
+  if (fam) return fam;
+  if (u.sharedGroupWith && depth < 2) {
+    const host = (users || []).find(x => x.id === u.sharedGroupWith && !x.archived);
+    const viaHost = host && crmBuyerContactFor(host, crm, users, depth + 1);
+    if (viaHost) return viaHost;
+  }
+  return crm.find(idMatch) || null;
+}
 // Whose Levels rows an app account shows: usually just its own name. A
 // shared family/couple login ("Nick Victoria Kiriako") shows everyone on it:
 //   1. people a coach linked by hand (u.levelsLinks),
@@ -7937,10 +7960,13 @@ export async function handleChatRequest(req, res, url) {
     if (!isAdmin(me)) return sendJson(res, 403, { error: "Admins only" });
     try {
       if (req.method === "GET") {
-        const target = readJson(USERS_FILE, []).find(u => u.id === url.searchParams.get("appUserId"));
+        const allUsers = readJson(USERS_FILE, []);
+        const target = allUsers.find(u => u.id === url.searchParams.get("appUserId"));
         if (!target) return sendJson(res, 404, { error: "No such app user" });
         let found = null, crmDown = false;
-        for (const q of [target.email, last10(target.phone)].filter(Boolean)) {
+        // A family member's login opens the family buyer's contact.
+        try { found = crmBuyerContactFor(target, await crmEnrolledContacts(), allUsers); } catch { crmDown = true; }
+        if (!found) for (const q of [target.email, last10(target.phone)].filter(Boolean)) {
           const r = await crmFetch(`/api/contacts?q=${encodeURIComponent(q)}&limit=5`);
           // A CRM error (502 while it restarts) is not "no match" (Lee, 2026-12-05).
           if (!r.ok) { if (r.status >= 500) crmDown = true; continue; }
