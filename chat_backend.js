@@ -5693,12 +5693,12 @@ function buildStudentsOverview(crm, crmError, sheet, levelsPeople = null) {
     ["app_online", "Online Students on App", "", onPhone.filter(i => i.role === "online")],
     ["crm_gym", "Gym Students", "CRM", crmItems.filter(i => i.programType === "gym")],
     ["app_gym", "Gym Students on App", "", onPhone.filter(i => i.role === "gym")],
-    ["trainees", "Trainees", "", appItems.filter(i => i.role === "trainee")],
+    ["trainees", "Trainees", "CRM", appItems.filter(i => i.role === "trainee")],
     ["app_trainees", "Trainees on App", "", onPhone.filter(i => i.role === "trainee")],
     // "Ronin" = plain user accounts on the app; "Rogues" = past students migrated
     // from the records (accounts with no login yet, never contacted).
-    ["app_users", "Ronin", "", onPhone.filter(i => i.role === "user")],
-    ["rogues", "Rogues", "", historyItems.map(i => ({ ...i, levels: i.levels || levelsMatch(i.name) }))],
+    ["app_users", "Ronin", "Users not enrolled yet", onPhone.filter(i => i.role === "user")],
+    ["rogues", "Rogues", "Former students", historyItems.map(i => ({ ...i, levels: i.levels || levelsMatch(i.name) }))],
     // App account made but the app was never installed on a phone.
     ["unaccepted", "Unaccepted Invites", "", appItems.filter(i => !i.platforms.length)],
     // Checks: enrolled but no app account; app students not ENROLLED in the CRM.
