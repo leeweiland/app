@@ -9,8 +9,14 @@
 (function () {
   if (window.PRAFeed) return;
   // Their Shorts/Longs/Both pick and sound on/off are saved (this phone right
-  // away, and their account so other devices follow). Defaults: Both, sound on.
-  const KIND_KEY = 'pra-feed-kind', SOUND_KEY = 'pra-feed-sound', ON_KEY = 'pra-feed-on';
+  // away, and their account so other devices follow). Defaults: Both, muted
+  // (Lee 2026-12-15: every video starts muted; new key so everyone starts there).
+  const KIND_KEY = 'pra-feed-kind', SOUND_KEY = 'pra-feed-sound2', ON_KEY = 'pra-feed-on';
+  // Speed pill top left (YouTube plays .25x-2x), remembered on this phone.
+  const FRATES = [0.25, 0.5, 1, 1.5, 2], FSPEED_KEY = 'pra-feed-speed';
+  let feedRate = (() => { try { const r = Number(localStorage.getItem(FSPEED_KEY)); return FRATES.includes(r) ? r : 1; } catch { return 1; } })();
+  const rateLabel = (r) => `${r}x`.replace(/^0\./, '.');
+  const setRate = (p, r) => { try { if (p && p.getPlaybackRate && p.getPlaybackRate() !== r) p.setPlaybackRate(r); } catch {} };
   const KINDS = ['short', 'long', 'both'];
   const BATCH = 20;
   let root = null, scroller = null, io = null;
@@ -18,10 +24,10 @@
   let me = { liked: new Set(), saved: [], groupConvoId: null };
   let mePending = null;
   let kind = (() => { try { const k = localStorage.getItem(KIND_KEY); return KINDS.includes(k) ? k : 'both'; } catch { return 'both'; } })();
-  let soundPref = (() => { try { return localStorage.getItem(SOUND_KEY) !== '0'; } catch { return true; } })();
+  let soundPref = (() => { try { return localStorage.getItem(SOUND_KEY) === '1'; } catch { return false; } })();
   function savePrefs() {
     try { localStorage.setItem(KIND_KEY, kind); localStorage.setItem(SOUND_KEY, soundPref ? '1' : '0'); } catch {}
-    fetch('/api/chat/me/feed-prefs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ kind, sound: soundPref }) }).catch(() => {});
+    fetch('/api/chat/me/feed-prefs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ kind, sound2: soundPref }) }).catch(() => {});
   }
   let muted = false, mode = 'feed', autoOpened = false, query = '', snippetIds = null, searchSeq = 0, searchTimer = null;
   let feedIndex = 0;
@@ -124,6 +130,17 @@
 @media (min-width: 700px) { #pra-feed .pf-slide.short .pf-info { padding-right: 14px; } }
 #pra-feed .pf-slide.long .pf-info { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 22px); }
 #pra-feed .pf-slide.short .pf-vc { bottom: calc(env(safe-area-inset-bottom, 0px) + 6px); }
+#pra-feed .pf-speed { position: absolute; left: 10px; top: calc(env(safe-area-inset-top, 0px) + 62px); z-index: 3; height: 30px; min-width: 40px; padding: 0 10px; border-radius: 999px; border: none; background: rgba(0,0,0,.55); color: #fff; font: 700 12px/30px system-ui, sans-serif; cursor: pointer; transition: opacity .3s; }
+#pra-feed .pf-slide:not(.cur) .pf-speed { display: none; }
+#pra-feed .pf-slide.ui-off .pf-speed { opacity: 0; pointer-events: none; }
+#pra-feed .pf-smenu { position: absolute; z-index: 7; display: flex; flex-direction: column; background: rgba(10,12,16,.96); border: 1px solid rgba(255,255,255,.2); border-radius: 10px; padding: 4px; }
+#pra-feed .pf-smenu button { background: none; border: 0; color: #fff; font: 600 14px/1.2 system-ui, sans-serif; padding: 8px 18px; text-align: left; border-radius: 6px; cursor: pointer; }
+#pra-feed .pf-smenu button.on { background: #009bff; }
+#pra-feed .pf-skip, #pra-feed .pf-2x { position: absolute; z-index: 4; padding: 6px 12px; border-radius: 999px; background: rgba(0,0,0,.55); color: #fff; font: 800 13px/1.2 system-ui, sans-serif; pointer-events: none; white-space: nowrap; }
+#pra-feed .pf-skip { top: 50%; transform: translate(-50%, -50%); filter: drop-shadow(0 0 6px rgba(0,155,255,.7)); animation: pfSkip .7s ease-out forwards; }
+#pra-feed .pf-skip.l { left: 20%; } #pra-feed .pf-skip.r { left: 80%; }
+@keyframes pfSkip { 0% { opacity: 0; } 20% { opacity: 1; } 100% { opacity: 0; } }
+#pra-feed .pf-2x { left: 50%; top: calc(env(safe-area-inset-top, 0px) + 66px); transform: translateX(-50%); }
 #pra-feed .pf-pause { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; pointer-events: none; z-index: 1; }
 #pra-feed .pf-slide.paused.cur .pf-pause { display: flex; }
 #pra-feed .pf-pause span { width: 70px; height: 70px; border-radius: 50%; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; }
@@ -193,9 +210,9 @@
   function showBar(slide, autoHide) {
     const bar = slide.querySelector('.pf-vc');
     if (!bar) return;
-    bar.classList.remove('vc-hidden');
+    bar.classList.remove('vc-hidden'); slide.classList.remove('ui-off');
     clearTimeout(hideTimer);
-    if (autoHide) hideTimer = setTimeout(() => { if (!slide.classList.contains('paused') && !slide._dragging) bar.classList.add('vc-hidden'); }, 2000);
+    if (autoHide) hideTimer = setTimeout(() => { if (!slide.classList.contains('paused') && !slide._dragging && !root?.querySelector('.pf-smenu')) { bar.classList.add('vc-hidden'); slide.classList.add('ui-off'); } }, 2000);
   }
   // The next video's player is made ahead of time (loaded, not playing), so
   // a swipe starts it instantly. Players stay invisible until they're really
@@ -221,7 +238,7 @@
             if (!autoplay && e.data === 1 && !p._held) { p._held = true; try { p.pauseVideo(); p.seekTo(0, true); } catch {} }
             return;
           }
-          if (e.data === 1) { slide.classList.remove('paused'); slide.classList.add('live'); showBar(slide, true); preloadNext(); }
+          if (e.data === 1) { if (!slide._2x) setRate(p, feedRate); slide.classList.remove('paused'); slide.classList.add('live'); showBar(slide, true); preloadNext(); }
           else if (e.data === 2) { slide.classList.add('paused'); showBar(slide, false); }
           else if (e.data === 0) {
             if (short) { try { p.seekTo(0, true); p.playVideo(); } catch {} }
@@ -234,6 +251,7 @@
   }
   function startPlayback(p, slide) {
     try { muted ? p.mute() : p.unMute(); p.playVideo(); } catch {}
+    setRate(p, feedRate);
     clearInterval(tick);
     tick = setInterval(() => {
       if (player !== p || slide._dragging) return;
@@ -427,6 +445,7 @@
     const info = `<div class="pf-info"><div class="t">${esc(v.title)}</div>${v.brandName ? `<div class="b">${esc(v.brandName)}</div>` : ''}</div>`;
     return `<div class="pf-slide ${vert(v) ? 'short' : 'long'}${v.kind === 'short' ? ' yt-short' : ''}" data-i="${i}"${v.ar ? ` style="--ar:${v.ar}"` : ''}>
       <div class="pf-frame">${thumbHtml(v)}<div class="pf-tap"></div>${vert(v) ? info : ''}<div class="pf-vc"><div class="vc-track"><div class="vc-fill"></div><div class="vc-knob"></div><div class="pf-tip"></div></div></div></div>
+      <button type="button" class="pf-speed" aria-label="Playback speed">${rateLabel(feedRate)}</button>
       <div class="pf-pause"><span><svg viewBox="0 0 10 12"><path d="M0 0l10 6-10 6z" fill="#fff"/></svg></span></div>
       <div class="pf-rail">
         <button class="pf-act heart ${me.liked.has(v.id) ? 'liked' : ''}" aria-label="Heart"><span class="ic">${SVG.heart}</span></button>
@@ -461,6 +480,7 @@
     }, { root: scroller, threshold: 0.6 });
     if (!scroller._scrub) { scroller._scrub = true; wireScrub(); }
     if (!scroller._swipe) { scroller._swipe = true; wireSwipe(); }
+    if (!scroller._hold) { scroller._hold = true; wireHold(); }
     renderMore(Math.max(BATCH, startIndex + 3));
     scroller.scrollTop = 0;
     if (startIndex > 0) requestAnimationFrame(() => { scroller.scrollTop = startIndex * scroller.clientHeight; });
@@ -489,16 +509,26 @@
       try { muted ? player?.mute() : player?.unMute(); } catch {}
       return;
     }
+    if (e.target.closest('.pf-speed')) return speedMenu(e.target.closest('.pf-speed'));
     if (!e.target.closest('.pf-tap')) return;
-    // Single tap = pause/play, double tap = heart.
+    if (slide._held) { slide._held = false; return; } // the click that ends a 2x hold
+    // Single tap = pause/play. Double tap: left / right side = 5s back /
+    // forward (keep tapping to keep going), middle = heart.
     const now = Date.now();
-    if (slide._lastTap && now - slide._lastTap < 300) {
-      clearTimeout(slide._tapTimer); slide._lastTap = 0;
-      burst(slide);
-      if (!me.liked.has(v.id)) toggleHeart(slide, v);
-      return;
+    const r = slide.getBoundingClientRect(), fx = (e.clientX - r.left) / (r.width || 1);
+    const side = fx < 0.34 ? 'left' : fx > 0.66 ? 'right' : 'mid';
+    if (slide._lastTap && now - slide._lastTap < 300 && slide._lastSide === side) {
+      clearTimeout(slide._tapTimer);
+      if (side === 'mid') {
+        slide._lastTap = 0;
+        burst(slide);
+        if (!me.liked.has(v.id)) toggleHeart(slide, v);
+        return;
+      }
+      slide._lastTap = now;
+      return skipBy(slide, side === 'right' ? 5 : -5);
     }
-    slide._lastTap = now;
+    slide._lastTap = now; slide._lastSide = side;
     slide._tapTimer = setTimeout(() => {
       if (!slide.classList.contains('cur')) return playSlide(Number(slide.dataset.i));
       togglePlay(slide);
@@ -576,6 +606,84 @@
     tip.querySelector('button').onclick = (e) => { e.stopPropagation(); hideXTip(true); };
   }
 
+  // Speed menu under the pill.
+  function speedMenu(btn) {
+    const open = root.querySelector('.pf-smenu');
+    if (open) { open.remove(); return; }
+    const m = document.createElement('div');
+    m.className = 'pf-smenu';
+    m.innerHTML = FRATES.map(r => `<button type="button" data-r="${r}" class="${r === feedRate ? 'on' : ''}">${rateLabel(r)}</button>`).join('');
+    root.appendChild(m);
+    const br = btn.getBoundingClientRect(), rr = root.getBoundingClientRect();
+    m.style.left = (br.left - rr.left) + 'px'; m.style.top = (br.bottom - rr.top + 6) + 'px';
+    m.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const b = e.target.closest('button[data-r]');
+      if (b) {
+        feedRate = Number(b.dataset.r);
+        try { localStorage.setItem(FSPEED_KEY, String(feedRate)); } catch {}
+        setRate(player, feedRate);
+        root.querySelectorAll('.pf-speed').forEach(x => { x.textContent = rateLabel(feedRate); });
+      }
+      m.remove();
+      const sl = curSlide(); if (sl) showBar(sl, !sl.classList.contains('paused'));
+    });
+    const sl = curSlide(); if (sl) showBar(sl, false);
+  }
+  function skipBy(slide, secs) {
+    if (!player || !slide.classList.contains('cur')) return;
+    try {
+      const d = player.getDuration() || 0, t = Math.min(Math.max(0, (player.getCurrentTime() || 0) + secs), Math.max(0, d - 0.5));
+      player.seekTo(t, true);
+      if (d) drawBar(slide, t / d);
+    } catch {}
+    slide.querySelectorAll('.pf-skip').forEach(x => x.remove());
+    const b = document.createElement('div');
+    b.className = 'pf-skip ' + (secs > 0 ? 'r' : 'l');
+    b.innerHTML = secs > 0 ? '5s &#9654;&#9654;' : '&#9664;&#9664; 5s';
+    slide.querySelector('.pf-frame').appendChild(b);
+    setTimeout(() => b.remove(), 750);
+    showBar(slide, !slide.classList.contains('paused'));
+  }
+  // Hold the right side = 2x while held (sound stays as it was).
+  function wireHold() {
+    let h = null;
+    scroller.addEventListener('pointerdown', (e) => {
+      const tap = e.target.closest('.pf-tap');
+      if (!tap || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      const slide = tap.closest('.pf-slide');
+      if (!slide.classList.contains('cur') || !player) return;
+      const r = slide.getBoundingClientRect();
+      if ((e.clientX - r.left) / (r.width || 1) <= 0.5) return;
+      h = { id: e.pointerId, x: e.clientX, y: e.clientY, slide, on: false };
+      h.timer = setTimeout(() => {
+        if (!h || player == null) return;
+        h.on = true; slide._2x = true;
+        h.wasPaused = slide.classList.contains('paused');
+        try { player.setPlaybackRate(2); if (h.wasPaused) player.playVideo(); } catch {}
+        const b = document.createElement('div'); b.className = 'pf-2x'; b.innerHTML = '2x &#9654;&#9654;';
+        slide.querySelector('.pf-frame').appendChild(b); h.badge = b;
+        try { navigator.vibrate && navigator.vibrate(10); } catch {}
+      }, 420);
+    });
+    const stop = (e) => {
+      if (!h || e.pointerId !== h.id) return;
+      if (e.type === 'pointermove' && Math.hypot(e.clientX - h.x, e.clientY - h.y) < 10) return;
+      clearTimeout(h.timer);
+      const x = h; h = null;
+      if (!x.on) return;
+      x.slide._2x = false;
+      setRate(player, feedRate);
+      try { if (x.wasPaused) player.pauseVideo(); } catch {}
+      x.badge?.remove();
+      if (e.type !== 'pointermove') { x.slide._held = true; setTimeout(() => { x.slide._held = false; }, 450); }
+    };
+    scroller.addEventListener('pointermove', stop);
+    scroller.addEventListener('pointerup', stop);
+    scroller.addEventListener('pointercancel', stop);
+    scroller.addEventListener('contextmenu', (e) => { if (e.target.closest('.pf-tap')) e.preventDefault(); });
+  }
+
   // A sideways swipe either way leaves the feed for their own chat group
   // (Lee, 2026-12-15), like X does when the feed opened by itself.
   function wireSwipe() {
@@ -635,8 +743,8 @@
   function applyMe(mine) {
     me = { liked: new Set(mine.liked || []), saved: mine.saved || [], groupConvoId: mine.groupConvoId || null };
     setOn(mine.feedOnOpen !== false);
-    if (typeof mine.feedSound === 'boolean' && mine.feedSound !== soundPref) {
-      soundPref = mine.feedSound; try { localStorage.setItem(SOUND_KEY, soundPref ? '1' : '0'); } catch {}
+    if (typeof mine.feedSound2 === 'boolean' && mine.feedSound2 !== soundPref) {
+      soundPref = mine.feedSound2; try { localStorage.setItem(SOUND_KEY, soundPref ? '1' : '0'); } catch {}
       muted = !soundPref; root?.classList.toggle('muted', muted);
       try { muted ? player?.mute() : player?.unMute(); } catch {}
     }
@@ -663,7 +771,7 @@
     document.querySelectorAll('iframe[src*="youtube"]').forEach(f => { if (!f.closest('#pra-feed')) f.src = 'about:blank'; });
     autoOpened = auto;
     if (!auto) me.groupConvoId = null;
-    muted = !soundPref; // their saved sound setting (on unless they turned it off)
+    muted = !soundPref; // their saved sound setting (muted unless they turned it on)
     mode = 'feed'; query = ''; snippetIds = null; feedIndex = 0;
     root = document.createElement('div');
     root.id = 'pra-feed';

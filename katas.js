@@ -7,8 +7,8 @@
 (function () {
   if (window.PRAKatas) return;
   // Speed pill (.25x-8x) on every kata video, same as Page/Flow.
-  if (!document.querySelector('script[src*="video-speed.js"]')) {
-    const s = document.createElement('script'); s.src = '/chat-app/video-speed.js'; document.head.appendChild(s);
+  if (!window.PRAPlayer && !document.querySelector('script[src*="pra-player.js"]')) {
+    const s = document.createElement('script'); s.src = '/chat-app/pra-player.js'; document.head.appendChild(s);
   }
 
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

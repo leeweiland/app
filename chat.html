@@ -6,7 +6,7 @@
 <title>Chat — PRA</title>
 <link rel="stylesheet" href="/chat-app/pra-design-system.css"/>
 <script src="/chat-app/pra-badges.js"></script>
-<script src="/chat-app/video-speed.js"></script>
+<script src="/chat-app/pra-player.js"></script>
 <script src="/chat-app/profile-panel.js"></script>
 <script src="/chat-app/crm-details.js?v=7"></script>
 <script src="/chat-app/call-bg-effects.js"></script>
@@ -2106,7 +2106,7 @@
            that shrinks to make everything else below it fit on screen
            without scrolling, instead of eating most of the modal's
            height budget and pushing the label/buttons past the fold. -->
-      <video id="publishSourceVideo" playsinline controls style="flex:1 1 auto;min-height:60px;width:100%;max-width:100%;border-radius:10px;background:#000;display:block;margin:0 auto;object-fit:contain"></video>
+      <video id="publishSourceVideo" data-native playsinline controls style="flex:1 1 auto;min-height:60px;width:100%;max-width:100%;border-radius:10px;background:#000;display:block;margin:0 auto;object-fit:contain"></video>
       <div class="camera-trim-wrap" style="padding:8px 0 0;flex-shrink:0">
         <div class="camera-trim-track" id="publishTrimTrack">
           <div class="camera-trim-range" id="publishTrimRange"></div>
@@ -5072,6 +5072,8 @@ const chatMediaLazyObserver = new IntersectionObserver((entries) => {
 // of one is on screen, paused once it scrolls away. Tapping one turns its
 // sound on (above); one someone paused stays paused; nothing autoplays
 // while a video is playing with sound.
+// Expand button icon (drawn, so it sits dead center in its circle; the old ⤢ character sat off to one side).
+const EXPAND_SVG = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:block;pointer-events:none"><path d="M9.5 2.5h4v4M13.5 2.5 9.2 6.8M6.5 13.5h-4v-4M2.5 13.5l4.3-4.3"/></svg>';
 const CHAT_AUTOPLAY_SEL = '.bubble.video-wrap .vbox > video, .cl-vid .vbox > video';
 const chatAutoplayObserver = new IntersectionObserver((entries) => {
   entries.forEach(({ target: v, intersectionRatio: r, isIntersecting }) => {
@@ -5593,7 +5595,7 @@ function renderBubble(m, convo) {
       ? `<div class="pra-muted" style="font-size:.78rem;padding:6px 0">Original video no longer available.</div>`
       : mediaIsImage
         ? `<img class="video-note-player" data-src="/api/chat/media/${mediaFileId}"/>`
-        : `<div class="video-wrap vbox"><video class="video-note-player" data-src="/api/chat/media/${mediaFileId}#t=0.5" poster="${original?.posterFileId && original.driveFileId === mediaFileId ? `/api/chat/media/${original.posterFileId}` : `/api/chat/media/${mediaFileId}?thumb=1`}" preload="metadata" playsinline></video><button class="expand-video-btn" title="Expand" data-orig="${original && original.type === 'video' ? original.id : ''}" data-src="/api/chat/media/${mediaFileId}">⤢</button><div class="vc"><button type="button" class="vc-play" aria-label="Play"></button><div class="vc-track"><div class="vc-fill"></div><div class="vc-knob"></div></div></div></div>`;
+        : `<div class="video-wrap vbox"><video class="video-note-player" data-src="/api/chat/media/${mediaFileId}#t=0.5" poster="${original?.posterFileId && original.driveFileId === mediaFileId ? `/api/chat/media/${original.posterFileId}` : `/api/chat/media/${mediaFileId}?thumb=1`}" preload="metadata" playsinline></video><button class="expand-video-btn" title="Expand" data-orig="${original && original.type === 'video' ? original.id : ''}" data-src="/api/chat/media/${mediaFileId}">${EXPAND_SVG}</button><div class="vc"><button type="button" class="vc-play" aria-label="Play"></button><div class="vc-track"><div class="vc-fill"></div><div class="vc-knob"></div></div></div></div>`;
     // No timestamp badge on an image note, or on a note sent without one
     // (plain "good job"-style reply, added straight to Send with no time
     // attached) — "time" only means anything for video, and omitting it
@@ -5619,7 +5621,7 @@ function renderBubble(m, convo) {
     // scrub, expand) with the reply under it (Lee 2026-12-08).
     const origVid = m.replyToId ? currentThreadMessages.find(x => x.id === m.replyToId && x.type === 'video' && x.driveFileId) : null;
     content = origVid
-      ? `<div class="bubble media video-wrap has-caption" data-text="${escapeHtml(m.text)}">${senderLabel}${forwardedLabel}<div class="vbox"><video data-src="${vMediaSrc(origVid)}${origVid.posterFileId ? '' : '#t=0.5'}"${origVid.posterFileId ? ` poster="/api/chat/media/${origVid.posterFileId}"` : ` poster="/api/chat/media/${origVid.driveFileId}?thumb=1"`} preload="metadata" playsinline></video><button class="expand-video-btn" title="Expand">⤢</button><div class="vc"><button type="button" class="vc-play" aria-label="Play"></button><div class="vc-track"><div class="vc-fill"></div><div class="vc-knob"></div></div></div></div><div class="media-caption">${bodyHtml}${edited}</div></div>`
+      ? `<div class="bubble media video-wrap has-caption" data-text="${escapeHtml(m.text)}">${senderLabel}${forwardedLabel}<div class="vbox"><video data-src="${vMediaSrc(origVid)}${origVid.posterFileId ? '' : '#t=0.5'}"${origVid.posterFileId ? ` poster="/api/chat/media/${origVid.posterFileId}"` : ` poster="/api/chat/media/${origVid.driveFileId}?thumb=1"`} preload="metadata" playsinline></video><button class="expand-video-btn" title="Expand">${EXPAND_SVG}</button><div class="vc"><button type="button" class="vc-play" aria-label="Play"></button><div class="vc-track"><div class="vc-fill"></div><div class="vc-knob"></div></div></div></div><div class="media-caption">${bodyHtml}${edited}</div></div>`
       : `<div class="bubble${emojiOnlyCls}" data-text="${escapeHtml(m.text)}">${senderLabel}${forwardedLabel}${replyQuote}${bodyHtml}${edited}</div>`;
     return `<div class="bubble-row ${mine ? 'mine' : ''}" data-mid="${m.id}">
       <div>
@@ -5659,7 +5661,7 @@ function renderBubble(m, convo) {
 // The chat's normal video player (play bar, tap to play, expand) -- every
 // video bubble and every video in a cluster uses this same one.
 function videoBoxHtml(m, cls = '') {
-  return `<div class="vbox${cls ? ' ' + cls : ''}"><video data-src="${vMediaSrc(m)}${m.posterFileId ? '' : '#t=0.5'}"${m.posterFileId ? ` poster="/api/chat/media/${m.posterFileId}"` : ` poster="/api/chat/media/${m.driveFileId}?thumb=1"`} preload="metadata" playsinline></video><button class="expand-video-btn" title="Expand">⤢</button><div class="vc"><button type="button" class="vc-play" aria-label="Play"></button><div class="vc-track"><div class="vc-fill"></div><div class="vc-knob"></div></div></div></div>`;
+  return `<div class="vbox${cls ? ' ' + cls : ''}"><video data-src="${vMediaSrc(m)}${m.posterFileId ? '' : '#t=0.5'}"${m.posterFileId ? ` poster="/api/chat/media/${m.posterFileId}"` : ` poster="/api/chat/media/${m.driveFileId}?thumb=1"`} preload="metadata" playsinline></video><button class="expand-video-btn" title="Expand">${EXPAND_SVG}</button><div class="vc"><button type="button" class="vc-play" aria-label="Play"></button><div class="vc-track"><div class="vc-fill"></div><div class="vc-knob"></div></div></div></div>`;
 }
 
 function msgGridCellHtml(m, moreCount) {
@@ -5967,6 +5969,7 @@ function linkifyUrls(escapedText) {
     img.style.display = 'none';
     video.style.display = 'block';
     document.getElementById('lightboxVc').style.display = '';
+    video.muted = true; // muted by default (Lee 2026-12-15)
     video.src = src;
     backdrop.classList.add('show');
     PRABack.push('lightbox', () => close(true));
@@ -8471,14 +8474,12 @@ document.addEventListener('error', (e) => {
 function toggleTapVideo(v, others) {
   if (!v.getAttribute('src') && v.dataset.src) vReload(v);
   else if (v.error) { v._retries = 0; vReload(v); }
-  // A chat video that's autoplaying muted: the tap turns the sound on and
-  // starts it from the beginning instead of pausing it.
-  const wasAuto = v._praAuto && !v.paused;
-  if (v._praAuto) { v._praAuto = false; v.muted = false; v.loop = false; }
-  if (v.paused || wasAuto) {
+  // Muted by default (Lee 2026-12-15): a tap only plays / pauses; the sound
+  // button is what turns the sound on. A tap ends the muted autoplay loop.
+  if (v._praAuto) { v._praAuto = false; v.loop = false; }
+  if (v.paused) {
     if (others) document.querySelectorAll(others).forEach(o => { if (o !== v && !o.paused) { o._praAutoPause = true; o.pause(); } });
     v._userPaused = false;
-    if (wasAuto) v.currentTime = 0;
     v.play().catch(() => {});
   } else { v._userPaused = true; v.pause(); }
 }
@@ -8963,7 +8964,7 @@ function startVideoReply(mid) {
   player._seekTo = null;
   player._vnPrev = null;
   player.addEventListener('loadedmetadata', () => vsbGet(player), { once: true });
-  player.muted = false; // a muted fallback from a previous open doesn't stick
+  player.muted = true; // muted by default (Lee 2026-12-15); the sound button turns it on
   const tryPlay = () => player.play().catch(() => { player.muted = true; return player.play().catch(() => {}); });
   if (resumeAt) {
     const go = () => { try { player.currentTime = resumeAt; } catch {} tryPlay(); };
@@ -10105,7 +10106,7 @@ function mediaFeedHtml(items) {
     const capHtml = cap ? `<div class="media-feed-cap">${escapeHtml(cap)}</div>` : '';
     if (it.type === 'video') {
       const poster = it.poster ? ` poster="${it.poster}" preload="none"` : ' preload="metadata"';
-      return `<div class="media-feed-item video-wrap" data-type="video" data-src="${it.src}" data-file="${escapeHtml(it.fileId || '')}" data-mid="${escapeHtml(it.mid || '')}"><video src="${it.src}${it.poster ? '' : '#t=0.5'}"${poster} playsinline></video><button class="expand-video-btn" title="Expand">⤢</button><div class="vc"><button type="button" class="vc-play" aria-label="Play"></button><div class="vc-track"><div class="vc-fill"></div><div class="vc-knob"></div></div></div>${capHtml}</div>`;
+      return `<div class="media-feed-item video-wrap" data-type="video" data-src="${it.src}" data-file="${escapeHtml(it.fileId || '')}" data-mid="${escapeHtml(it.mid || '')}"><video src="${it.src}${it.poster ? '' : '#t=0.5'}"${poster} playsinline></video><button class="expand-video-btn" title="Expand">${EXPAND_SVG}</button><div class="vc"><button type="button" class="vc-play" aria-label="Play"></button><div class="vc-track"><div class="vc-fill"></div><div class="vc-knob"></div></div></div>${capHtml}</div>`;
     }
     return `<div class="media-feed-item" data-type="image" data-src="${it.src}"><img src="${it.src}" loading="lazy" alt=""/>${capHtml}</div>`;
   }).join('');
