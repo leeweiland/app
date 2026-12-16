@@ -64,5 +64,24 @@
   setTimeout(reveal, 10000);
   setTimeout(() => { if (!loaded) document.getElementById('fallback').classList.add('show'); }, 15000);
 </script>
+<script>
+  // Checkout inside the app: the shop frame asks us to open Shopify's checkout.
+  // With the in-app browser plugin it opens as a sheet in the app (Done returns
+  // here); older app builds fall back to the phone's browser like before.
+  (function () {
+    var B = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Browser;
+    var f = document.getElementById('shopFrame');
+    function tell() { try { f.contentWindow.postMessage({ type: 'pra-shell', inAppBrowser: !!B }, '*'); } catch (e) {} }
+    f.addEventListener('load', function () { tell(); setTimeout(tell, 1500); setTimeout(tell, 4000); });
+    window.addEventListener('message', function (e) {
+      var d = e.data || {};
+      if (d.type === 'pra-shop-ready') tell();
+      if (d.type === 'pra-checkout' && d.url && /^https:\/\/([a-z0-9-]+\.)*(myshopify\.com|shopify\.com|pacificrimathletics\.com|shop\.app)\//.test(d.url)) {
+        if (B) B.open({ url: d.url, presentationStyle: 'popover', toolbarColor: '#000000' }).catch(function () { window.open(d.url, '_blank'); });
+        else window.open(d.url, '_blank');
+      }
+    });
+  })();
+</script>
 </body>
 </html>
