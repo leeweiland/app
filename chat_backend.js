@@ -5182,6 +5182,8 @@ const PRODUCTS = {
   "hc21-gym": { templateName: "Powerbatics Handstand Protocol: Anchorage", bumps: ["wrist", "shoulder", "hips"] },
   // Anchorage Master Session (2026-12-15, was the Super Session): $27 1-on-1 in-person session, Home Self-Test page. Bump: the stretch add-on.
   "bmss-gym": { templateName: "Anchorage Master Session", bumps: ["ms_stretch"] },
+  // The 6-Day Powerbatics Foundation: Body Mastery Jump Start (2026-12-15): $27 online low ticket. Bumps: the 3 Rebuilds.
+  jsk6: { templateName: "Powerbatics Foundation Body Mastery Jump Start", bumps: ["jsk_knees", "jsk_wrist_shoulder", "jsk_spine_hips"] },
 };
 const productOf = (sku) => PRODUCTS[String(sku || "hc21")] ? String(sku || "hc21") : null;
 // Refund (CRM -> /api/bridge/trainee/revoke, or the Admin Panel's Refund):
@@ -5361,7 +5363,8 @@ function buildProgramView(template, enr, { staffView, ownedBumps, now = Date.now
   const sections = [], days = [];
   let cur = null;
   for (const s of order) {
-    if (s.type === "day") { cur = { id: s.id, dayNumber: Number(s.dayNumber) || days.length + 1, title: s.title || "", category: s.category || "", timer: s.timer || null, steps: [] }; days.push(cur); continue; }
+    // A bonus day (day step with bonus: true, e.g. the Jump Start's Foundation Kata) is open from the start and isn't part of the drip.
+    if (s.type === "day") { cur = { id: s.id, dayNumber: Number(s.dayNumber) || days.length + 1, title: s.title || "", category: s.category || "", timer: s.timer || null, ...(s.bonus ? { bonus: true, chip: s.chip || "BONUS" } : {}), steps: [] }; days.push(cur); continue; }
     if (s.type === "section") { cur = { id: s.id, title: s.title || s.content || "", chip: s.chip || "", steps: [] }; sections.push(cur); continue; }
     if (!cur) { cur = { title: "", steps: [] }; sections.push(cur); }
     cur.steps.push(s);
@@ -5370,12 +5373,12 @@ function buildProgramView(template, enr, { staffView, ownedBumps, now = Date.now
   const waitMs = settings.waitAmount * DRIP_UNIT_MS[settings.waitUnit];
   days.forEach(d => {
     d.unlocksAt = new Date(startMs + (d.dayNumber - 1) * waitMs).toISOString();
-    d.unlocked = !settings.dripEnabled || !enr || startMs + (d.dayNumber - 1) * waitMs <= now;
+    d.unlocked = !!d.bonus || !settings.dripEnabled || !enr || startMs + (d.dayNumber - 1) * waitMs <= now;
   });
-  const unlockedCount = days.filter(d => d.unlocked).length;
+  const unlockedCount = days.filter(d => d.unlocked && !d.bonus).length;
   let visibleDays = days;
   if (!staffView) {
-    const firstLocked = days.find(d => !d.unlocked);
+    const firstLocked = days.find(d => !d.unlocked && !d.bonus);
     visibleDays = days.filter(d => d.unlocked);
     // The next day shows as a locked card (title + countdown, no content);
     // anything after it isn't sent at all.
@@ -5384,11 +5387,11 @@ function buildProgramView(template, enr, { staffView, ownedBumps, now = Date.now
   const owned = new Set(ownedBumps || []);
   const bumps = Object.entries(template.bumps || {})
     .filter(([key]) => staffView || owned.has(key))
-    .map(([key, b]) => ({ key, title: b.title || key, intro: b.intro || "", moves: b.moves || [], owned: owned.has(key) }));
+    .map(([key, b]) => ({ key, title: b.title || key, intro: b.intro || "", moves: b.moves || [], ...(b.levels ? { levels: b.levels } : {}), ...(b.cta ? { cta: b.cta } : {}), owned: owned.has(key) }));
   return {
     templateId: template.id, name: template.name, goal: template.goal || "",
     startedAt: enr?.startedAt || null, settings, staffView: !!staffView,
-    totalDays: days.length, unlockedCount, sections, days: visibleDays, bumps, now: new Date(now).toISOString(),
+    totalDays: days.filter(d => !d.bonus).length, unlockedCount, sections, days: visibleDays, bumps, now: new Date(now).toISOString(),
   };
 }
 // Whether a user's program enrollments make this Drive file theirs to
@@ -5402,7 +5405,7 @@ function programOwnsFile(userId, userRecord, fileId, ownedBumps) {
     const t = findProgramTemplate(templates, enr);
     if (!t) return false;
     if ((t.steps || []).some(s => s.driveFileId === fileId)) return true;
-    return Object.entries(t.bumps || {}).some(([key, b]) => owned.has(key) && (b.moves || []).some(m => m.clip === fileId || m.driveFileId === fileId || m.image === fileId || m.handstandImage === fileId));
+    return Object.entries(t.bumps || {}).some(([key, b]) => owned.has(key) && ((b.levels && b.levels.driveFileId === fileId) || (b.moves || []).some(m => m.clip === fileId || m.driveFileId === fileId || m.image === fileId || m.handstandImage === fileId)));
   });
 }
 // x-pra-app-key, compared in constant time (hashing first equalizes lengths).

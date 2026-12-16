@@ -3390,7 +3390,7 @@ function renderStepContent(s, { autoplay = true } = {}) {
   }
   // Program step types (timer / cta / youtube / section) -- program-view.js.
   // The Flow canvas (autoplay false) gets the compact card.
-  if (['timer', 'cta', 'youtube', 'section'].includes(s.type)) {
+  if (['timer', 'cta', 'youtube', 'section', 'levels'].includes(s.type)) {
     return PRAProgram.stepHtml(s, { compact: !autoplay, settings: programSettingsForSteps, dayNumber: dayNumberOfStep(s) });
   }
   // A program text step may have its own title (shown above the text).

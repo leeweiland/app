@@ -93,6 +93,20 @@
   .pv-cta p.pv-cta-solve { color: ${NEON}; font-weight: 700; }
   .pv-cta-btn { display: inline-flex; align-items: center; gap: 8px; margin-top: 4px; padding: 12px 18px; border-radius: 10px; border: 0; background: ${NEON}; color: #000; text-decoration: none; font-weight: 800; font-size: .88rem; letter-spacing: .02em; transition: box-shadow .15s, transform .15s; }
   .pv-cta-btn:hover { box-shadow: 0 0 20px rgba(212,255,0,0.45); transform: translateY(-1px); }
+  .pv-levels { position: relative; margin: 4px 0 2px; padding-left: 26px; }
+  .pv-levels::before { content: ''; position: absolute; left: 9px; top: 10px; bottom: 18px; width: 2px; background: linear-gradient(var(--pra-border), ${NEON}); }
+  .pv-levels-title { margin: 0 0 8px -26px; }
+  .pv-lv { position: relative; display: flex; align-items: center; gap: 12px; height: 38px; }
+  .pv-lv::before { content: ''; position: absolute; left: -22px; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--pra-border); background: var(--pra-panel); }
+  .pv-lv-n { font-family: var(--font-secondary); font-size: .68rem; letter-spacing: .14em; color: var(--pra-dim); width: 62px; flex-shrink: 0; }
+  .pv-lv-move { flex: 1; color: transparent; text-shadow: 0 0 7px rgba(255,255,255,.55); user-select: none; font-weight: 700; white-space: nowrap; overflow: hidden; }
+  .pv-lv .pv-lock-ico { width: 18px; height: 18px; }
+  .pv-lv-top { padding-top: 6px; }
+  .pv-lv-top::before { top: 12px; border-color: ${NEON}; background: ${NEON}; }
+  .pv-lv-top .pv-lv-n { color: ${NEON}; }
+  .pv-lv-top .pv-lv-name { font-weight: 800; color: #fff; margin: 0 0 8px; }
+  .pv-bonus-block .pv-num { border-color: rgba(212,255,0,0.45); }
+  .pv-bonus-block .pv-num small { color: ${NEON}; }
   .pv-locked { display: flex; align-items: center; gap: 14px; padding: 16px; border-radius: 16px; border: 1px dashed var(--pra-border); background: rgba(255,255,255,0.015); }
   .pv-locked .pv-num { opacity: .7; }
   .pv-lock-ico { width: 22px; height: 22px; flex-shrink: 0; color: var(--pra-dim); }
@@ -273,7 +287,21 @@
     if (s.type === 'cta') return ctaHtml(s, opts.settings, opts.dayNumber, compact);
     if (s.type === 'youtube') return youtubeHtml(s, compact, !!opts.autoplay);
     if (s.type === 'section') return `<div class="pv-section-badge">${esc(s.title || s.content || 'Section')}</div>`;
+    if (s.type === 'levels') {
+      if (compact) return `<div class="step-type">Levels</div><div class="pv-compact">${esc(s.title || 'Path')}<br><b>Levels 1-${levelCount(s)} locked · Level ${levelCount(s) + 1}: ${esc(s.finalName || '')}</b></div>`;
+      return levelsHtml(s);
+    }
     return '';
+  }
+  // The path to the pinnacle move (Lee, 2026-12-15): Levels 1-9 locked (blurred
+  // move name + padlock, about half a page), then the top level with its video.
+  const BLUR_MOVES = ['Hollow Body Hold', 'Tuck Balance', 'Straddle Shift', 'Pike Lean Press', 'Negative Press', 'Half Lever', 'Wall Shoulder Press', 'Bent Arm Balance', 'Straddle Lean'];
+  function levelCount(s) { return Math.max(1, Math.min(12, Number(s.lockedCount) || 9)); }
+  function levelsHtml(s) {
+    const n = levelCount(s);
+    const rows = Array.from({ length: n }, (_, i) => `<div class="pv-lv"><span class="pv-lv-n">LEVEL ${i + 1}</span><span class="pv-lv-move" aria-hidden="true">${BLUR_MOVES[i % BLUR_MOVES.length]}</span>${LOCK_SVG}</div>`).join('');
+    const top = `<div class="pv-lv-top"><div class="pv-lv"><span class="pv-lv-n">LEVEL ${n + 1}</span></div><div class="pv-lv-name">${esc(s.finalName || '')}</div>${s.driveFileId ? `<video data-src="${mediaUrl(s.driveFileId)}#t=0.5" controls loop autoplay muted preload="metadata" playsinline></video>` : ''}</div>`;
+    return `<div class="pv-levels">${s.title ? `<div class="pv-label pv-levels-title">${esc(s.title)}</div>` : ''}${rows}${top}</div>`;
   }
 
   function programStepHtml(s, ctx) {
@@ -287,7 +315,7 @@
       return `<div class="pv-step" data-step-id="${esc(s.id)}">${askBtn ? `<div class="pv-step-label"><span></span>${askBtn}</div>` : ''}<img loading="lazy" src="${mediaUrl(s.driveFileId)}" alt="${esc(s.alt || s.caption || '')}"/></div>`;
     }
     if (s.type === 'text') return `<div class="pv-step" data-step-id="${esc(s.id)}">${textHtml(s.content, s.title)}</div>`;
-    if (['timer', 'cta', 'youtube'].includes(s.type)) return `<div class="pv-step" data-step-id="${esc(s.id)}">${stepHtml(s, { settings: ctx.settings, dayNumber: ctx.dayNumber, autoplay: ctx.autoplay })}</div>`;
+    if (['timer', 'cta', 'youtube', 'levels'].includes(s.type)) return `<div class="pv-step" data-step-id="${esc(s.id)}">${stepHtml(s, { settings: ctx.settings, dayNumber: ctx.dayNumber, autoplay: ctx.autoplay })}</div>`;
     return '';
   }
 
@@ -302,7 +330,7 @@
     const pr = data.program;
     const staff = !!pr.staffView || !!opts.preview;
     const now = Date.now();
-    const unlocked = pr.days.filter(d => d.unlocked);
+    const unlocked = pr.days.filter(d => d.unlocked && !d.bonus);
     const newest = unlocked.length ? unlocked[unlocked.length - 1].dayNumber : 0;
     const ctxBase = { settings: pr.settings, canAsk: !!opts.canAsk };
     // A daily routine (e.g. the Bodyweight Strength Protocol: 21 moves, all open
@@ -316,13 +344,13 @@
         return `<div class="pv-locked">${numBox(d.dayNumber)}<div class="pv-head-text"><div class="pv-locked-title">${esc(d.title || L + ' ' + d.dayNumber)}</div>
           <div class="pv-countdown" data-unlocks="${esc(d.unlocksAt)}" data-template="${esc(pr.settings.lockedText)}">${esc(lockedText(pr.settings.lockedText, d.unlocksAt, now))}</div></div>${LOCK_SVG}</div>`;
       }
-      const isToday = !staff && !asc && d.dayNumber === newest;
+      const isToday = !staff && !asc && !d.bonus && d.dayNumber === newest;
       const chips = [d.category ? `<span class="pv-chip" data-edit="category">${esc(d.category)}</span>` : '',
         isToday ? '<span class="pv-chip today">Today</span>' : '',
         staff && !opts.preview ? (d.unlocked ? '<span class="pv-chip on">Unlocked</span>' : `<span class="pv-chip off">Opens ${esc(fmtWhen(d.unlocksAt))}</span>`) : ''].join('');
       const body = d.steps.map(s => programStepHtml(s, { ...ctxBase, dayNumber: d.dayNumber })).join('');
-      return `<details class="pv-block${isToday ? ' pv-today-block' : ''}" id="pv-day-${d.dayNumber}" ${isToday ? 'open' : ''}>
-        <summary class="pv-head">${numBox(d.dayNumber)}<div class="pv-head-text"><div class="pv-head-title" data-edit="title">${esc(d.title || L + ' ' + d.dayNumber)}</div><div class="pv-chips">${chips}</div></div><span class="pv-caret">▾</span></summary>
+      return `<details class="pv-block${isToday ? ' pv-today-block' : ''}${d.bonus ? ' pv-bonus-block' : ''}" id="pv-day-${d.dayNumber}" ${isToday ? 'open' : ''}>
+        <summary class="pv-head">${d.bonus ? numBox(d.bonusIndex || 1, d.chip || 'BONUS') : numBox(d.dayNumber)}<div class="pv-head-text"><div class="pv-head-title" data-edit="title">${esc(d.title || L + ' ' + d.dayNumber)}</div><div class="pv-chips">${chips}</div></div><span class="pv-caret">▾</span></summary>
         <div class="pv-body" data-day="${esc(d.dayNumber)}">${body}</div></details>`;
     };
     // The Start video sits above every accordion, always visible (Lee, 2026-12-02):
@@ -341,7 +369,9 @@
     };
 
     // Students: newest day on top, next locked day above it. Staff: in order.
-    const days = staff || asc ? pr.days.slice().sort((a, b) => a.dayNumber - b.dayNumber) : pr.days.slice().sort((a, b) => b.dayNumber - a.dayNumber);
+    // Bonus days sit under the program days, in template order, always open.
+    const bonusDays = pr.days.filter(d => d.bonus).sort((a, b) => a.dayNumber - b.dayNumber).map((d, i) => ({ ...d, bonusIndex: i + 1 }));
+    const days = staff || asc ? pr.days.filter(d => !d.bonus).slice().sort((a, b) => a.dayNumber - b.dayNumber) : pr.days.filter(d => !d.bonus).slice().sort((a, b) => b.dayNumber - a.dayNumber);
     const lockedFirst = staff ? [] : days.filter(d => !d.unlocked);
     const openDays = staff ? days : days.filter(d => d.unlocked);
 
@@ -361,7 +391,7 @@
         ${staff && !opts.preview ? `<div class="pv-chips"><span class="pv-chip ${b.owned ? 'on' : 'off'}">${b.owned ? 'Owned by student' : 'Not owned by student'}</span></div>` : ''}</div><span class="pv-caret">▾</span></summary>
         <div class="pv-body">${b.intro || staff ? `<div class="pv-bump-intro" data-bump-field="intro">${esc(b.intro || '')}</div>` : ''}
         ${(b.moves || []).map((m, mi) => `<div class="pv-bump-move" data-mi="${mi}">${m.clip || m.driveFileId ? `<div class="pv-bump-media"><video data-src="${mediaUrl(m.clip || m.driveFileId)}#t=0.5" controls loop autoplay muted preload="metadata" playsinline></video></div>` : ''}
-          <h4 data-move-field="move">${esc(m.move || '')}</h4>${m.how || staff ? `<span class="pv-label">How</span><p data-move-field="how">${esc(m.how || '')}</p>` : ''}${(m.diagnosis || []).length || staff ? `<span class="pv-label">Diagnosis</span><ul class="pv-x" data-diag-list>${(m.diagnosis || []).map((x, di) => `<li data-diag-i="${di}">${esc(String(x).replace(/^\s*✕\s*/, ''))}</li>`).join('')}</ul>` : ''}${m.dose || staff ? `<span class="pv-label">Dose</span><p data-move-field="dose">${esc(m.dose || '')}</p>` : ''}${m.why || staff ? `<span class="pv-label">${esc((pr.settings && pr.settings.bumpWhyLabel) || 'How it builds your handstand')}</span><p class="why" data-move-field="why">${esc(m.why || '')}</p>` : ''}${m.handstandImage ? `<div class="pv-bump-media pv-bump-imgwrap" data-img-field="handstandImage"><img class="pv-bump-img" loading="lazy" src="${mediaUrl(m.handstandImage)}" alt="${esc(m.move || '')}: how it builds your handstand"/></div>` : ''}${m.image ? `<div class="pv-bump-media pv-bump-imgwrap" data-img-field="image"><img class="pv-bump-img" loading="lazy" src="${mediaUrl(m.image)}" alt="${esc(m.move || '')} anatomy"/></div>` : ''}</div>`).join('')}</div></details>`).join('')}</section>` : '';
+          <h4 data-move-field="move">${esc(m.move || '')}</h4>${m.how || staff ? `<span class="pv-label">How</span><p data-move-field="how">${esc(m.how || '')}</p>` : ''}${(m.diagnosis || []).length || staff ? `<span class="pv-label">Diagnosis</span><ul class="pv-x" data-diag-list>${(m.diagnosis || []).map((x, di) => `<li data-diag-i="${di}">${esc(String(x).replace(/^\s*✕\s*/, ''))}</li>`).join('')}</ul>` : ''}${m.dose || staff ? `<span class="pv-label">Dose</span><p data-move-field="dose">${esc(m.dose || '')}</p>` : ''}${m.why || staff ? `<span class="pv-label">${esc((pr.settings && pr.settings.bumpWhyLabel) || 'How it builds your handstand')}</span><p class="why" data-move-field="why">${esc(m.why || '')}</p>` : ''}${m.handstandImage ? `<div class="pv-bump-media pv-bump-imgwrap" data-img-field="handstandImage"><img class="pv-bump-img" loading="lazy" src="${mediaUrl(m.handstandImage)}" alt="${esc(m.move || '')}: how it builds your handstand"/></div>` : ''}${m.image ? `<div class="pv-bump-media pv-bump-imgwrap" data-img-field="image"><img class="pv-bump-img" loading="lazy" src="${mediaUrl(m.image)}" alt="${esc(m.move || '')} anatomy"/></div>` : ''}</div>`).join('')}${b.levels && b.levels.driveFileId ? `<div class="pv-step">${levelsHtml(b.levels)}</div>` : ''}${b.cta ? `<div class="pv-step">${ctaHtml(b.cta, pr.settings, 0, false)}</div>` : ''}</div></details>`).join('')}</section>` : '';
 
     const keepTimer = container.querySelector('.pv-ftimer');
     if (keepTimer) keepTimer.remove();
@@ -390,6 +420,7 @@
           ${sections.map(sectionBlock).join('')}
           ${lockedFirst.map(dayBlock).join('')}
           ${openDays.map(dayBlock).join('')}
+          ${bonusDays.map(dayBlock).join('')}
           ${!pr.days.length ? '<div class="pv-empty">No days yet.</div>' : ''}
           ${side}
         </div>
