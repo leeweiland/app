@@ -167,7 +167,7 @@ window.PRABack = (function () {
     if (window.PRAFeed) return Promise.resolve();
     if (!feedPromise) feedPromise = new Promise((resolve, reject) => {
       const sc = document.createElement('script');
-      sc.src = '/chat-app/feed.js?v=11';
+      sc.src = '/chat-app/feed.js?v=12';
       sc.onload = () => resolve();
       sc.onerror = () => { feedPromise = null; reject(new Error('feed.js failed to load')); };
       document.body.appendChild(sc);
@@ -204,6 +204,9 @@ window.PRABack = (function () {
       (document.body || document.documentElement).appendChild(cv);
       const t = setTimeout(() => cv.remove(), 8000);
       window.PRAFeedCoverDone = () => { clearTimeout(t); cv.remove(); };
+      // Start loading the feed (and YouTube's player) now, not after the
+      // sign-in check: the first video is what everyone waits on.
+      loadFeed().catch(() => {});
     }
   } catch {}
   const feedIsOn = () => { try { return localStorage.getItem('pra-feed-on') !== '0'; } catch { return true; } };

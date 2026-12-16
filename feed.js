@@ -775,7 +775,7 @@
     setOn(mine.feedOnOpen !== false);
     if (typeof mine.feedSound2 === 'boolean' && mine.feedSound2 !== soundPref) {
       soundPref = mine.feedSound2; try { localStorage.setItem(SOUND_KEY, soundPref ? '1' : '0'); } catch {}
-      muted = !soundPref; root?.classList.toggle('muted', muted);
+      muted = pending || !soundPref; root?.classList.toggle('muted', muted);
       try { muted ? player?.mute() : player?.unMute(); } catch {}
     }
     if (!root) return;
@@ -794,21 +794,26 @@
     });
   }
 
-  async function open({ auto = false } = {}) {
+  // pending: built behind the app-open black cover (silent) while the app
+  // still decides whether the feed shows -- so the first video is already
+  // loading/playing when the cover comes off. reveal() takes the cover down.
+  let pending = false;
+  async function open({ auto = false, hidden = false } = {}) {
     if (root) return;
+    pending = hidden;
     css();
     document.querySelectorAll('video').forEach(v => { try { v.pause(); } catch {} });
     document.querySelectorAll('iframe[src*="youtube"]').forEach(f => { if (!f.closest('#pra-feed')) f.src = 'about:blank'; });
     autoOpened = auto;
     if (!auto) me.groupConvoId = null;
-    muted = !soundPref; // their saved sound setting (muted unless they turned it on)
+    muted = pending || !soundPref; // their saved sound setting (silent while behind the cover)
     mode = 'feed'; query = ''; snippetIds = null; feedIndex = 0;
     root = document.createElement('div');
     root.id = 'pra-feed';
     root.classList.toggle('muted', muted);
     root.innerHTML = topHtml() + '<div class="pf-scroll"><div class="pf-empty">Loading…</div></div>';
     document.body.appendChild(root);
-    window.PRAFeedCoverDone && window.PRAFeedCoverDone();
+    if (!pending) window.PRAFeedCoverDone && window.PRAFeedCoverDone();
     document.documentElement.style.overflow = 'hidden';
     root.addEventListener('click', (e) => { if (e.target.closest('.pf-slide')) onSlideClick(e); });
     wireTop();
@@ -820,7 +825,7 @@
     if (!root) return;
     filter();
     showFeed();
-    if (auto) setTimeout(() => { if (root && autoOpened) showXTip(); }, 1500);
+    if (auto && !pending) setTimeout(() => { if (root && autoOpened) showXTip(); }, 1500);
     mePromise.then((mine) => {
       if (!root) return;
       // Opened by itself, but they'd switched it off on another device.
@@ -828,8 +833,22 @@
       applyMe(mine);
     }).catch((e) => { if (e.status === 403) fail(e); });
   }
+  function reveal() {
+    window.PRAFeedCoverDone && window.PRAFeedCoverDone();
+    if (!pending || !root) { pending = false; return; }
+    pending = false;
+    setTimeout(() => { if (root && autoOpened) showXTip(); }, 1500);
+    if (soundPref) {
+      muted = false; root.classList.remove('muted');
+      const p = player;
+      try { p && p.unMute(); } catch {}
+      // Sound not allowed without a tap here: keep playing silently.
+      setTimeout(() => { try { if (player === p && p && p.getPlayerState() !== 1 && !curSlide()?.classList.contains('paused')) { muted = true; root?.classList.add('muted'); p.mute(); p.playVideo(); } } catch {} }, 800);
+    }
+  }
   function close(fromBack) {
     if (!root) return;
+    pending = false;
     stopPlayer();
     if (io) { io.disconnect(); io = null; }
     root.remove(); root = null; scroller = null;
@@ -844,15 +863,20 @@
     let fresh = false;
     try { fresh = !sessionStorage.getItem('praFeed.open'); sessionStorage.setItem('praFeed.open', '1'); } catch {}
     if (!fresh || !isOn() || window.PRA_FEED_BYPASS) return done();
+    // Build it behind the black cover now, so the first video loads while
+    // the checks below finish; shown (reveal) or quietly closed after.
+    const cover = !!document.getElementById('pra-feed-cover');
+    if (cover) open({ auto: true, hidden: true });
+    const skip = () => { if (cover && root) close(); done(); };
     // In the app, give a tapped notification a moment to arrive first (it
     // comes in right after launch) -- it skips the feed.
     if (window.Capacitor?.isNativePlatform?.()) { const wait = 700 - performance.now(); if (wait > 0) await new Promise(r => setTimeout(r, wait)); }
     const qs = window.PRA_QS_PROMISE ? await window.PRA_QS_PROMISE.catch(() => null) : null;
-    if (qs && qs.enabled && !qs.completed) return done();
-    if (window.PRA_FEED_BYPASS) return done();
+    if (qs && qs.enabled && !qs.completed) return skip();
+    if (window.PRA_FEED_BYPASS || (cover && !root)) return skip();
     // Remembered so the next app open can cover the chat right away (no flash).
     try { localStorage.setItem('pra-feed-auto', '1'); } catch {}
-    open({ auto: true });
+    if (cover) reveal(); else open({ auto: true });
   }
 
   // Warm up as soon as this file loads: the list and YouTube's player code.
