@@ -14,7 +14,48 @@ function looksLikeRefusal(text) {
   return /^\s*(i'?m sorry|i can'?t|i cannot|i'?m not able|i won'?t)/i.test(text || "");
 }
 
+// Same call on Claude, used when OpenAI errors (e.g. 2026-12-16 the OpenAI
+// account ran out of credits and every meal log failed). Forced tool_choice
+// isn't supported on this model, so the system prompt asks for the tool.
+const FALLBACK_MODEL = "claude-sonnet-5-5";
+async function callClaude(userPrompt, systemPrompt, tool, image, opts = {}) {
+  const content = image
+    ? [
+        { type: "image", source: { type: "base64", media_type: image.mimeType, data: image.buffer.toString("base64") } },
+        { type: "text", text: userPrompt },
+      ]
+    : userPrompt;
+  const name = tool.function.name;
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": process.env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({
+      model: FALLBACK_MODEL,
+      system: `${systemPrompt}\n\nAlways answer by calling the ${name} tool exactly once.`,
+      messages: [{ role: "user", content }],
+      tools: [{ name, description: tool.function.description || name, input_schema: tool.function.parameters }],
+      tool_choice: { type: "auto" },
+      max_tokens: Math.max(opts.maxTokens || 900, 900),
+    }),
+  });
+  const d = await r.json();
+  if (!r.ok) throw new Error(d.error?.message || "Claude request failed");
+  const call = (d.content || []).find(c => c.type === "tool_use" && c.name === name && c.input && Object.keys(c.input).length);
+  if (!call || looksLikeRefusal(JSON.stringify(call.input))) return { refused: true, args: null };
+  return { refused: false, args: call.input };
+}
+
 async function callOnce(userPrompt, systemPrompt, tool, image, opts = {}) {
+  try {
+    return await callOpenAI(userPrompt, systemPrompt, tool, image, opts);
+  } catch (e) {
+    if (!process.env.ANTHROPIC_API_KEY) throw e;
+    console.error("[ai] OpenAI failed, using Claude:", e.message);
+    return callClaude(userPrompt, systemPrompt, tool, image, opts);
+  }
+}
+
+async function callOpenAI(userPrompt, systemPrompt, tool, image, opts = {}) {
   const content = image
     ? [
         { type: "text", text: userPrompt },
