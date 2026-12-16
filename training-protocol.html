@@ -1563,7 +1563,8 @@ const stepVideoLazyObserver = new IntersectionObserver((entries) => {
 // Training videos (Douglas, 12/08): an Autoplay switch (remembered on this
 // device), a video someone paused stays paused when it scrolls away and
 // back, and a released video comes back at the spot it was at.
-function stepAutoplayOn() { try { return localStorage.getItem('pra-tp-autoplay') !== 'off'; } catch { return true; } }
+// Protocol videos always autoplay (Lee, 2026-12-15: "make all those auto play").
+function stepAutoplayOn() { return true; }
 function autoPause(v) { if (!v.paused) { v._praAutoPause = true; v.pause(); } }
 const isStepVideo = (v) => v instanceof HTMLVideoElement && !!v.closest('#protocolPage, #programView');
 document.addEventListener('pause', (e) => {
@@ -2307,7 +2308,7 @@ function applyViewModeDisplay() {
   // flow view or on an empty protocol.
   document.getElementById('pageDaySelectRow').style.display =
     (hasSteps && viewMode === 'page' && document.getElementById('pageDaySelect').options.length > 1) ? 'flex' : 'none';
-  document.getElementById('autoplayRow').style.display = ((hasSteps && viewMode === 'page') || viewMode === 'program') ? 'flex' : 'none';
+  document.getElementById('autoplayRow').style.display = 'none';
   syncViewLock();
   syncPersonRow();
 }

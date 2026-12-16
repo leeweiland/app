@@ -101,6 +101,10 @@
   .pv-lv-n { font-family: var(--font-secondary); font-size: .68rem; letter-spacing: .14em; color: var(--pra-dim); width: 62px; flex-shrink: 0; }
   .pv-lv-move { flex: 1; color: transparent; text-shadow: 0 0 7px rgba(255,255,255,.55); user-select: none; font-weight: 700; white-space: nowrap; overflow: hidden; }
   .pv-lv .pv-lock-ico { width: 18px; height: 18px; }
+  .pv-lv-locked { position: relative; }
+  .pv-lv-lockover { position: absolute; inset: 0 0 0 -26px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; pointer-events: none; }
+  .pv-lv-lockover .pv-lock-ico { width: 96px; height: 96px; color: #fff; filter: drop-shadow(0 0 14px rgba(0,0,0,.9)) drop-shadow(0 0 22px rgba(212,255,0,.35)); }
+  .pv-lv-locktext { max-width: 300px; font-family: var(--font-secondary); font-size: .74rem; letter-spacing: .14em; text-transform: uppercase; color: ${NEON}; font-weight: 700; line-height: 1.5; text-shadow: 0 0 10px rgba(0,0,0,.95); }
   .pv-lv-top { padding-top: 6px; }
   .pv-lv-top::before { top: 12px; border-color: ${NEON}; background: ${NEON}; }
   .pv-lv-top .pv-lv-n { color: ${NEON}; }
@@ -299,7 +303,8 @@
   function levelCount(s) { return Math.max(1, Math.min(12, Number(s.lockedCount) || 9)); }
   function levelsHtml(s) {
     const n = levelCount(s);
-    const rows = Array.from({ length: n }, (_, i) => `<div class="pv-lv"><span class="pv-lv-n">LEVEL ${i + 1}</span><span class="pv-lv-move" aria-hidden="true">${BLUR_MOVES[i % BLUR_MOVES.length]}</span>${LOCK_SVG}</div>`).join('');
+    // One big padlock over every blurred level (Lee, 2026-12-15), with why.
+    const rows = `<div class="pv-lv-locked">${Array.from({ length: n }, (_, i) => `<div class="pv-lv"><span class="pv-lv-n">LEVEL ${i + 1}</span><span class="pv-lv-move" aria-hidden="true">${BLUR_MOVES[i % BLUR_MOVES.length]}</span></div>`).join('')}<div class="pv-lv-lockover">${LOCK_SVG}<div class="pv-lv-locktext">Requires 1 on 1 coaching for safety and proper instruction</div></div></div>`;
     const top = `<div class="pv-lv-top"><div class="pv-lv"><span class="pv-lv-n">LEVEL ${n + 1}</span></div><div class="pv-lv-name">${esc(s.finalName || '')}</div>${s.driveFileId ? `<video data-src="${mediaUrl(s.driveFileId)}#t=0.5" controls loop autoplay muted preload="metadata" playsinline></video>` : ''}</div>`;
     return `<div class="pv-levels">${s.title ? `<div class="pv-label pv-levels-title">${esc(s.title)}</div>` : ''}${rows}${top}</div>`;
   }
