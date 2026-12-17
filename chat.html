@@ -11030,6 +11030,11 @@ function onCallCameraError(e) {
     showCallWarn('device', `No ${nameOf(media)} found. Plug one in or switch it on, then tap Try again.`, () => retryCallDevices(media), media);
     return;
   }
+  // NotReadableError (Android: another app holds the camera/mic, or it's stuck
+  // until a restart) comes through as "unknown" -- tell them what to do too.
+  if (/NotReadable|Could not start/i.test(err.msg || '')) {
+    showCallWarn('device', 'Your camera or microphone is being used by another app. Close any app using it (camera, WhatsApp, video calls), then tap Try again. Still stuck? Restart your phone and rejoin.', () => retryCallDevices(['video', 'audio']), ['video', 'audio']);
+  }
   // constraints / undefined-mediadevices / unknown -- nothing they can do.
   reportCallIssue(type === 'undefined-mediadevices' ? 'media-unsupported' : 'camera-error', `${type || 'unknown'}${err.msg ? ': ' + err.msg : ''}`);
 }
