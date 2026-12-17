@@ -45,7 +45,7 @@
       ]
     },
     {
-      "text": "Learning a windmill, you'd rather:",
+      "text": "Learning a Windmill, you'd rather:",
       "dim": "SN",
       "options": [
         {
@@ -201,7 +201,7 @@
       ]
     },
     {
-      "text": "A training partner keeps missing their back lever and gets frustrated. You:",
+      "text": "A training partner keeps missing their Back Lever and gets frustrated. You:",
       "dim": "TF",
       "options": [
         {
@@ -357,7 +357,7 @@
       ]
     },
     {
-      "text": "You track your progress on moves like the cat hang or front lever by:",
+      "text": "You track your progress on moves like the Cat Hang or Front Lever by:",
       "dim": "JP",
       "options": [
         {
@@ -435,7 +435,7 @@
       ]
     },
     {
-      "text": "Building a dynacombo, you start with:",
+      "text": "Building a Dynacombo, you start with:",
       "dim": "SN",
       "options": [
         {
@@ -786,5 +786,5 @@
       "strategy": "<strong>Strengths:</strong> The Strategist fuses mental tenacity with physical ambition. They crave excellence and will outwork anyone to achieve complete mastery.<br><br><strong>Weaknesses:</strong> They may impose impossible standards or ignore their body's signals. Flexibility—both mental and physical—can be an obstacle.<br><br><strong>Best Training Buddies:</strong> The Creator keeps goals aligned, while the Initiator softens their intensity with empathy.<br><br><strong>Strategy:</strong> Use elite-level planning tools and precision metrics. Introduce mind-body practices to balance high-octane work ethic with sustainable growth."
     }
   },
-  "questionsVersion": 6
+  "questionsVersion": 7
 }
