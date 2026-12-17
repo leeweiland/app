@@ -208,7 +208,8 @@
       });
       menu.appendChild(b);
     }
-    document.body.appendChild(menu);
+    // Real fullscreen shows only the expanded layer, so the menu goes in it.
+    (v._pp && v._pp.fs ? v._pp.fs.layer : document.body).appendChild(menu);
     const r = btn.getBoundingClientRect(), mh = menu.offsetHeight, mw = menu.offsetWidth;
     const below = r.bottom + 6 + mh <= innerHeight - 6;
     menu.style.top = Math.max(6, below ? r.bottom + 6 : r.top - 6 - mh) + 'px';

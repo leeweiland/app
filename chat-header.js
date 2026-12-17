@@ -1119,7 +1119,8 @@ window.PRABack = (function () {
     headerSpacer.id = 'chat-app-header-spacer';
     root.insertBefore(headerSpacer, root.firstChild);
     root.insertBefore(bar, headerSpacer.nextSibling);
-    try { setupPageSwipe(root, icons); } catch (e) { console.error('page swipe', e); }
+    // Page swipe off (Lee, 2026-12-17): sideways swipes fought video scrubbing.
+    // try { setupPageSwipe(root, icons); } catch (e) { console.error('page swipe', e); }
 
     // nav.js's ad-strip bar is ALSO fixed at top:0 — offsetting this bar's
     // own `top` by the ad strip's actual rendered height keeps them
