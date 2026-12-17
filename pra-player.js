@@ -9,6 +9,7 @@
 //   * Speed pill top left (in chat: right of the sound button). The last
 //     speed picked is remembered on this device (per video on Training).
 //   * Hold the right side = 2x while held (sound stays as it was).
+//   * Hold the left side = rewind at 2x while held (Lee, 2026-12-17).
 //   * Double-tap the left / right side = back / forward 5 seconds.
 // chat.html keeps its own bar + sound button (.vbox / lightbox / notes
 // view); this adds the speed pill and the gestures there, and fades the
@@ -440,9 +441,10 @@
     if (stage && stage.classList.contains('drawing')) return;
     if (v._pp) show(v);
     const r = v.getBoundingClientRect();
-    const right = (e.clientX - r.left) / (r.width || 1) > 0.5;
+    const f = (e.clientX - r.left) / (r.width || 1);
     press = { v, id: e.pointerId, x0: e.clientX, y0: e.clientY, moved: false, type: e.pointerType, t0: v.currentTime || 0, scrub: false, wasPlaying: !v.paused };
-    if (right) press.timer = setTimeout(() => start2x(v), 420);
+    if (f > 0.5) press.timer = setTimeout(() => start2x(v), 420);
+    else if (f < 0.34) press.timer = setTimeout(() => startRew(v), 420);
   }, true);
   function start2x(v) {
     if (!press || press.v !== v || press.moved) return;
@@ -453,9 +455,31 @@
     v._ppSwallow = true;
     try { navigator.vibrate && navigator.vibrate(10); } catch {}
   }
+  // Rewind: browsers can't play backwards, so step the picture back 0.1s
+  // every 50ms (= 2x speed in reverse) while paused.
+  function startRew(v) {
+    if (!press || press.v !== v || press.moved) return;
+    v._pp2x = { wasPaused: v.paused, rew: true };
+    v.pause();
+    v._pp2x.timer = setInterval(() => {
+      const t = Math.max(0, (v._ppSeek != null && v.seeking ? v._ppSeek : v.currentTime) - 0.1);
+      seekTo(v, t);
+      if (t <= 0) clearInterval(v._pp2x && v._pp2x.timer);
+    }, 50);
+    v._pp2xBadge = badge(v, 'pp-2x', '&#9664;&#9664; 2x', 'top');
+    v._ppSwallow = true;
+    try { navigator.vibrate && navigator.vibrate(10); } catch {}
+  }
   function end2x(v) {
     if (!v._pp2x) return;
     const was = v._pp2x; v._pp2x = null;
+    if (was.rew) {
+      clearInterval(was.timer);
+      if (!was.wasPaused) v.play().catch(() => {});
+      if (v._pp2xBadge) { v._pp2xBadge.remove(); v._pp2xBadge = null; }
+      setTimeout(() => { v._ppSwallow = false; }, 450);
+      return;
+    }
     applyRate(v, rateFor(v));
     if (was.wasPaused) v.pause();
     if (v._pp2xBadge) { v._pp2xBadge.remove(); v._pp2xBadge = null; }
@@ -515,7 +539,8 @@
     const v = e.target;
     if (!managed(v) || e.touches.length !== 1 || !v.closest('#threadBody')) return;
     const r = v.getBoundingClientRect();
-    if ((e.touches[0].clientX - r.left) / (r.width || 1) > 0.5) e.stopPropagation(); // keeps the chat's long-press menu off the right side
+    const f = (e.touches[0].clientX - r.left) / (r.width || 1);
+    if (f > 0.5 || f < 0.34) e.stopPropagation(); // keeps the chat's long-press menu off the 2x (right) and rewind (left) holds
   }, { capture: true, passive: true });
 
   // Taps: middle = play/pause right away; sides wait a moment for a second
