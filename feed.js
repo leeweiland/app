@@ -645,7 +645,9 @@
     setTimeout(() => b.remove(), 750);
     showBar(slide, !slide.classList.contains('paused'));
   }
-  // Hold the right side = 2x while held (sound stays as it was).
+  // Hold the right side = 2x while held (sound stays as it was); hold the
+  // left third = rewind at 2x (Lee, 2026-12-17). Once a hold is on, moving
+  // the finger doesn't end it or scroll the feed.
   function wireHold() {
     let h = null;
     scroller.addEventListener('pointerdown', (e) => {
@@ -654,33 +656,55 @@
       const slide = tap.closest('.pf-slide');
       if (!slide.classList.contains('cur') || !player) return;
       const r = slide.getBoundingClientRect();
-      if ((e.clientX - r.left) / (r.width || 1) <= 0.5) return;
-      h = { id: e.pointerId, x: e.clientX, y: e.clientY, slide, on: false };
+      const f = (e.clientX - r.left) / (r.width || 1);
+      const rew = f < 0.34;
+      if (!rew && f <= 0.5) return;
+      h = { id: e.pointerId, x: e.clientX, y: e.clientY, slide, on: false, rew };
       h.timer = setTimeout(() => {
         if (!h || player == null) return;
         h.on = true; slide._2x = true;
         h.wasPaused = slide.classList.contains('paused');
-        try { player.setPlaybackRate(2); if (h.wasPaused) player.playVideo(); } catch {}
-        const b = document.createElement('div'); b.className = 'pf-2x'; b.innerHTML = '2x &#9654;&#9654;';
+        const b = document.createElement('div'); b.className = 'pf-2x';
+        if (rew) {
+          b.innerHTML = '&#9664;&#9664; 2x';
+          try { player.pauseVideo(); } catch {}
+          let t = 0; try { t = player.getCurrentTime() || 0; } catch {}
+          h.rewTimer = setInterval(() => {
+            t = Math.max(0, t - 0.2);
+            try { player.seekTo(t, true); const d = player.getDuration() || 0; if (d) drawBar(slide, t / d); } catch {}
+            if (t <= 0 && h) clearInterval(h.rewTimer);
+          }, 100);
+        } else {
+          b.innerHTML = '2x &#9654;&#9654;';
+          try { player.setPlaybackRate(2); if (h.wasPaused) player.playVideo(); } catch {}
+        }
         slide.querySelector('.pf-frame').appendChild(b); h.badge = b;
+        showBar(slide, false);
         try { navigator.vibrate && navigator.vibrate(10); } catch {}
       }, 420);
     });
     const stop = (e) => {
       if (!h || e.pointerId !== h.id) return;
-      if (e.type === 'pointermove' && Math.hypot(e.clientX - h.x, e.clientY - h.y) < 10) return;
+      if (e.type === 'pointermove' && (h.on || Math.hypot(e.clientX - h.x, e.clientY - h.y) < 10)) return;
       clearTimeout(h.timer);
       const x = h; h = null;
       if (!x.on) return;
       x.slide._2x = false;
-      setRate(player, feedRate);
-      try { if (x.wasPaused) player.pauseVideo(); } catch {}
+      if (x.rew) {
+        clearInterval(x.rewTimer);
+        try { if (!x.wasPaused) player.playVideo(); } catch {}
+      } else {
+        setRate(player, feedRate);
+        try { if (x.wasPaused) player.pauseVideo(); } catch {}
+      }
       x.badge?.remove();
-      if (e.type !== 'pointermove') { x.slide._held = true; setTimeout(() => { x.slide._held = false; }, 450); }
+      x.slide._held = true; setTimeout(() => { x.slide._held = false; }, 450);
+      showBar(x.slide, !x.slide.classList.contains('paused'));
     };
     scroller.addEventListener('pointermove', stop);
     scroller.addEventListener('pointerup', stop);
     scroller.addEventListener('pointercancel', stop);
+    scroller.addEventListener('touchmove', (e) => { if (h && h.on) e.preventDefault(); }, { passive: false });
     scroller.addEventListener('contextmenu', (e) => { if (e.target.closest('.pf-tap')) e.preventDefault(); });
   }
 
@@ -697,6 +721,7 @@
     // The feed follows the finger sideways (the chat shows behind it).
     scroller.addEventListener('touchmove', (e) => {
       if (!on || !root) return;
+      if (curSlide()?._2x) { on = false; return; } // a 2x / rewind hold owns the finger
       const t = e.touches[0], mx = t.clientX - sx, my = t.clientY - sy;
       if (!lock) {
         if (Math.abs(mx) > 12 && Math.abs(mx) > Math.abs(my) * 1.5) lock = 1;

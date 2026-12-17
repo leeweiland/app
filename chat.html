@@ -8756,6 +8756,7 @@ function vcSettle(v) {
     if (window._vrPinching && slide.video.id === 'videoReplyPlayer') { if (slide.on) { slide.vc.classList.remove('dragging'); vcSettle(slide.video); } slide = null; return; }
     const dx = e.clientX - slide.x0, dy = e.clientY - slide.y0;
     if (!slide.on) {
+      if (slide.video._pp2x) return; // a 2x / rewind hold (pra-player) owns the finger
       if (Math.abs(dx) < 6 || Math.abs(dx) < Math.abs(dy)) return;
       slide.on = true;
       vcWarm(slide.video);
