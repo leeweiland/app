@@ -319,17 +319,7 @@
     p.exp.innerHTML = COLLAPSE; p.exp.title = 'Exit full screen';
     document.documentElement.classList.add('pp-fs-on');
     const req = layer.requestFullscreen || layer.webkitRequestFullscreen;
-    const after = () => {
-      if (fsV !== v || !canLock()) return;
-      if (!p.rot) {
-        const rot = document.createElement('button');
-        rot.type = 'button'; rot.className = 'pp-rot'; rot.title = 'Turn sideways'; rot.innerHTML = ROTATE; rot._v = v;
-        p.rot = rot;
-      }
-      layer.appendChild(p.rot);
-      place(v);
-    };
-    if (req) { try { const r = req.call(layer, { navigationUI: 'hide' }); if (r && r.then) r.then(after, () => {}); else after(); } catch {} }
+    if (req) { try { const r = req.call(layer, { navigationUI: 'hide' }); if (r && r.catch) r.catch(() => {}); } catch {} }
     if (window.PRABack) try { PRABack.push('pp-fs', () => collapse(v, true)); } catch {}
     place(v); show(v);
     requestAnimationFrame(() => place(v));
