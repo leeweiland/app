@@ -260,16 +260,16 @@
     if (!btns) return '';
     return `<div class="pv-app"><div class="pv-label" data-hero="appHeading">${esc(ab.heading || 'Get the app')}</div><div class="pv-app-row">${btns}</div></div>`;
   }
-  // auto (the Start video above the accordions, Lee 2026-12-02): autoplay + loop.
+  // Every YouTube step autoplays + loops (Lee 2026-12-02 Start video; 2026-12-17 all VSLs).
+  // The Start video (auto) loads right away; the rest load when scrolled into view,
+  // and any of them pauses when it leaves the screen, so only one plays at a time.
   // Browsers only allow sound after a tap on the page, so it starts muted and
   // unmutes on the first tap anywhere (or the "Tap for sound" pill); if the page
   // already had a tap (in-app navigation) it unmutes as soon as it loads.
   function youtubeHtml(s, compact, auto) {
     const id = encodeURIComponent(s.youtubeId || '');
     if (compact) return `<div class="step-type">YouTube</div><img class="pv-yt-thumb" src="https://i.ytimg.com/vi/${id}/hqdefault.jpg" alt=""/><div class="pv-compact" style="margin-top:6px"><b>${esc(s.title || '')}</b></div>`;
-    if (auto) return `<div class="pv-yt"><iframe data-yt-auto src="https://www.youtube-nocookie.com/embed/${id}?rel=0&modestbranding=1&playsinline=1&autoplay=1&mute=1&loop=1&playlist=${id}&enablejsapi=1&origin=${encodeURIComponent(location.origin)}" title="${esc(s.title || 'Video')}" allow="autoplay; accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen></iframe><button type="button" class="pv-yt-sound"><svg viewBox="0 0 24 24" fill="none"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>Tap for sound</button></div>
-      ${s.title ? `<div class="pv-yt-title">${esc(s.title)}</div>` : ''}${s.intro ? `<div class="pv-text"><p>${esc(s.intro)}</p></div>` : ''}`;
-    return `<div class="pv-yt"><iframe src="https://www.youtube-nocookie.com/embed/${id}?rel=0&modestbranding=1&playsinline=1" title="${esc(s.title || 'Video')}" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen loading="lazy"></iframe></div>
+    return `<div class="pv-yt"><iframe data-yt-auto ${auto ? '' : 'data-yt-lazy data-'}src="https://www.youtube-nocookie.com/embed/${id}?rel=0&modestbranding=1&playsinline=1&autoplay=1&mute=1&loop=1&playlist=${id}&enablejsapi=1&origin=${encodeURIComponent(location.origin)}" title="${esc(s.title || 'Video')}" allow="autoplay; accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen></iframe><button type="button" class="pv-yt-sound"><svg viewBox="0 0 24 24" fill="none"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>Tap for sound</button></div>
       ${s.title ? `<div class="pv-yt-title">${esc(s.title)}</div>` : ''}${s.intro ? `<div class="pv-text"><p>${esc(s.intro)}</p></div>` : ''}`;
   }
 
@@ -481,7 +481,10 @@
       let d; try { d = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch { return; }
       const info = d && d.info; if (!info || typeof info !== 'object') return;
       const f = [...document.querySelectorAll('iframe[data-yt-auto]')].find(x => x.contentWindow === e.source);
-      if (!f || !f._ytRetry) return;
+      if (!f) return;
+      if (info.playerState === 2) { if (!f._ioPausing) f._userPaused = true; f._ioPausing = false; }
+      if (info.playerState === 1) f._userPaused = false;
+      if (!f._ytRetry) return;
       // The player reports state and mute in separate messages: keep the latest of each.
       if (typeof info.playerState === 'number') f._ytState = info.playerState;
       const mutedNow = info.muted === true && f._ytHeardSound;
@@ -500,10 +503,19 @@
       if (pill) pill.onclick = (e) => { e.preventDefault(); e.stopPropagation(); ytUnmute(f); };
       f.addEventListener('load', () => { ytListen(f); if (tapped()) ytUnmute(f); });
     });
+    if ('IntersectionObserver' in window) {
+      const io = new IntersectionObserver((entries) => entries.forEach(({ target: f, isIntersecting }) => {
+        if (isIntersecting) {
+          if (!f.getAttribute('src')) { f.src = f.dataset.src; return; }
+          if (!f._userPaused) { ytCmd(f, 'playVideo'); if (f.dataset.unmuted) ytCmd(f, 'unMute'); }
+        } else if (f.getAttribute('src') && f._ytState !== 2) { f._ioPausing = true; ytCmd(f, 'pauseVideo'); }
+      }), { threshold: 0.5 });
+      frames.forEach(f => io.observe(f));
+    } else frames.forEach(f => { if (!f.getAttribute('src')) f.src = f.dataset.src; });
     if (ytGestureHooked) return;
     ytGestureHooked = true;
     const onGesture = () => {
-      document.querySelectorAll('iframe[data-yt-auto]:not([data-unmuted])').forEach(ytUnmute);
+      document.querySelectorAll('iframe[data-yt-auto][src]:not([data-unmuted])').forEach(ytUnmute);
       ['pointerdown', 'keydown', 'touchend'].forEach(t => document.removeEventListener(t, onGesture, true));
       ytGestureHooked = false;
     };
