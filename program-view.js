@@ -304,7 +304,7 @@
   function levelsHtml(s) {
     const n = levelCount(s);
     // One big padlock over every blurred level (Lee, 2026-12-15), with why.
-    const rows = `<div class="pv-lv-locked">${Array.from({ length: n }, (_, i) => `<div class="pv-lv"><span class="pv-lv-n">LEVEL ${i + 1}</span><span class="pv-lv-move" aria-hidden="true">${BLUR_MOVES[i % BLUR_MOVES.length]}</span></div>`).join('')}<div class="pv-lv-lockover">${LOCK_SVG}<div class="pv-lv-locktext">Requires 1 on 1 coaching for safety and proper instruction</div></div></div>`;
+    const rows = `<div class="pv-lv-locked">${Array.from({ length: n }, (_, i) => `<div class="pv-lv"><span class="pv-lv-n">LEVEL ${i + 1}</span><span class="pv-lv-move" aria-hidden="true">${BLUR_MOVES[i % BLUR_MOVES.length]}</span></div>`).join('')}<div class="pv-lv-lockover">${LOCK_SVG}<div class="pv-lv-locktext">Requires 1 on 1 coaching for your safety and to make legitimate progress</div></div></div>`;
     const top = `<div class="pv-lv-top"><div class="pv-lv"><span class="pv-lv-n">LEVEL ${n + 1}</span></div><div class="pv-lv-name">${esc(s.finalName || '')}</div>${s.driveFileId ? `<video data-src="${mediaUrl(s.driveFileId)}#t=0.5" controls loop autoplay muted preload="metadata" playsinline></video>` : ''}</div>`;
     return `<div class="pv-levels">${s.title ? `<div class="pv-label pv-levels-title">${esc(s.title)}</div>` : ''}${rows}${top}</div>`;
   }
