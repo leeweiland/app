@@ -48,6 +48,8 @@ targets:
         NSMicrophoneUsageDescription: Records your voice with the video and lets VoiceGlide follow along as you read.
         NSSpeechRecognitionUsageDescription: VoiceGlide listens as you read so the script scrolls with your voice.
         NSPhotoLibraryAddUsageDescription: Saves your recordings to Photos.
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
         CFBundleURLTypes:
           - CFBundleURLName: com.pacificrimathletics.teleprompter
             CFBundleURLSchemes:

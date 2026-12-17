@@ -23,6 +23,9 @@ final class CameraController: NSObject, ObservableObject, AVCaptureFileOutputRec
     @Published var isRecording = false
     @Published var recordStart: Date?
     @Published var toast: String?
+    @Published var lastTake: URL?            // newest recording in the app's Files folder
+    /// Also put a copy in Photos (off by default: Photos re-renders Cinematic video on "Save to Files", ~30 min).
+    var savePhotos = false
     @Published var permissionProblem: String?
 
     private let queue = DispatchQueue(label: "pra.camera.session")
@@ -393,26 +396,36 @@ final class CameraController: NSObject, ObservableObject, AVCaptureFileOutputRec
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         }
         guard ok else { show("Recording failed: \(error?.localizedDescription ?? "unknown error")"); return }
+        // The original file goes straight into Files › On My iPhone › Prompter (no Photos export / re-render).
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let df = DateFormatter(); df.dateFormat = "yyyy-MM-dd HH.mm.ss"
+        let dest = docs.appendingPathComponent("PRA \(df.string(from: Date())).mov")
+        do {
+            try? FileManager.default.removeItem(at: dest)
+            try FileManager.default.moveItem(at: outputFileURL, to: dest)
+        } catch {
+            show("Couldn't save the take: \(error.localizedDescription)"); return
+        }
+        DispatchQueue.main.async { self.lastTake = dest }
+        guard savePhotos else { show("Saved to Files › Prompter · tap to send it to a folder", seconds: 8); return }
         PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
             guard status == .authorized || status == .limited else {
-                self.show("Photos access is off — turn it on in Settings to save videos.")
+                self.show("Saved to Files › Prompter. Photos access is off, so no Photos copy.")
                 return
             }
             PHPhotoLibrary.shared().performChanges({
                 let req = PHAssetCreationRequest.forAsset()
-                let opts = PHAssetResourceCreationOptions()
-                opts.shouldMoveFile = true
-                req.addResource(with: .video, fileURL: outputFileURL, options: opts)
+                req.addResource(with: .video, fileURL: dest, options: nil)   // copy, the Files original stays
             }) { saved, err in
-                self.show(saved ? "Saved to Photos" : "Couldn't save: \(err?.localizedDescription ?? "unknown")")
+                self.show(saved ? "Saved to Files › Prompter and Photos · tap to send it to a folder" : "Saved to Files › Prompter. Photos copy failed: \(err?.localizedDescription ?? "unknown")", seconds: 8)
             }
         }
     }
 
-    private func show(_ msg: String) {
+    private func show(_ msg: String, seconds: Double = 3) {
         DispatchQueue.main.async {
             self.toast = msg
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { if self.toast == msg { self.toast = nil } }
+            DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { if self.toast == msg { self.toast = nil } }
         }
     }
 }

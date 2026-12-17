@@ -257,7 +257,7 @@ const DEFAULTS = {
   band: 0.45, bandLandscape: 0.5, dim: 0.55,
   lensGapP: 50, lensGapL: 52,            // px between the camera edge and the words
   readP: 0.0, readL: 0.5,                // reading line: 0 = right at the lens edge (portrait) / 0.5 = level with the lens (landscape)
-  countdown: 3, scrollWithRec: true, showPreview: true, voice: false, grid: false,
+  countdown: 3, scrollWithRec: true, savePhotos: false, showPreview: true, voice: false, grid: false,
   want4K: true, fps: 30, cinematic: true, hdr: true, blur: 0.5, mirrorRecording: false,
 };
 let S = { ...DEFAULTS };
@@ -478,6 +478,7 @@ function openPrompter(id) {
   pos = 0; target = 0; cursor = 0; playing = false; vgReset(0); lineCache = null;
   show("prompter");
   layoutPrompter();
+  send("savePhotos", { on: !!S.savePhotos });
   send("camera", { on: true, options: camOpts() });
   send("preview", { show: S.showPreview });
   if (!rafOn) { rafOn = true; lastT = performance.now(); requestAnimationFrame(tick); }
@@ -665,7 +666,11 @@ function renderBanners() {
     box.appendChild(d);
     y -= d.offsetHeight; d.style.top = y + "px"; y -= 8;
   };
-  if (NS.toast) add(NS.toast, "var(--blue)");
+  if (NS.toast) {
+    add(NS.toast, "var(--blue)");
+    // "Saved to Files › Prompter · tap to send it to a folder" → native folder picker (plain copy, no re-render)
+    if (NS.lastTake) { const d = box.lastChild; d.style.cursor = "pointer"; d.onclick = () => send("export"); }
+  }
   if (NS.warning) add(NS.warning, "var(--orange)");
   if (NS.problem) add(NS.problem, "var(--red)");
 }
@@ -972,9 +977,13 @@ function openSettings() {
     ${tog("mirrorText", "Mirror the words", "For a beam-splitter rig")}
     <h3>RECORDING</h3>
     ${tog("scrollWithRec", "Start scrolling when recording starts")}
+    ${(NS.native || 0) >= 5 ? `<div class="srow"><div>Takes go to Files<small>Files app › On My iPhone › Prompter, the original file. No Photos export.</small></div></div>
+    ${tog("savePhotos", "Also save to Photos", "Slow to get back out: Photos re-renders Cinematic video on Save to Files")}
+    ${NS.lastTake ? `<div class="srow"><div>Newest take<small>${NS.lastTake}</small></div><button id="sExport" style="padding:8px 14px;border:0;border-radius:10px;background:var(--blue);color:#fff;font:inherit;font-weight:700">Save to…</button></div>` : ""}` : ""}
     <div class="note" style="padding:18px 0 0;font-size:.72rem">${NS.format ? "Camera now: " + NS.format : ""}</div>`;
   $("sheet").classList.add("on");
   $("sClose").onclick = closeSettings;
+  if ($("sExport")) $("sExport").onclick = () => send("export");
   $("sheet").onclick = (e) => { if (e.target.id === "sheet") closeSettings(); };
   const CAM = ["want4K", "fps", "cinematic", "blur", "hdr", "mirrorRecording"];
   const changed = (k) => {
@@ -982,6 +991,7 @@ function openSettings() {
     if (CAM.includes(k)) camChanged();
     if (k === "showPreview") send("preview", { show: S.showPreview });
     if (k === "grid") drawGrid();
+    if (k === "savePhotos") send("savePhotos", { on: !!S.savePhotos });
     if (k === "voice") setVoiceMode(S.voice);
     else layoutPrompter();
   };

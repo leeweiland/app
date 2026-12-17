@@ -10,7 +10,9 @@ import WebKit
 ///   camera   {on, options}        start/stop the front camera (options: want4K fps cinematic hdr blur mirrorRecording)
 ///   options  {options}            apply new camera options
 ///   preview  {show}               show/hide the camera picture behind the words
-///   record   {on}                 start/stop recording (saves to Photos)
+///   record   {on}                 start/stop recording (saves to Files › Prompter, + Photos if savePhotos)
+///   savePhotos {on}               also copy each take to Photos
+///   export                        "Save to…" folder picker for the newest take (plain file copy, no re-render)
 ///   voice    {on, hints}          VoiceGlide speech recognition on/off
 ///   focus    {x, y}               focus on that screen point (until autofocus)
 ///   autofocus                     focus follows the face again
@@ -174,6 +176,10 @@ final class ShellViewController: UIViewController, WKScriptMessageHandler, WKNav
             previewHost.isHidden = !(cameraOn && showPreview)
         case "record":
             if body["on"] as? Bool ?? false { camera.startRecording() } else { camera.stopRecording() }
+        case "savePhotos":
+            camera.savePhotos = body["on"] as? Bool ?? false
+        case "export":
+            exportLastTake()
         case "voice":
             if body["on"] as? Bool ?? false {
                 speechProblem = nil
@@ -198,6 +204,13 @@ final class ShellViewController: UIViewController, WKScriptMessageHandler, WKNav
             }
         default: break
         }
+    }
+
+    /// One tap: pick a folder (iCloud Drive, Google Drive, a USB drive…) and the original .mov is copied there.
+    private func exportLastTake() {
+        guard let u = camera.lastTake, FileManager.default.fileExists(atPath: u.path), presentedViewController == nil else { return }
+        let picker = UIDocumentPickerViewController(forExporting: [u], asCopy: true)
+        present(picker, animated: true)
     }
 
     private func options(_ any: Any?) -> CameraController.Options {
@@ -238,7 +251,7 @@ final class ShellViewController: UIViewController, WKScriptMessageHandler, WKNav
         // Front camera is at the top edge in portrait. landscapeRight puts it on the left.
         let side = !landscape ? "top" : (o == .landscapeLeft ? "right" : "left")
         var st: [String: Any] = [
-            "native": 4,
+            "native": 5,
             "cameraOn": cameraOn,
             "cameraSide": side,
             "landscape": landscape,
@@ -253,6 +266,7 @@ final class ShellViewController: UIViewController, WKScriptMessageHandler, WKNav
         if let t = camera.recordStart { st["recordingSince"] = t.timeIntervalSince1970 * 1000 }
         if let w = camera.warning { st["warning"] = w }
         if let t = camera.toast { st["toast"] = t }
+        if let u = camera.lastTake { st["lastTake"] = u.lastPathComponent }
         if let p = camera.permissionProblem ?? speechProblem { st["problem"] = p }
         js("window.tpState && window.tpState(\(Self.json(st)))")
     }
