@@ -175,28 +175,28 @@
       ]
     },
     {
-      "text": "Watching someone's kata, the first thing you notice is:",
+      "text": "You have 10 minutes left in your session. You spend it:",
       "dim": "SN",
       "options": [
         {
-          "text": "How clean and controlled each move is",
-          "pole": "S",
-          "weight": 1
-        },
-        {
-          "text": "The flow of the whole thing",
+          "text": "Linking two moves you have never put together",
           "pole": "N",
           "weight": 1
         },
         {
-          "text": "Exactly where their hands and feet land",
+          "text": "Drilling the move you are working on, rep after rep",
           "pole": "S",
           "weight": 2
         },
         {
-          "text": "Ideas for moves and transitions you could add",
+          "text": "Making something up and seeing where it goes",
           "pole": "N",
           "weight": 2
+        },
+        {
+          "text": "Cleaning up a combo you already know",
+          "pole": "S",
+          "weight": 1
         }
       ]
     },
@@ -786,5 +786,5 @@
       "strategy": "<strong>Strengths:</strong> The Strategist fuses mental tenacity with physical ambition. They crave excellence and will outwork anyone to achieve complete mastery.<br><br><strong>Weaknesses:</strong> They may impose impossible standards or ignore their body's signals. Flexibility—both mental and physical—can be an obstacle.<br><br><strong>Best Training Buddies:</strong> The Creator keeps goals aligned, while the Initiator softens their intensity with empathy.<br><br><strong>Strategy:</strong> Use elite-level planning tools and precision metrics. Introduce mind-body practices to balance high-octane work ethic with sustainable growth."
     }
   },
-  "questionsVersion": 5
+  "questionsVersion": 6
 }
