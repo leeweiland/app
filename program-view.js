@@ -63,6 +63,9 @@
   .pv-body { padding: 0 16px 16px; display: flex; flex-direction: column; gap: 14px; }
   .pv-step video, .pv-step img { width: 100%; display: block; border-radius: 12px; background: #000; }
   .pv-step-label { margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  /* Big stage title above a video (bigLabel), e.g. "Stage 1 Kickup" (Lee, 2026-12-17). */
+  .pv-step-title { margin: 22px 0 12px; }
+  .pv-big-title { font-family: var(--font-secondary); font-weight: 400; font-size: 1.6rem; line-height: 1.15; letter-spacing: .04em; text-transform: uppercase; color: #fff; }
   .pv-ask { background: none; border: 1px solid var(--pra-border); color: var(--pra-dim); border-radius: 999px; padding: 4px 10px; font: inherit; font-size: .7rem; cursor: pointer; white-space: nowrap; }
   .pv-ask:hover { color: var(--pra-blue); border-color: var(--pra-blue); }
   .pv-text { font-size: .93rem; font-weight: 400; line-height: 1.6; color: #e9e9ee; }
@@ -313,7 +316,7 @@
     const askBtn = ctx.canAsk && (s.type === 'video' || s.type === 'image') ? `<button type="button" class="pv-ask" data-ask="${esc(s.id)}">Ask a question</button>` : '';
     if (s.type === 'video') {
       const label = s.moveLabel || s.name || '';
-      return `<div class="pv-step" data-step-id="${esc(s.id)}">${label || askBtn ? `<div class="pv-step-label"><span class="pv-label" data-edit="moveLabel">${esc(label)}</span>${askBtn}</div>` : ''}
+      return `<div class="pv-step" data-step-id="${esc(s.id)}">${label || askBtn ? `<div class="pv-step-label${s.bigLabel ? ' pv-step-title' : ''}"><span class="${s.bigLabel ? 'pv-big-title' : 'pv-label'}" data-edit="moveLabel">${esc(label)}</span>${askBtn}</div>` : ''}
         ${s.sound ? `<video data-sound data-src="${mediaUrl(s.driveFileId)}#t=0.5" controls preload="metadata" playsinline></video>` : `<video data-src="${mediaUrl(s.driveFileId)}#t=0.5" controls loop autoplay muted preload="metadata" playsinline></video>`}</div>`;
     }
     if (s.type === 'image') {
