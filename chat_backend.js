@@ -8391,6 +8391,7 @@ export async function handleChatRequest(req, res, url) {
       const DIMS = { EI: "EI", SN: "SN", TF: "TF", JP: "JP", AT: "AT" };
       // "This or that" items (left/right/leftIs); old agree items still accepted.
       const okQ = q => q && DIMS[q.dim] && (
+        (Array.isArray(q.options) && q.options.length >= 2 && q.options.every(o => o && typeof o.text === "string" && DIMS[q.dim].includes(o.pole) && (o.weight === 1 || o.weight === 2))) ||
         (typeof q.left === "string" && typeof q.right === "string" && DIMS[q.dim].includes(q.leftIs)) ||
         (typeof q.text === "string" && DIMS[q.dim].includes(q.agree)));
       if (cfg.questions.some(q => !okQ(q))) {

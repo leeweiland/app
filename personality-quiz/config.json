@@ -19,284 +19,524 @@
   },
   "questions": [
     {
-      "text": "Your ideal Handstand session:",
-      "left": "Open gym, people around, music up",
-      "right": "A quiet room, just you and the wall",
+      "text": "You walk into the gym for open training. You usually:",
       "dim": "EI",
-      "leftIs": "E"
+      "options": [
+        {
+          "text": "Say hi around the room, then do your own thing",
+          "pole": "E",
+          "weight": 1
+        },
+        {
+          "text": "Find a group and jump into what they're doing",
+          "pole": "E",
+          "weight": 2
+        },
+        {
+          "text": "Put your headphones in and keep to yourself",
+          "pole": "I",
+          "weight": 2
+        },
+        {
+          "text": "Head to your usual spot and get to work",
+          "pole": "I",
+          "weight": 1
+        }
+      ]
     },
     {
       "text": "Learning a windmill, you'd rather:",
-      "left": "Follow a proven step-by-step progression",
-      "right": "Find your own way in and experiment",
       "dim": "SN",
-      "leftIs": "S"
+      "options": [
+        {
+          "text": "Understand the idea behind it, then find your own way",
+          "pole": "N",
+          "weight": 1
+        },
+        {
+          "text": "Experiment with your own entry until something clicks",
+          "pole": "N",
+          "weight": 2
+        },
+        {
+          "text": "Follow the progression, adjusting it to how it feels",
+          "pole": "S",
+          "weight": 1
+        },
+        {
+          "text": "Follow the progression step by step, exactly as written",
+          "pole": "S",
+          "weight": 2
+        }
+      ]
     },
     {
-      "text": "Feedback on your form:",
-      "left": "Straight and blunt, just tell me what's wrong",
-      "right": "Encouraging first, then what to fix",
+      "text": "When you get feedback on your form, you'd rather it be:",
       "dim": "TF",
-      "leftIs": "T"
+      "options": [
+        {
+          "text": "Starting with what's going well",
+          "pole": "F",
+          "weight": 1
+        },
+        {
+          "text": "Clear and specific, with the fix",
+          "pole": "T",
+          "weight": 1
+        },
+        {
+          "text": "Encouraging, so you stay fired up",
+          "pole": "F",
+          "weight": 2
+        },
+        {
+          "text": "Straight up, just tell me what's wrong",
+          "pole": "T",
+          "weight": 2
+        }
+      ]
     },
     {
-      "text": "Your training week is:",
-      "left": "Planned session by session",
-      "right": "Decided once you're warmed up",
+      "text": "Your training week is usually:",
       "dim": "JP",
-      "leftIs": "J"
+      "options": [
+        {
+          "text": "Decided once you're warmed up",
+          "pole": "P",
+          "weight": 2
+        },
+        {
+          "text": "A rough plan you mostly follow",
+          "pole": "J",
+          "weight": 1
+        },
+        {
+          "text": "Planned out day by day",
+          "pole": "J",
+          "weight": 2
+        },
+        {
+          "text": "A few goals, the rest decided on the day",
+          "pole": "P",
+          "weight": 1
+        }
+      ]
     },
     {
-      "text": "When a frog press or a Valdez just isn't working:",
-      "left": "You stay calm, it'll come",
-      "right": "It bugs you until you crack it",
+      "text": "A move that was landing last week isn't landing today. You:",
       "dim": "AT",
-      "leftIs": "A"
+      "options": [
+        {
+          "text": "Figure it's an off day and move on",
+          "pole": "A",
+          "weight": 2
+        },
+        {
+          "text": "Keep at it, a little bothered",
+          "pole": "T",
+          "weight": 1
+        },
+        {
+          "text": "Do a few more and end on a good one",
+          "pole": "A",
+          "weight": 1
+        },
+        {
+          "text": "Keep wondering what changed",
+          "pole": "T",
+          "weight": 2
+        }
+      ]
     },
     {
-      "text": "You finally land a muscle up. First thing you do:",
-      "left": "Watch the clip by yourself first",
-      "right": "Show someone right away",
+      "text": "You just landed a new move for the first time. Next you:",
       "dim": "EI",
-      "leftIs": "I"
+      "options": [
+        {
+          "text": "Do it a few more times quietly to make sure it's real",
+          "pole": "I",
+          "weight": 1
+        },
+        {
+          "text": "Call people over to watch you do it again",
+          "pole": "E",
+          "weight": 2
+        },
+        {
+          "text": "Tell a training partner about it",
+          "pole": "E",
+          "weight": 1
+        },
+        {
+          "text": "Save the clip and watch it later on your own",
+          "pole": "I",
+          "weight": 2
+        }
+      ]
     },
     {
-      "text": "Watching a great kata, you notice:",
-      "left": "The idea behind it and where it could go",
-      "right": "Exactly where the hands, hips and feet land",
+      "text": "Watching someone's kata, the first thing you notice is:",
       "dim": "SN",
-      "leftIs": "N"
+      "options": [
+        {
+          "text": "How clean and controlled each move is",
+          "pole": "S",
+          "weight": 1
+        },
+        {
+          "text": "The flow of the whole thing",
+          "pole": "N",
+          "weight": 1
+        },
+        {
+          "text": "Exactly where their hands and feet land",
+          "pole": "S",
+          "weight": 2
+        },
+        {
+          "text": "Ideas for moves and transitions you could add",
+          "pole": "N",
+          "weight": 2
+        }
+      ]
     },
     {
       "text": "A training partner keeps missing their back lever and gets frustrated. You:",
-      "left": "Check how they're doing first",
-      "right": "Help them figure out what's going wrong",
       "dim": "TF",
-      "leftIs": "F"
+      "options": [
+        {
+          "text": "Point out what they're doing wrong",
+          "pole": "T",
+          "weight": 2
+        },
+        {
+          "text": "Suggest a drill that might fix it",
+          "pole": "T",
+          "weight": 1
+        },
+        {
+          "text": "Tell them it's normal and they're close",
+          "pole": "F",
+          "weight": 1
+        },
+        {
+          "text": "Check how they're doing before anything else",
+          "pole": "F",
+          "weight": 2
+        }
+      ]
     },
     {
-      "text": "Mid-session, a new Freerun move catches your eye:",
-      "left": "You jump on it",
-      "right": "You finish what you planned first",
+      "text": "Mid-session, a new Freerun move catches your eye. You:",
       "dim": "JP",
-      "leftIs": "P"
+      "options": [
+        {
+          "text": "Finish your plan, then try it",
+          "pole": "J",
+          "weight": 1
+        },
+        {
+          "text": "Save it for another day and stick to your plan",
+          "pole": "J",
+          "weight": 2
+        },
+        {
+          "text": "Drop the plan and go for it",
+          "pole": "P",
+          "weight": 2
+        },
+        {
+          "text": "Try it a few times, then go back to your plan",
+          "pole": "P",
+          "weight": 1
+        }
+      ]
     },
     {
-      "text": "Seeing others in class progress faster:",
-      "left": "You notice it, and it pushes you",
-      "right": "You barely think about it",
+      "text": "Someone in class is progressing faster than you. You:",
       "dim": "AT",
-      "leftIs": "T"
+      "options": [
+        {
+          "text": "Notice, but it doesn't change much",
+          "pole": "A",
+          "weight": 1
+        },
+        {
+          "text": "Use it to push harder",
+          "pole": "T",
+          "weight": 1
+        },
+        {
+          "text": "Find it sticks in your head for a while",
+          "pole": "T",
+          "weight": 2
+        },
+        {
+          "text": "Don't really compare",
+          "pole": "A",
+          "weight": 2
+        }
+      ]
     },
     {
-      "text": "Learning a new Freerun line, you'd rather:",
-      "left": "Work it out with a crew, trading ideas",
-      "right": "Walk it alone and plan it in your head",
+      "text": "After a full week of work and training, your ideal night is:",
       "dim": "EI",
-      "leftIs": "E"
+      "options": [
+        {
+          "text": "Time alone doing your own thing",
+          "pole": "I",
+          "weight": 2
+        },
+        {
+          "text": "Out with a big group of friends",
+          "pole": "E",
+          "weight": 2
+        },
+        {
+          "text": "A quiet night in with one or two people",
+          "pole": "I",
+          "weight": 1
+        },
+        {
+          "text": "Something social but low-key",
+          "pole": "E",
+          "weight": 1
+        }
+      ]
     },
     {
-      "text": "The coaching cues that help you most:",
-      "left": "Exact ones, like \"3 sets of 5, hold for 2 seconds\"",
-      "right": "Pictures, like \"stack your body like a tower\"",
+      "text": "When you think about your training, you mostly think about:",
       "dim": "SN",
-      "leftIs": "S"
+      "options": [
+        {
+          "text": "Where it could take you five years from now and beyond",
+          "pole": "N",
+          "weight": 2
+        },
+        {
+          "text": "What you're working on this month",
+          "pole": "S",
+          "weight": 1
+        },
+        {
+          "text": "What you're doing in today's session",
+          "pole": "S",
+          "weight": 2
+        },
+        {
+          "text": "What you could be doing a year from now",
+          "pole": "N",
+          "weight": 1
+        }
+      ]
     },
     {
-      "text": "You choose what to train by:",
-      "left": "What gives you the most measurable progress",
-      "right": "What you love doing",
+      "text": "Two training partners disagree about how to do a move. You:",
       "dim": "TF",
-      "leftIs": "T"
+      "options": [
+        {
+          "text": "Find a way they can both be right",
+          "pole": "F",
+          "weight": 1
+        },
+        {
+          "text": "Test both and see which works better",
+          "pole": "T",
+          "weight": 1
+        },
+        {
+          "text": "Help them settle it so there's no tension",
+          "pole": "F",
+          "weight": 2
+        },
+        {
+          "text": "Figure out which way is actually correct",
+          "pole": "T",
+          "weight": 2
+        }
+      ]
     },
     {
-      "text": "With progressions, you:",
-      "left": "Finish one completely before starting the next move",
-      "right": "Work a few moves at once and see what clicks",
+      "text": "You track your progress on moves like the cat hang or front lever by:",
       "dim": "JP",
-      "leftIs": "J"
+      "options": [
+        {
+          "text": "Feel, plus the odd video",
+          "pole": "P",
+          "weight": 1
+        },
+        {
+          "text": "Logging every rep, hold and date",
+          "pole": "J",
+          "weight": 2
+        },
+        {
+          "text": "Just knowing how it's going",
+          "pole": "P",
+          "weight": 2
+        },
+        {
+          "text": "Noting the big milestones",
+          "pole": "J",
+          "weight": 1
+        }
+      ]
     },
     {
-      "text": "After a bad session:",
-      "left": "You let it go when you leave",
-      "right": "You replay it and figure out what went wrong",
+      "text": "When you land a new move, you mostly:",
       "dim": "AT",
-      "leftIs": "A"
+      "options": [
+        {
+          "text": "Enjoy it, then get back to work",
+          "pole": "A",
+          "weight": 1
+        },
+        {
+          "text": "Enjoy it for a good while",
+          "pole": "A",
+          "weight": 2
+        },
+        {
+          "text": "Start thinking about the next one",
+          "pole": "T",
+          "weight": 1
+        },
+        {
+          "text": "Notice what still wasn't quite right",
+          "pole": "T",
+          "weight": 2
+        }
+      ]
     },
     {
-      "text": "After a long week, you recharge by:",
-      "left": "A quiet day on your own",
-      "right": "Getting out with friends",
+      "text": "When you get an idea for your training, you usually:",
       "dim": "EI",
-      "leftIs": "I"
+      "options": [
+        {
+          "text": "Bounce it off a training partner",
+          "pole": "E",
+          "weight": 1
+        },
+        {
+          "text": "Say it out loud and work it out as you talk",
+          "pole": "E",
+          "weight": 2
+        },
+        {
+          "text": "Write it down and think it over",
+          "pole": "I",
+          "weight": 1
+        },
+        {
+          "text": "Keep it to yourself until it's figured out",
+          "pole": "I",
+          "weight": 2
+        }
+      ]
     },
     {
-      "text": "When you think about your training, you think more about:",
-      "left": "Where it could take you in five years",
-      "right": "What you're working on this week",
+      "text": "Building a dynacombo, you start with:",
       "dim": "SN",
-      "leftIs": "N"
+      "options": [
+        {
+          "text": "Moves you can already do cleanly",
+          "pole": "S",
+          "weight": 2
+        },
+        {
+          "text": "A rough idea of the feel you want",
+          "pole": "N",
+          "weight": 1
+        },
+        {
+          "text": "A standard combo, then swap in one move",
+          "pole": "S",
+          "weight": 1
+        },
+        {
+          "text": "A transition nobody has done before",
+          "pole": "N",
+          "weight": 2
+        }
+      ]
     },
     {
-      "text": "What makes a Cirque flow or a kata great to you:",
-      "left": "The feeling and expression in it",
-      "right": "Clean technique and control",
+      "text": "When you make a big decision, you mostly go by:",
       "dim": "TF",
-      "leftIs": "F"
+      "options": [
+        {
+          "text": "How it will affect the people around you",
+          "pole": "F",
+          "weight": 2
+        },
+        {
+          "text": "A list of pros and cons",
+          "pole": "T",
+          "weight": 1
+        },
+        {
+          "text": "What feels right",
+          "pole": "F",
+          "weight": 1
+        },
+        {
+          "text": "The facts and the numbers",
+          "pole": "T",
+          "weight": 2
+        }
+      ]
     },
     {
-      "text": "Building a dynacombo, you'd rather:",
-      "left": "Make it up on the spot",
-      "right": "Plan it move by move",
+      "text": "When your training plans change at the last minute:",
       "dim": "JP",
-      "leftIs": "P"
+      "options": [
+        {
+          "text": "No problem, you adapt",
+          "pole": "P",
+          "weight": 1
+        },
+        {
+          "text": "You adjust, but you'd rather it didn't happen",
+          "pole": "J",
+          "weight": 1
+        },
+        {
+          "text": "You kind of like it",
+          "pole": "P",
+          "weight": 2
+        },
+        {
+          "text": "It throws you off",
+          "pole": "J",
+          "weight": 2
+        }
+      ]
     },
     {
-      "text": "Your standards for yourself:",
-      "left": "Never quite satisfied, always pushing",
-      "right": "Proud of where you are while you keep pushing",
+      "text": "A coach corrects your technique in front of the class. You:",
       "dim": "AT",
-      "leftIs": "T"
-    },
-    {
-      "text": "At a Powerbatics event where you don't know anyone:",
-      "left": "You're introducing yourself within minutes",
-      "right": "You warm up and let people come to you",
-      "dim": "EI",
-      "leftIs": "E"
-    },
-    {
-      "text": "Across the Powerbatics elements, you're more into:",
-      "left": "Mastering each element on its own",
-      "right": "How they connect, like a Cirque balance feeding your Handstand",
-      "dim": "SN",
-      "leftIs": "S"
-    },
-    {
-      "text": "In a disagreement, you care more about:",
-      "left": "Getting to the right answer",
-      "right": "Keeping things good between you",
-      "dim": "TF",
-      "leftIs": "T"
-    },
-    {
-      "text": "Your progress on moves like the cat hang or front lever:",
-      "left": "Logged: reps, holds and dates",
-      "right": "You just know how it's going",
-      "dim": "JP",
-      "leftIs": "J"
-    },
-    {
-      "text": "Right before trying a backflip in front of people, you feel:",
-      "left": "Steady and sure",
-      "right": "A mix of nerves and adrenaline",
-      "dim": "AT",
-      "leftIs": "A"
-    },
-    {
-      "text": "Stuck on your flare, you'd rather:",
-      "left": "Think it through on your own",
-      "right": "Talk it out with a training partner",
-      "dim": "EI",
-      "leftIs": "I"
-    },
-    {
-      "text": "Once you understand a drill:",
-      "left": "You get bored and want to change it up",
-      "right": "You keep repeating it until it's automatic",
-      "dim": "SN",
-      "leftIs": "N"
-    },
-    {
-      "text": "What keeps you coming back to training:",
-      "left": "The people you train with",
-      "right": "Watching your numbers go up",
-      "dim": "TF",
-      "leftIs": "F"
-    },
-    {
-      "text": "When plans change at the last minute:",
-      "left": "No problem, new plan, let's go",
-      "right": "It throws you off",
-      "dim": "JP",
-      "leftIs": "P"
-    },
-    {
-      "text": "Once you've picked a training plan:",
-      "left": "You keep checking if it's the right one",
-      "right": "You stick with it without second-guessing",
-      "dim": "AT",
-      "leftIs": "T"
-    },
-    {
-      "text": "Your training crew:",
-      "left": "The more people the better",
-      "right": "One or two people you trust",
-      "dim": "EI",
-      "leftIs": "E"
-    },
-    {
-      "text": "You trust:",
-      "left": "What you've felt work in your own body",
-      "right": "A new idea that makes sense, even before you've tried it",
-      "dim": "SN",
-      "leftIs": "S"
-    },
-    {
-      "text": "When you make a decision, you go with:",
-      "left": "Logic and evidence",
-      "right": "What feels right and how it affects people",
-      "dim": "TF",
-      "leftIs": "T"
-    },
-    {
-      "text": "With deadlines, you're usually:",
-      "left": "Done early",
-      "right": "Done in a burst right before",
-      "dim": "JP",
-      "leftIs": "J"
-    },
-    {
-      "text": "Missing a week of training:",
-      "left": "No big deal, you'll pick it back up",
-      "right": "Feels like you lost ground",
-      "dim": "AT",
-      "leftIs": "A"
-    },
-    {
-      "text": "You do your best thinking:",
-      "left": "Quietly, before you say anything",
-      "right": "Out loud, while you talk it through",
-      "dim": "EI",
-      "leftIs": "I"
-    },
-    {
-      "text": "In a dynacombo, you'd rather:",
-      "left": "Invent a transition nobody has done",
-      "right": "Clean up the standard transitions",
-      "dim": "SN",
-      "leftIs": "N"
-    },
-    {
-      "text": "Which would make you prouder:",
-      "left": "Helping a training partner land their first flare",
-      "right": "Landing a move you've chased for a year",
-      "dim": "TF",
-      "leftIs": "F"
-    },
-    {
-      "text": "Following the same program for three months sounds:",
-      "left": "Boxed in",
-      "right": "Steady and reassuring",
-      "dim": "JP",
-      "leftIs": "P"
-    },
-    {
-      "text": "Criticism of your technique:",
-      "left": "Stays with you and fuels you",
-      "right": "You take what's useful and move on",
-      "dim": "AT",
-      "leftIs": "T"
+      "options": [
+        {
+          "text": "Apply it and move on",
+          "pole": "A",
+          "weight": 1
+        },
+        {
+          "text": "Replay it later that day",
+          "pole": "T",
+          "weight": 2
+        },
+        {
+          "text": "Barely think twice about it",
+          "pole": "A",
+          "weight": 2
+        },
+        {
+          "text": "Think about it for the rest of the session",
+          "pole": "T",
+          "weight": 1
+        }
+      ]
     }
   ],
   "archetypes": {
@@ -546,5 +786,5 @@
       "strategy": "<strong>Strengths:</strong> The Strategist fuses mental tenacity with physical ambition. They crave excellence and will outwork anyone to achieve complete mastery.<br><br><strong>Weaknesses:</strong> They may impose impossible standards or ignore their body's signals. Flexibility—both mental and physical—can be an obstacle.<br><br><strong>Best Training Buddies:</strong> The Creator keeps goals aligned, while the Initiator softens their intensity with empathy.<br><br><strong>Strategy:</strong> Use elite-level planning tools and precision metrics. Introduce mind-body practices to balance high-octane work ethic with sustainable growth."
     }
   },
-  "questionsVersion": 4
+  "questionsVersion": 5
 }

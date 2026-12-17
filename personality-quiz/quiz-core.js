@@ -2,7 +2,14 @@
 // trait scales, the 7-circle answer scale, and scoring. Used by the quiz
 // (index.html), the results page and both admin question editors.
 //
-// Question format ("this or that", v4 2026-12-17):
+// Question format (multiple choice, v5 2026-12-17):
+//   { text: "A move that was landing last week isn't landing today:", dim: "AT",
+//     options: [ { text: "...", pole: "A", weight: 2 }, ... ] }
+// Each option is an everyday behavior that leans one way: weight 2 = clearly,
+// 1 = a little. Every question has one of each (2 + 1 per side) so it stays
+// balanced, and no option should read as the "better" person.
+// Older formats below still score.
+// "This or that" (v4):
 //   { text: "Learning a windmill, you'd rather...", left: "...", right: "...",
 //     dim: "EI" | "SN" | "TF" | "JP" | "AT", leftIs: <letter of that trait> }
 // The answer is 7 circles between the two options, so nobody can lean both
@@ -24,10 +31,12 @@
 
   function dimOf(q) { return DIMENSIONS.find(x => x.key === q?.dim); }
   function isBipolar(q) { return q && typeof q.left === 'string' && typeof q.right === 'string'; }
+  function isChoice(q) { return q && Array.isArray(q.options); }
 
   function isValidQuestion(q) {
     const d = dimOf(q);
     if (!d) return false;
+    if (isChoice(q)) return q.options.length >= 2 && q.options.every(o => o && typeof o.text === 'string' && (o.pole === d.a || o.pole === d.b) && (o.weight === 1 || o.weight === 2));
     if (isBipolar(q)) return q.leftIs === d.a || q.leftIs === d.b;
     return typeof q.text === 'string' && (q.agree === d.a || q.agree === d.b); // old agree/disagree item
   }
@@ -44,17 +53,21 @@
       const v = Number(answers[i]);
       if (!Number.isFinite(v)) return;
       const d = dimOf(q);
-      let signed; // + = toward the first letter
-      if (isBipolar(q)) signed = q.leftIs === d.a ? -v : v;
+      let signed, max = 3; // + = toward the first letter
+      if (isChoice(q)) {
+        const o = q.options[v]; if (!o) return;
+        signed = o.pole === d.a ? o.weight : -o.weight;
+        max = 2;
+      } else if (isBipolar(q)) signed = q.leftIs === d.a ? -v : v;
       else signed = q.agree === d.a ? v : -v;
-      sums[d.key] += signed;
+      sums[d.key] += signed / max; // each question counts the same, -1..1
       counts[d.key] += 1;
       if (Math.abs(signed) > Math.abs(strongest[d.key])) strongest[d.key] = signed;
     });
     const traits = {}, letters = {};
     DIMENSIONS.forEach(d => {
       const n = counts[d.key];
-      const pct = n ? 50 + (50 * sums[d.key]) / (3 * n) : 50;
+      const pct = n ? 50 + (50 * sums[d.key]) / n : 50;
       traits[d.key] = Math.round(pct);
       // Exact tie: go with the single strongest answer on that scale.
       const lean = sums[d.key] !== 0 ? sums[d.key] : strongest[d.key];
@@ -71,10 +84,11 @@
     DIMENSIONS.forEach(d => { out[d.key] = { [d.a]: 0, [d.b]: 0 }; });
     (questions || []).forEach(q => {
       if (!isValidQuestion(q)) return;
+      if (isChoice(q)) { q.options.forEach(o => { out[q.dim][o.pole] += o.weight; }); return; }
       out[q.dim][isBipolar(q) ? q.leftIs : q.agree] += 1;
     });
     return out;
   }
 
-  global.PRAQuiz = { DIMENSIONS, SCALE, score, balance, isValidQuestion, isBipolar };
+  global.PRAQuiz = { DIMENSIONS, SCALE, score, balance, isValidQuestion, isBipolar, isChoice };
 })(window);
