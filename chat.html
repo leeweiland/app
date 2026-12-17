@@ -1625,7 +1625,7 @@
           </div>
           <div class="mab-row mab-actions-row">
             <button class="mab-action" id="mabStarBtn" title="Star"></button>
-            <button class="mab-action" id="mabLevelTestBtn" title="Forward to Online Level Tests"></button>
+            <button class="mab-action" id="mabLevelTestBtn" title="Levels"></button>
             <button class="mab-action mab-bug" id="mabBugBtn" title="Send to Claude to fix"></button>
             <button class="mab-action" id="mabCopyBtn" title="Copy"></button>
             <button class="mab-action" id="mabForwardBtn" title="Forward (F)"></button>
@@ -8326,14 +8326,20 @@ document.getElementById('mabStarBtn').onclick = () => {
   else openFavoriteNameModal(m.driveFileId, m.driveFileName);
 };
 let levelTestMessageId = null;
+// Shield on a video (Lee, 2026-12-17): opens the student's profile with their
+// levels, so a passed level test is set right there. (Was: forward the video
+// to the Online Level Tests group.) The student = whoever sent the video; a
+// video staff sent opens the person the thread belongs to.
 document.getElementById('mabLevelTestBtn').onclick = () => {
   const mid = actionBarMessageId;
   clearActionSelection();
   if (!mid) return;
-  levelTestMessageId = mid;
-  document.getElementById('levelTestNoteInput').value = '';
-  document.getElementById('levelTestStatus').textContent = '';
-  openModal('levelTestModal');
+  const m = currentThreadMessages.find(x => x.id === mid);
+  const convo = conversations.find(c => c.id === activeConvoId);
+  const sender = m && convo ? (convo.participants || []).find(p => p.id === m.senderId) : null;
+  if (sender && !['coach', 'admin', 'admin2'].includes(sender.role)) { openLevelsModal(sender); return; }
+  if (m && m.senderId && m.senderId !== me.id && !sender) { openLevelsModal(m.senderId); return; }
+  maybeOpenLevelsModal();
 };
 document.getElementById('levelTestSendBtn').onclick = async () => {
   if (!levelTestMessageId) return;
