@@ -175,7 +175,7 @@
       ]
     },
     {
-      "text": "You have 10 minutes left in your session. You spend it:",
+      "text": "Open gym, no plan for the day. You spend it:",
       "dim": "SN",
       "options": [
         {
@@ -201,28 +201,28 @@
       ]
     },
     {
-      "text": "A training partner keeps missing their Back Lever and gets frustrated. You:",
+      "text": "Choosing which move to learn next, you go by:",
       "dim": "TF",
       "options": [
         {
-          "text": "Point out what they're doing wrong",
-          "pole": "T",
-          "weight": 2
-        },
-        {
-          "text": "Suggest a drill that might fix it",
-          "pole": "T",
-          "weight": 1
-        },
-        {
-          "text": "Tell them it's normal and they're close",
+          "text": "What you would love to land",
           "pole": "F",
           "weight": 1
         },
         {
-          "text": "Check how they're doing before anything else",
+          "text": "What makes the most sense for your progress",
+          "pole": "T",
+          "weight": 2
+        },
+        {
+          "text": "What you could train with your friends",
           "pole": "F",
           "weight": 2
+        },
+        {
+          "text": "What your last test says you are ready for",
+          "pole": "T",
+          "weight": 1
         }
       ]
     },
@@ -361,7 +361,7 @@
       "dim": "JP",
       "options": [
         {
-          "text": "Feel, plus the odd video",
+          "text": "Feel, plus a video here and there",
           "pole": "P",
           "weight": 1
         },
@@ -376,7 +376,7 @@
           "weight": 2
         },
         {
-          "text": "Noting the big milestones",
+          "text": "Filming training blocks and reviewing them",
           "pole": "J",
           "weight": 1
         }
@@ -786,5 +786,5 @@
       "strategy": "<strong>Strengths:</strong> The Strategist fuses mental tenacity with physical ambition. They crave excellence and will outwork anyone to achieve complete mastery.<br><br><strong>Weaknesses:</strong> They may impose impossible standards or ignore their body's signals. Flexibility—both mental and physical—can be an obstacle.<br><br><strong>Best Training Buddies:</strong> The Creator keeps goals aligned, while the Initiator softens their intensity with empathy.<br><br><strong>Strategy:</strong> Use elite-level planning tools and precision metrics. Introduce mind-body practices to balance high-octane work ethic with sustainable growth."
     }
   },
-  "questionsVersion": 7
+  "questionsVersion": 8
 }
