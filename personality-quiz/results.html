@@ -118,7 +118,9 @@ async function main() {
       <h2>Your Traits</h2>
       ${PRAQuiz.DIMENSIONS.map(d => {
         const pa = Math.max(0, Math.min(100, Math.round(myTraits[d.key])));
-        const leanA = pa >= 50;
+        // At exactly 50% the letter came from the tie-break, so follow the code.
+        const codeLetter = (myCode.replace('-', '')[PRAQuiz.DIMENSIONS.indexOf(d)] || '').toUpperCase();
+        const leanA = pa === 50 ? codeLetter === d.a : pa > 50;
         const pct = leanA ? pa : 100 - pa;
         const fill = leanA ? `right:50%;width:${pa - 50}%` : `left:50%;width:${50 - pa}%`;
         return `<div class="trait">

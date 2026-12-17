@@ -19,284 +19,284 @@
   },
   "questions": [
     {
-      "text": "You'd rather work out a new Freerun line with a group feeding off each other than figure it out by yourself.",
+      "text": "Your ideal Handstand session:",
+      "left": "Open gym, people around, music up",
+      "right": "A quiet room, just you and the wall",
       "dim": "EI",
-      "agree": "E"
+      "leftIs": "E"
     },
     {
-      "text": "You'd rather learn a Powermove like a windmill by following a proven step-by-step progression than by finding your own way in.",
+      "text": "Learning a windmill, you'd rather:",
+      "left": "Follow a proven step-by-step progression",
+      "right": "Find your own way in and experiment",
       "dim": "SN",
-      "agree": "S"
+      "leftIs": "S"
     },
     {
-      "text": "You'd rather a coach tell you bluntly what's wrong with your form than soften it.",
+      "text": "Feedback on your form:",
+      "left": "Straight and blunt, just tell me what's wrong",
+      "right": "Encouraging first, then what to fix",
       "dim": "TF",
-      "agree": "T"
+      "leftIs": "T"
     },
     {
-      "text": "You like knowing exactly which elements and moves you'll train each day before the week starts.",
+      "text": "Your training week is:",
+      "left": "Planned session by session",
+      "right": "Decided once you're warmed up",
       "dim": "JP",
-      "agree": "J"
+      "leftIs": "J"
     },
     {
-      "text": "When a new move like a frog press or a Valdez isn't working, you stay calm and keep chipping away.",
+      "text": "When a frog press or a Valdez just isn't working:",
+      "left": "You stay calm, it'll come",
+      "right": "It bugs you until you crack it",
       "dim": "AT",
-      "agree": "A"
+      "leftIs": "A"
     },
     {
-      "text": "Your best Handstand sessions happen when nobody else is around.",
+      "text": "You finally land a muscle up. First thing you do:",
+      "left": "Watch the clip by yourself first",
+      "right": "Show someone right away",
       "dim": "EI",
-      "agree": "I"
+      "leftIs": "I"
     },
     {
-      "text": "You often picture combos and transitions between moves that you've never seen anyone do.",
+      "text": "Watching a great kata, you notice:",
+      "left": "The idea behind it and where it could go",
+      "right": "Exactly where the hands, hips and feet land",
       "dim": "SN",
-      "agree": "N"
+      "leftIs": "N"
     },
     {
-      "text": "You train best when your coach and training partners clearly believe in you.",
+      "text": "A training partner keeps missing their back lever and gets frustrated. You:",
+      "left": "Check how they're doing first",
+      "right": "Help them figure out what's going wrong",
       "dim": "TF",
-      "agree": "F"
+      "leftIs": "F"
     },
     {
-      "text": "You often decide what to train once you're warmed up and see how you feel.",
+      "text": "Mid-session, a new Freerun move catches your eye:",
+      "left": "You jump on it",
+      "right": "You finish what you planned first",
       "dim": "JP",
-      "agree": "P"
+      "leftIs": "P"
     },
     {
-      "text": "You often worry that you're progressing slower than other people.",
+      "text": "Seeing others in class progress faster:",
+      "left": "You notice it, and it pushes you",
+      "right": "You barely think about it",
       "dim": "AT",
-      "agree": "T"
+      "leftIs": "T"
     },
     {
-      "text": "Training in a packed, loud gym gives you more energy, not less.",
+      "text": "Learning a new Freerun line, you'd rather:",
+      "left": "Work it out with a crew, trading ideas",
+      "right": "Walk it alone and plan it in your head",
       "dim": "EI",
-      "agree": "E"
+      "leftIs": "E"
     },
     {
-      "text": "You pay more attention to what your body is doing right now, like hand position and hip angle, than to what the move could become.",
+      "text": "The coaching cues that help you most:",
+      "left": "Exact ones, like \"3 sets of 5, hold for 2 seconds\"",
+      "right": "Pictures, like \"stack your body like a tower\"",
       "dim": "SN",
-      "agree": "S"
+      "leftIs": "S"
     },
     {
-      "text": "When a training partner is frustrated, your first instinct is to fix the problem rather than comfort them.",
+      "text": "You choose what to train by:",
+      "left": "What gives you the most measurable progress",
+      "right": "What you love doing",
       "dim": "TF",
-      "agree": "T"
+      "leftIs": "T"
     },
     {
-      "text": "You finish one progression completely before starting on a new move.",
+      "text": "With progressions, you:",
+      "left": "Finish one completely before starting the next move",
+      "right": "Work a few moves at once and see what clicks",
       "dim": "JP",
-      "agree": "J"
+      "leftIs": "J"
     },
     {
-      "text": "You rarely second-guess a decision once you've made it.",
+      "text": "After a bad session:",
+      "left": "You let it go when you leave",
+      "right": "You replay it and figure out what went wrong",
       "dim": "AT",
-      "agree": "A"
+      "leftIs": "A"
     },
     {
-      "text": "After a busy social day, you need time alone to recharge.",
+      "text": "After a long week, you recharge by:",
+      "left": "A quiet day on your own",
+      "right": "Getting out with friends",
       "dim": "EI",
-      "agree": "I"
+      "leftIs": "I"
     },
     {
-      "text": "You think more about where your training could take you years from now than about today's session.",
+      "text": "When you think about your training, you think more about:",
+      "left": "Where it could take you in five years",
+      "right": "What you're working on this week",
       "dim": "SN",
-      "agree": "N"
+      "leftIs": "N"
     },
     {
-      "text": "Seeing a training partner finally land a move means as much to you as landing your own.",
+      "text": "What makes a Cirque flow or a kata great to you:",
+      "left": "The feeling and expression in it",
+      "right": "Clean technique and control",
       "dim": "TF",
-      "agree": "F"
+      "leftIs": "F"
     },
     {
-      "text": "Mid-session you'll happily switch from Handstand to Freerun if something catches your interest.",
+      "text": "Building a dynacombo, you'd rather:",
+      "left": "Make it up on the spot",
+      "right": "Plan it move by move",
       "dim": "JP",
-      "agree": "P"
+      "leftIs": "P"
     },
     {
-      "text": "A bad session can ruin your mood for the rest of the day.",
+      "text": "Your standards for yourself:",
+      "left": "Never quite satisfied, always pushing",
+      "right": "Proud of where you are while you keep pushing",
       "dim": "AT",
-      "agree": "T"
+      "leftIs": "T"
     },
     {
-      "text": "When you finally land a move like a muscle up or a windmill, your first instinct is to show someone.",
+      "text": "At a Powerbatics event where you don't know anyone:",
+      "left": "You're introducing yourself within minutes",
+      "right": "You warm up and let people come to you",
       "dim": "EI",
-      "agree": "E"
+      "leftIs": "E"
     },
     {
-      "text": "You like instructions that are concrete and exact, like \"3 sets of 5 with a 2-second hold.\"",
+      "text": "Across the Powerbatics elements, you're more into:",
+      "left": "Mastering each element on its own",
+      "right": "How they connect, like a Cirque balance feeding your Handstand",
       "dim": "SN",
-      "agree": "S"
+      "leftIs": "S"
     },
     {
-      "text": "You choose what to train by what gives the most measurable progress, not by what you enjoy most.",
+      "text": "In a disagreement, you care more about:",
+      "left": "Getting to the right answer",
+      "right": "Keeping things good between you",
       "dim": "TF",
-      "agree": "T"
+      "leftIs": "T"
     },
     {
-      "text": "You get things done well before the deadline.",
+      "text": "Your progress on moves like the cat hang or front lever:",
+      "left": "Logged: reps, holds and dates",
+      "right": "You just know how it's going",
       "dim": "JP",
-      "agree": "J"
+      "leftIs": "J"
     },
     {
-      "text": "You don't spend much time comparing your progress to anyone else's.",
+      "text": "Right before trying a backflip in front of people, you feel:",
+      "left": "Steady and sure",
+      "right": "A mix of nerves and adrenaline",
       "dim": "AT",
-      "agree": "A"
+      "leftIs": "A"
     },
     {
-      "text": "You'd rather film yourself and review it alone than ask a group for feedback.",
+      "text": "Stuck on your flare, you'd rather:",
+      "left": "Think it through on your own",
+      "right": "Talk it out with a training partner",
       "dim": "EI",
-      "agree": "I"
+      "leftIs": "I"
     },
     {
-      "text": "You like spotting hidden connections, like how a Cirque balance helps your Handstand or how a cat hang feeds your Ninja Strength.",
+      "text": "Once you understand a drill:",
+      "left": "You get bored and want to change it up",
+      "right": "You keep repeating it until it's automatic",
       "dim": "SN",
-      "agree": "N"
+      "leftIs": "N"
     },
     {
-      "text": "To you, the feeling and expression in a Cirque flow or a kata matter more than the numbers.",
+      "text": "What keeps you coming back to training:",
+      "left": "The people you train with",
+      "right": "Watching your numbers go up",
       "dim": "TF",
-      "agree": "F"
+      "leftIs": "F"
     },
     {
-      "text": "You'd rather keep your options open than commit to a fixed schedule.",
+      "text": "When plans change at the last minute:",
+      "left": "No problem, new plan, let's go",
+      "right": "It throws you off",
       "dim": "JP",
-      "agree": "P"
+      "leftIs": "P"
     },
     {
-      "text": "You often replay mistakes in your head long after they happen.",
+      "text": "Once you've picked a training plan:",
+      "left": "You keep checking if it's the right one",
+      "right": "You stick with it without second-guessing",
       "dim": "AT",
-      "agree": "T"
+      "leftIs": "T"
     },
     {
-      "text": "You'd pick a weekend at a lively event full of people over a quiet one at home.",
+      "text": "Your training crew:",
+      "left": "The more people the better",
+      "right": "One or two people you trust",
       "dim": "EI",
-      "agree": "E"
+      "leftIs": "E"
     },
     {
-      "text": "You're more interested in how something works in practice than in the theory behind it.",
+      "text": "You trust:",
+      "left": "What you've felt work in your own body",
+      "right": "A new idea that makes sense, even before you've tried it",
       "dim": "SN",
-      "agree": "S"
+      "leftIs": "S"
     },
     {
-      "text": "You make decisions based on logic and evidence more than on how people will feel about them.",
+      "text": "When you make a decision, you go with:",
+      "left": "Logic and evidence",
+      "right": "What feels right and how it affects people",
       "dim": "TF",
-      "agree": "T"
+      "leftIs": "T"
     },
     {
-      "text": "You track your reps, holds and progress in a log or notes.",
+      "text": "With deadlines, you're usually:",
+      "left": "Done early",
+      "right": "Done in a burst right before",
       "dim": "JP",
-      "agree": "J"
+      "leftIs": "J"
     },
     {
-      "text": "Missing a few sessions doesn't shake your confidence in your abilities.",
+      "text": "Missing a week of training:",
+      "left": "No big deal, you'll pick it back up",
+      "right": "Feels like you lost ground",
       "dim": "AT",
-      "agree": "A"
+      "leftIs": "A"
     },
     {
-      "text": "You usually wait for others to start a conversation.",
+      "text": "You do your best thinking:",
+      "left": "Quietly, before you say anything",
+      "right": "Out loud, while you talk it through",
       "dim": "EI",
-      "agree": "I"
+      "leftIs": "I"
     },
     {
-      "text": "You enjoy conversations about abstract ideas, theories and \"what if\" questions.",
+      "text": "In a dynacombo, you'd rather:",
+      "left": "Invent a transition nobody has done",
+      "right": "Clean up the standard transitions",
       "dim": "SN",
-      "agree": "N"
+      "leftIs": "N"
     },
     {
-      "text": "You can usually tell how someone is feeling without them saying it.",
+      "text": "Which would make you prouder:",
+      "left": "Helping a training partner land their first flare",
+      "right": "Landing a move you've chased for a year",
       "dim": "TF",
-      "agree": "F"
+      "leftIs": "F"
     },
     {
-      "text": "You tend to get a lot done in bursts, often right before a deadline.",
+      "text": "Following the same program for three months sounds:",
+      "left": "Boxed in",
+      "right": "Steady and reassuring",
       "dim": "JP",
-      "agree": "P"
+      "leftIs": "P"
     },
     {
-      "text": "You feel like you have to keep improving to feel good about yourself.",
+      "text": "Criticism of your technique:",
+      "left": "Stays with you and fuels you",
+      "right": "You take what's useful and move on",
       "dim": "AT",
-      "agree": "T"
-    },
-    {
-      "text": "In a class where you don't know anyone, you're talking to the people around you within a few minutes.",
-      "dim": "EI",
-      "agree": "E"
-    },
-    {
-      "text": "You trust methods with a long track record more than new, untested ideas.",
-      "dim": "SN",
-      "agree": "S"
-    },
-    {
-      "text": "Being correct matters more to you than avoiding an argument.",
-      "dim": "TF",
-      "agree": "T"
-    },
-    {
-      "text": "Last-minute changes to your plans stress you out.",
-      "dim": "JP",
-      "agree": "J"
-    },
-    {
-      "text": "You'd rather drill a new move in private until it's ready before anyone sees it.",
-      "dim": "EI",
-      "agree": "I"
-    },
-    {
-      "text": "Once you understand the idea behind a drill, repeating it starts to bore you.",
-      "dim": "SN",
-      "agree": "N"
-    },
-    {
-      "text": "When you make a decision, you think first about how it will affect the people involved.",
-      "dim": "TF",
-      "agree": "F"
-    },
-    {
-      "text": "Following the same program for months would feel confining.",
-      "dim": "JP",
-      "agree": "P"
-    },
-    {
-      "text": "When you're stuck on a skill, you'd rather talk it through out loud with a training partner than think it over on your own.",
-      "dim": "EI",
-      "agree": "E"
-    },
-    {
-      "text": "You'd rather perfect the standard version of a move than invent your own variation.",
-      "dim": "SN",
-      "agree": "S"
-    },
-    {
-      "text": "You judge a move like a back lever by how clean and efficient it is more than by how it looks or feels.",
-      "dim": "TF",
-      "agree": "T"
-    },
-    {
-      "text": "You like to have a clear plan before you try something new.",
-      "dim": "JP",
-      "agree": "J"
-    },
-    {
-      "text": "You prefer one or two close training partners over a big crew.",
-      "dim": "EI",
-      "agree": "I"
-    },
-    {
-      "text": "You often get lost in your own thoughts and miss what's going on around you.",
-      "dim": "SN",
-      "agree": "N"
-    },
-    {
-      "text": "You'd cut your own session short to help a friend who's having a hard time.",
-      "dim": "TF",
-      "agree": "F"
-    },
-    {
-      "text": "You'd rather make up a dynacombo on the spot than plan it out move by move.",
-      "dim": "JP",
-      "agree": "P"
+      "leftIs": "T"
     }
   ],
   "archetypes": {
@@ -546,5 +546,5 @@
       "strategy": "<strong>Strengths:</strong> The Strategist fuses mental tenacity with physical ambition. They crave excellence and will outwork anyone to achieve complete mastery.<br><br><strong>Weaknesses:</strong> They may impose impossible standards or ignore their body's signals. Flexibility—both mental and physical—can be an obstacle.<br><br><strong>Best Training Buddies:</strong> The Creator keeps goals aligned, while the Initiator softens their intensity with empathy.<br><br><strong>Strategy:</strong> Use elite-level planning tools and precision metrics. Introduce mind-body practices to balance high-octane work ethic with sustainable growth."
     }
   },
-  "questionsVersion": 3
+  "questionsVersion": 4
 }

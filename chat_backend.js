@@ -8389,8 +8389,12 @@ export async function handleChatRequest(req, res, url) {
       const cfg = await readJsonBody(req);
       if (!cfg.settings || !Array.isArray(cfg.questions) || !cfg.archetypes) return sendJson(res, 400, { error: "invalid config shape" });
       const DIMS = { EI: "EI", SN: "SN", TF: "TF", JP: "JP", AT: "AT" };
-      if (cfg.questions.some(q => !q || typeof q.text !== "string" || !DIMS[q.dim] || !DIMS[q.dim].includes(q.agree))) {
-        return sendJson(res, 400, { error: "each question needs text, a trait (EI/SN/TF/JP/AT) and which letter agreeing points to" });
+      // "This or that" items (left/right/leftIs); old agree items still accepted.
+      const okQ = q => q && DIMS[q.dim] && (
+        (typeof q.left === "string" && typeof q.right === "string" && DIMS[q.dim].includes(q.leftIs)) ||
+        (typeof q.text === "string" && DIMS[q.dim].includes(q.agree)));
+      if (cfg.questions.some(q => !okQ(q))) {
+        return sendJson(res, 400, { error: "each question needs both options, a trait (EI/SN/TF/JP/AT) and which letter the left option is" });
       }
       writeJson(PERSONALITY_CONFIG_FILE, cfg);
       return sendJson(res, 200, { ok: true });

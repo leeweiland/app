@@ -1,12 +1,15 @@
 // Shared Training Personality quiz logic: the five 16Personalities-style
-// trait scales, the 7-point answer scale, and scoring. Used by the quiz
+// trait scales, the 7-circle answer scale, and scoring. Used by the quiz
 // (index.html), the results page and both admin question editors.
 //
-// Question format in config.json:
-//   { text: "...", dim: "EI" | "SN" | "TF" | "JP" | "AT", agree: <letter> }
-// `agree` is the pole that agreeing with the statement points to. Keep each
-// trait balanced (same number of questions keyed to each pole) or results
-// drift toward one side -- the admin editor shows the balance.
+// Question format ("this or that", v4 2026-12-17):
+//   { text: "Learning a windmill, you'd rather...", left: "...", right: "...",
+//     dim: "EI" | "SN" | "TF" | "JP" | "AT", leftIs: <letter of that trait> }
+// The answer is 7 circles between the two options, so nobody can lean both
+// ways on one question. The old agree/disagree format let people who agree
+// with most statements cancel themselves out to ~50% on every trait.
+// Keep each trait balanced (same number of questions with each pole on the
+// left) so clicking down one side doesn't produce a type.
 (function (global) {
   const DIMENSIONS = [
     { key: 'EI', name: 'Mind',     a: 'E', b: 'I', aName: 'Extraverted', bName: 'Introverted' },
@@ -16,23 +19,21 @@
     { key: 'AT', name: 'Identity', a: 'A', b: 'T', aName: 'Assertive',   bName: 'Turbulent' },
   ];
 
-  // Strongest agree first, like 16Personalities' 7-circle scale.
-  const SCALE = [
-    { label: 'Strongly agree', value: 3 },
-    { label: 'Agree', value: 2 },
-    { label: 'Slightly agree', value: 1 },
-    { label: 'Neutral', value: 0 },
-    { label: 'Slightly disagree', value: -1 },
-    { label: 'Disagree', value: -2 },
-    { label: 'Strongly disagree', value: -3 },
-  ];
+  // Left to right: strongly the left option ... strongly the right option.
+  const SCALE = [-3, -2, -1, 0, 1, 2, 3];
+
+  function dimOf(q) { return DIMENSIONS.find(x => x.key === q?.dim); }
+  function isBipolar(q) { return q && typeof q.left === 'string' && typeof q.right === 'string'; }
 
   function isValidQuestion(q) {
-    const d = DIMENSIONS.find(x => x.key === q?.dim);
-    return !!(d && (q.agree === d.a || q.agree === d.b) && typeof q.text === 'string');
+    const d = dimOf(q);
+    if (!d) return false;
+    if (isBipolar(q)) return q.leftIs === d.a || q.leftIs === d.b;
+    return typeof q.text === 'string' && (q.agree === d.a || q.agree === d.b); // old agree/disagree item
   }
 
-  // answers[i] is a SCALE value (-3..3) for questions[i].
+  // answers[i] is -3..3 for questions[i] (negative = toward the left option;
+  // for an old agree item, positive = agree).
   // Returns { mbti: "INTJ", identity: "A", code: "INTJ-A",
   //           traits: { EI: 38, ... } }  -- traits = % toward the FIRST letter.
   function score(questions, answers) {
@@ -42,8 +43,10 @@
       if (!isValidQuestion(q)) return;
       const v = Number(answers[i]);
       if (!Number.isFinite(v)) return;
-      const d = DIMENSIONS.find(x => x.key === q.dim);
-      const signed = q.agree === d.a ? v : -v; // + = toward first letter
+      const d = dimOf(q);
+      let signed; // + = toward the first letter
+      if (isBipolar(q)) signed = q.leftIs === d.a ? -v : v;
+      else signed = q.agree === d.a ? v : -v;
       sums[d.key] += signed;
       counts[d.key] += 1;
       if (Math.abs(signed) > Math.abs(strongest[d.key])) strongest[d.key] = signed;
@@ -61,13 +64,17 @@
     return { mbti, identity: letters.AT, code: mbti + '-' + letters.AT, traits };
   }
 
-  // Per-trait balance for the admin editors: { EI: { E: 4, I: 4 }, ... }
+  // Per-trait balance for the admin editors: how many questions put each
+  // pole on the LEFT (old agree items count by the pole agreeing points to).
   function balance(questions) {
     const out = {};
     DIMENSIONS.forEach(d => { out[d.key] = { [d.a]: 0, [d.b]: 0 }; });
-    (questions || []).forEach(q => { if (isValidQuestion(q)) out[q.dim][q.agree] += 1; });
+    (questions || []).forEach(q => {
+      if (!isValidQuestion(q)) return;
+      out[q.dim][isBipolar(q) ? q.leftIs : q.agree] += 1;
+    });
     return out;
   }
 
-  global.PRAQuiz = { DIMENSIONS, SCALE, score, balance, isValidQuestion };
+  global.PRAQuiz = { DIMENSIONS, SCALE, score, balance, isValidQuestion, isBipolar };
 })(window);
