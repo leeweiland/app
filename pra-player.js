@@ -526,6 +526,9 @@
     lastUp = { v: p.v, moved: p.moved, t: Date.now() };
   };
   let lastUp = null;
+  // While a 2x / rewind hold runs, a moving finger must not scroll the page:
+  // the browser would cancel the press (pointercancel) and end the hold.
+  window.addEventListener('touchmove', (e) => { if (press && press.v._pp2x) e.preventDefault(); }, { passive: false, capture: true });
   window.addEventListener('pointerup', endPress, true);
   window.addEventListener('pointercancel', endPress, true);
   // A long press on the right side is the 2x hold, not the phone's menu or
