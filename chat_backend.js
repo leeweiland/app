@@ -5522,8 +5522,17 @@ function crmFetch(path, opts = {}) {
 // resume / reconnect date until they're taken off hold (no longer ON HOLD
 // in the CRM). Staff only, cached 2 minutes like the enrolled list.
 let crmHoldCache = null; // { at, holds }
-async function crmOnHoldContacts() {
-  if (crmHoldCache && Date.now() - crmHoldCache.at < 2 * 60 * 1000) return crmHoldCache.holds;
+// One CRM pull at a time: every caller while a refresh is running shares it.
+// Without this, each request that found the cache stale started its own full
+// paged pull -- ~1,000 CRM requests in 15s, which stalled the CRM Inbox
+// (2026-12-16).
+let crmHoldInFlight = null;
+function crmOnHoldContacts() {
+  if (crmHoldCache && Date.now() - crmHoldCache.at < 2 * 60 * 1000) return Promise.resolve(crmHoldCache.holds);
+  if (!crmHoldInFlight) crmHoldInFlight = crmOnHoldContactsPull().finally(() => { crmHoldInFlight = null; });
+  return crmHoldInFlight;
+}
+async function crmOnHoldContactsPull() {
   const all = [];
   for (let offset = 0; offset < 5000; offset += 200) {
     const r = await crmFetch(`/api/contacts?status=${encodeURIComponent("ON HOLD")}&limit=200&offset=${offset}`);
@@ -5549,8 +5558,13 @@ function holdForStudent(student, viewer, holds) {
   return { level: "yellow", kind: h.kind, date: new Date(h.ms).toISOString().slice(0, 10) };
 }
 let crmEnrolledCache = null; // { at, contacts }
-async function crmEnrolledContacts(fresh = false) {
-  if (!fresh && crmEnrolledCache && Date.now() - crmEnrolledCache.at < 2 * 60 * 1000) return crmEnrolledCache.contacts;
+let crmEnrolledInFlight = null;
+function crmEnrolledContacts(fresh = false) {
+  if (!fresh && crmEnrolledCache && Date.now() - crmEnrolledCache.at < 2 * 60 * 1000) return Promise.resolve(crmEnrolledCache.contacts);
+  if (!crmEnrolledInFlight) crmEnrolledInFlight = crmEnrolledContactsPull().finally(() => { crmEnrolledInFlight = null; });
+  return crmEnrolledInFlight;
+}
+async function crmEnrolledContactsPull() {
   const all = [];
   for (let offset = 0; offset < 10000; offset += 200) {
     const r = await crmFetch(`/api/contacts?status=ENROLLED&limit=200&offset=${offset}`);
