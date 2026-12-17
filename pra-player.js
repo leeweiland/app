@@ -58,6 +58,16 @@
     .pp-sound { position: absolute; z-index: 5; width: 32px; height: 32px; border-radius: 50%; border: none; padding: 0; background: rgba(0,0,0,.55); color: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: opacity .3s; -webkit-tap-highlight-color: transparent; }
     .pp-sound svg { width: 17px; height: 17px; display: block; pointer-events: none; }
     .pp-idle { opacity: 0 !important; pointer-events: none !important; }
+    .pp-exp, .pp-rot { position: absolute; z-index: 5; width: 32px; height: 32px; border-radius: 50%; border: none; padding: 0; background: rgba(0,0,0,.55); color: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: opacity .3s; -webkit-tap-highlight-color: transparent; }
+    .pp-exp:hover, .pp-rot:hover, .pp-sound:hover { background: rgba(0,0,0,.75); }
+    .pp-exp svg, .pp-rot svg { width: 17px; height: 17px; display: block; pointer-events: none; }
+    /* Expanded: the player over the whole screen (real fullscreen where the
+       phone allows it), turns with the phone. */
+    .pp-fs { position: fixed; inset: 0; z-index: 2147482000; background: #000; box-sizing: border-box; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); overscroll-behavior: contain; touch-action: none; }
+    .pp-fs > video { display: block !important; position: static !important; width: 100% !important; height: 100% !important; max-width: none !important; max-height: none !important; margin: 0 !important; border-radius: 0 !important; object-fit: contain !important; background: #000 !important; transform: none !important; }
+    .pp-fs > .pp-exp, .pp-fs > .pp-rot, .pp-fs > .pp-speed, .pp-fs > .pp-sound { width: 40px; height: 40px; }
+    .pp-fs > .pp-speed { width: auto; min-width: 46px; height: 40px; line-height: 40px; font-size: 14px; }
+    html.pp-fs-on, html.pp-fs-on body { overflow: hidden !important; }
     .pp-menu { position: fixed; z-index: 2147483000; display: flex; flex-direction: column; background: rgba(10,12,16,.96); border: 1px solid rgba(255,255,255,.2); border-radius: 10px; padding: 4px; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
     .pp-menu button { background: none; border: 0; color: #fff; font: 600 14px/1.2 system-ui, sans-serif; padding: 8px 18px; text-align: left; border-radius: 6px; cursor: pointer; }
     .pp-menu button:hover, .pp-menu button.on { background: #009bff; }
@@ -77,6 +87,9 @@
 
   const SOUND_ON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
   const SOUND_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor"/><path d="m22 9-6 6M16 9l6 6"/></svg>';
+  const EXPAND = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
+  const COLLAPSE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>';
+  const ROTATE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="3" width="10" height="18" rx="2" transform="rotate(-90 12 12)"/><path d="M3 8a9 9 0 0 1 5-5M6 3.5 8 3l.5 2"/></svg>';
   const PLAY = '<svg viewBox="0 0 20 20"><path d="M6 3.5v13l11-6.5z" fill="#fff"/></svg>';
   const PAUSE = '<svg viewBox="0 0 20 20"><rect x="4.5" y="3.5" width="4" height="13" rx="1" fill="#fff"/><rect x="11.5" y="3.5" width="4" height="13" rx="1" fill="#fff"/></svg>';
 
@@ -104,9 +117,11 @@
     speed.type = 'button'; speed.className = 'pp-speed'; speed.title = 'Playback speed';
     let snd = null;
     if (sound) { snd = document.createElement('button'); snd.type = 'button'; snd.className = 'pp-sound'; }
-    v.after(bar, speed, ...(snd ? [snd] : []));
-    v._pp = { bar, speed, snd, sound };
-    bar._v = speed._v = v; if (snd) snd._v = v;
+    const exp = document.createElement('button');
+    exp.type = 'button'; exp.className = 'pp-exp'; exp.title = 'Full screen'; exp.innerHTML = EXPAND;
+    v.after(bar, speed, ...(snd ? [snd] : []), exp);
+    v._pp = { bar, speed, snd, sound, exp };
+    bar._v = speed._v = exp._v = v; if (snd) snd._v = v;
     try { new ResizeObserver(() => place(v)).observe(v); } catch {}
     place(v); sync(v); syncSound(v); speedLabel(v);
   }
@@ -115,12 +130,15 @@
     if (!p) return;
     const W = v.offsetWidth, H = v.offsetHeight, L = v.offsetLeft, T = v.offsetTop;
     const off = !W || !H || getComputedStyle(v).display === 'none';
-    [p.bar, p.speed, p.snd].forEach(el => { if (el) el.style.display = off ? 'none' : ''; });
+    [p.bar, p.speed, p.snd, p.exp, p.rot].forEach(el => { if (el) el.style.display = off ? 'none' : ''; });
     if (off) return;
-    Object.assign(p.bar.style, { left: (L + 8) + 'px', top: (T + H - 36) + 'px', width: Math.max(0, W - 16) + 'px' });
-    const x0 = L + 8;
-    if (p.snd) Object.assign(p.snd.style, { left: x0 + 'px', top: (T + 8) + 'px' });
-    Object.assign(p.speed.style, { left: (p.snd ? x0 + 38 : x0) + 'px', top: (T + 8) + 'px' });
+    const big = !!p.fs, bs = big ? 40 : 32, pad = big ? 12 : 8;
+    Object.assign(p.exp.style, { left: (L + W - pad - bs) + 'px', top: (T + pad) + 'px' });
+    if (p.rot) Object.assign(p.rot.style, { left: (L + W - pad - bs * 2 - 8) + 'px', top: (T + pad) + 'px' });
+    Object.assign(p.bar.style, { left: (L + pad) + 'px', top: (T + H - 28 - pad) + 'px', width: Math.max(0, W - pad * 2) + 'px' });
+    const x0 = L + pad;
+    if (p.snd) Object.assign(p.snd.style, { left: x0 + 'px', top: (T + pad) + 'px' });
+    Object.assign(p.speed.style, { left: (p.snd ? x0 + bs + 6 : x0) + 'px', top: (T + pad) + 'px' });
     p.speed.style.display = W < 140 ? 'none' : '';
   }
   function sync(v) {
@@ -138,7 +156,7 @@
     b.title = m ? 'Turn sound on' : 'Mute';
   }
   // Bar + buttons fade 2s into playback, come back on pause / touch / mouse.
-  function overlays(v) { const p = v._pp; return p ? [p.bar, p.speed, p.snd].filter(Boolean) : []; }
+  function overlays(v) { const p = v._pp; return p ? [p.bar, p.speed, p.snd, p.exp, p.rot].filter(Boolean) : []; }
   function show(v) {
     const p = v._pp;
     if (!p) return;
@@ -272,12 +290,101 @@
   if (document.body) scan(document.body); else document.addEventListener('DOMContentLoaded', () => scan(document.body));
   addEventListener('resize', () => document.querySelectorAll('video[data-pra-player]').forEach(place));
 
-  // ── Buttons (speed, sound) ──
+  // ── Expand: the video over the whole screen with this same player. Real
+  //    fullscreen where the phone allows it (Android, computers); on iPhone
+  //    a black layer over everything. Turning the phone turns the video; the
+  //    rotate button (where the phone lets a page lock it) flips it too.
+  //    Collapse button / back button / Esc puts it back where it was. ──
+  const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+  const canLock = () => !!(screen.orientation && screen.orientation.lock);
+  const isLand = () => (screen.orientation && screen.orientation.type) ? screen.orientation.type.startsWith('landscape') : innerWidth > innerHeight;
+  let fsV = null;
+  function expand(v) {
+    const p = v._pp;
+    if (!p || p.fs) return;
+    if (fsV) collapse(fsV);
+    const ph = document.createElement('div');
+    ph.className = 'pp-ph';
+    ph.style.cssText = `width:${v.offsetWidth}px;height:${v.offsetHeight}px;max-width:100%;`;
+    const layer = document.createElement('div');
+    layer.className = 'pp-fs';
+    v.before(ph);
+    document.body.appendChild(layer);
+    const wasPlaying = !v.paused;
+    layer.append(v, ...overlays(v));
+    if (wasPlaying && v.paused) v.play().catch(() => {});
+    p.fs = { ph, layer };
+    fsV = v;
+    p.exp.innerHTML = COLLAPSE; p.exp.title = 'Exit full screen';
+    document.documentElement.classList.add('pp-fs-on');
+    const req = layer.requestFullscreen || layer.webkitRequestFullscreen;
+    const after = () => {
+      if (fsV !== v || !canLock()) return;
+      if (!p.rot) {
+        const rot = document.createElement('button');
+        rot.type = 'button'; rot.className = 'pp-rot'; rot.title = 'Turn sideways'; rot.innerHTML = ROTATE; rot._v = v;
+        p.rot = rot;
+      }
+      layer.appendChild(p.rot);
+      place(v);
+    };
+    if (req) { try { const r = req.call(layer, { navigationUI: 'hide' }); if (r && r.then) r.then(after, () => {}); else after(); } catch {} }
+    if (window.PRABack) try { PRABack.push('pp-fs', () => collapse(v, true)); } catch {}
+    place(v); show(v);
+    requestAnimationFrame(() => place(v));
+  }
+  function collapse(v, fromBack) {
+    const p = v && v._pp;
+    if (!p || !p.fs) return;
+    const { ph, layer } = p.fs;
+    p.fs = null;
+    if (fsV === v) fsV = null;
+    try { screen.orientation && screen.orientation.unlock && screen.orientation.unlock(); } catch {}
+    if (fsEl()) { try { const r = (document.exitFullscreen || document.webkitExitFullscreen).call(document); if (r && r.catch) r.catch(() => {}); } catch {} }
+    const wasPlaying = !v.paused;
+    if (p.rot) p.rot.remove();
+    ph.replaceWith(v);
+    v.after(...overlays(v).filter(el => el !== p.rot));
+    if (wasPlaying && v.paused) v.play().catch(() => {});
+    layer.remove();
+    p.exp.innerHTML = EXPAND; p.exp.title = 'Full screen';
+    document.documentElement.classList.remove('pp-fs-on');
+    if (!fromBack && window.PRABack) try { PRABack.closed('pp-fs'); } catch {}
+    place(v); show(v);
+    setTimeout(() => place(v), 300);
+  }
+  function rotate(v) {
+    if (!canLock()) return;
+    const want = isLand() ? 'portrait' : 'landscape';
+    try { const r = screen.orientation.lock(want); if (r && r.catch) r.catch(() => {}); } catch {}
+    show(v);
+  }
+  // Left real fullscreen some other way (Android back gesture, Esc): put it back.
+  const onFsChange = () => {
+    const f = fsV && fsV._pp.fs;
+    if (!f) return;
+    if (fsEl()) f.real = true;
+    else if (f.real) collapse(fsV);
+  };
+  document.addEventListener('fullscreenchange', onFsChange);
+  document.addEventListener('webkitfullscreenchange', onFsChange);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && fsV && !fsEl()) collapse(fsV); });
+  addEventListener('orientationchange', () => { if (fsV) setTimeout(() => place(fsV), 250); });
+
+  // ── Buttons (speed, sound, expand, rotate) ──
   document.addEventListener('click', (e) => {
     const sp = e.target.closest && e.target.closest('.pp-speed');
     if (sp) {
       e.preventDefault(); e.stopPropagation();
       if (document.querySelector('.pp-menu')) closeMenu(); else openMenu(sp);
+      return;
+    }
+    const ex = e.target.closest && e.target.closest('.pp-exp, .pp-rot');
+    if (ex) {
+      e.preventDefault(); e.stopPropagation();
+      const v = ex._v;
+      if (ex.classList.contains('pp-rot')) rotate(v);
+      else if (v._pp.fs) collapse(v); else expand(v);
       return;
     }
     const sd = e.target.closest && e.target.closest('.pp-sound');
@@ -292,7 +399,7 @@
     }
     if (!(e.target.closest && e.target.closest('.pp-menu'))) closeMenu();
   }, true);
-  document.addEventListener('pointerdown', (e) => { if (e.target.closest && e.target.closest('.pp-speed, .pp-sound, .pp-menu')) e.stopPropagation(); }, true);
+  document.addEventListener('pointerdown', (e) => { if (e.target.closest && e.target.closest('.pp-speed, .pp-sound, .pp-exp, .pp-rot, .pp-menu')) e.stopPropagation(); }, true);
 
   // ── Bar drag (upgraded videos) ──
   let drag = null;
