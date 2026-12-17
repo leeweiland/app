@@ -459,18 +459,43 @@
     f.dataset.unmuted = '1';
     const pill = f.parentElement && f.parentElement.querySelector('.pv-yt-sound');
     if (pill) pill.remove();
-    // The player may still be starting: repeat until it has surely heard us.
-    [0, 700, 1600, 3200].forEach(ms => setTimeout(() => { ytCmd(f, 'unMute'); ytCmd(f, 'setVolume', [100]); ytCmd(f, 'playVideo'); }, ms));
+    // The player may still be starting: repeat until it reports playing with
+    // sound. Stop the moment it does, or the moment the viewer pauses or mutes
+    // it -- otherwise a later retry restarts/unmutes it (Lee 2026-12-16: "click
+    // pause like 5 times to get them to stop").
+    f._ytRetry = true;
+    ytListen(f);
+    [0, 700, 1600, 3200].forEach(ms => setTimeout(() => { if (!f._ytRetry) return; ytCmd(f, 'unMute'); ytCmd(f, 'setVolume', [100]); ytCmd(f, 'playVideo'); }, ms));
+  }
+  // Subscribe to the player's state so the retries above know when to stop.
+  function ytListen(f) { try { f.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 'pv' }), '*'); } catch {} }
+  let ytMsgHooked = false;
+  function hookYtMessages() {
+    if (ytMsgHooked) return;
+    ytMsgHooked = true;
+    window.addEventListener('message', (e) => {
+      if (!/youtube(-nocookie)?\.com$/.test(String(e.origin || '').replace(/^https?:\/\//, '').replace(/^www\./, ''))) return;
+      let d; try { d = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch { return; }
+      const info = d && d.info; if (!info || typeof info !== 'object') return;
+      const f = [...document.querySelectorAll('iframe[data-yt-auto]')].find(x => x.contentWindow === e.source);
+      if (!f || !f._ytRetry) return;
+      // The player reports state and mute in separate messages: keep the latest of each.
+      if (typeof info.playerState === 'number') f._ytState = info.playerState;
+      const mutedNow = info.muted === true && f._ytHeardSound;
+      if (info.muted === false) f._ytHeardSound = true;
+      if ((f._ytState === 1 && f._ytHeardSound) || info.playerState === 2 || mutedNow) f._ytRetry = false;
+    });
   }
   let ytGestureHooked = false;
   function wireAutoYoutube(container) {
     const frames = [...container.querySelectorAll('iframe[data-yt-auto]')];
     if (!frames.length) return;
+    hookYtMessages();
     const tapped = () => !!(navigator.userActivation && navigator.userActivation.hasBeenActive);
     frames.forEach(f => {
       const pill = f.parentElement.querySelector('.pv-yt-sound');
       if (pill) pill.onclick = (e) => { e.preventDefault(); e.stopPropagation(); ytUnmute(f); };
-      f.addEventListener('load', () => { if (tapped()) ytUnmute(f); });
+      f.addEventListener('load', () => { ytListen(f); if (tapped()) ytUnmute(f); });
     });
     if (ytGestureHooked) return;
     ytGestureHooked = true;
