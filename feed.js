@@ -708,40 +708,57 @@
     scroller.addEventListener('contextmenu', (e) => { if (e.target.closest('.pf-tap')) e.preventDefault(); });
   }
 
-  // A sideways swipe either way leaves the feed for their own chat group
-  // (Lee, 2026-12-15), like X does when the feed opened by itself.
+  // A sideways swipe on the video scrubs it (Lee, 2026-12-17; it used to
+  // leave the feed for the chat group): the whole width = the whole clip,
+  // starting from where it was. Pauses while scrubbing, resumes after.
   function wireSwipe() {
-    let sx = 0, sy = 0, st = 0, on = false, lock = 0, dx = 0;
-    const el = () => root;
+    let sx = 0, sy = 0, on = false, lock = 0, sc = null;
     scroller.addEventListener('touchstart', (e) => {
       const t = e.touches[0];
-      on = e.touches.length === 1 && !e.target.closest('.vc-track, input, textarea, button');
-      sx = t.clientX; sy = t.clientY; st = Date.now(); lock = 0; dx = 0;
+      on = e.touches.length === 1 && !!e.target.closest('.pf-tap') && !!player;
+      sx = t.clientX; sy = t.clientY; lock = 0; sc = null;
     }, { passive: true });
-    // The feed follows the finger sideways (the chat shows behind it).
     scroller.addEventListener('touchmove', (e) => {
       if (!on || !root) return;
-      if (curSlide()?._2x) { on = false; return; } // a 2x / rewind hold owns the finger
+      const slide = curSlide();
+      if (!slide || slide._2x) { on = false; return; } // a 2x / rewind hold owns the finger
       const t = e.touches[0], mx = t.clientX - sx, my = t.clientY - sy;
       if (!lock) {
         if (Math.abs(mx) > 12 && Math.abs(mx) > Math.abs(my) * 1.5) lock = 1;
         else if (Math.abs(my) > 12) { lock = -1; }
       }
       if (lock !== 1) return;
-      dx = mx;
-      const r = el(); r.style.transition = 'none';
-      r.style.transform = `translateX(${dx}px)`;
-      r.style.boxShadow = '0 0 40px rgba(0,0,0,.6)';
-    }, { passive: true });
+      if (e.cancelable) e.preventDefault();
+      if (!sc) {
+        let t0 = 0, dur = 0; try { t0 = player.getCurrentTime() || 0; dur = player.getDuration() || 0; } catch {}
+        if (!dur) { on = false; return; }
+        sc = { slide, t0, dur, wasPaused: slide.classList.contains('paused'), t: t0, last: 0 };
+        try { player.pauseVideo(); } catch {}
+        slide._dragging = true;
+        showBar(slide, false);
+      }
+      const w = slide.getBoundingClientRect().width || 1;
+      sc.t = Math.max(0, Math.min(sc.dur - 0.3, sc.t0 + mx / w * sc.dur));
+      drawBar(slide, sc.t / sc.dur);
+      const tip = slide.querySelector('.pf-tip'), track = slide.querySelector('.vc-track');
+      if (tip && track) {
+        tip.textContent = fmt(sc.t) + ' / ' + fmt(sc.dur); tip.style.display = 'block';
+        const r = track.getBoundingClientRect(), half = tip.offsetWidth / 2;
+        tip.style.left = Math.max(half, Math.min(r.width - half, sc.t / sc.dur * r.width)) + 'px';
+      }
+      const now = Date.now();
+      if (now - sc.last > 120) { sc.last = now; try { player.seekTo(sc.t, true); } catch {} }
+    }, { passive: false });
     const end = () => {
       if (!on) return;
       on = false;
-      const r = el(); if (!r || lock !== 1) return;
-      const fast = Math.abs(dx) > 40 && Date.now() - st < 300;
-      if (Math.abs(dx) > window.innerWidth * 0.28 || fast) return slideOut(dx > 0 ? 1 : -1);
-      r.style.transition = 'transform .22s cubic-bezier(.2,.8,.2,1)';
-      r.style.transform = 'translateX(0)';
-      setTimeout(() => { if (root === r) { r.style.transition = ''; r.style.transform = ''; r.style.boxShadow = ''; } }, 240);
+      if (!sc) return;
+      const x = sc; sc = null;
+      try { player.seekTo(x.t, true); if (!x.wasPaused) player.playVideo(); } catch {}
+      const tip = x.slide.querySelector('.pf-tip'); if (tip) tip.style.display = 'none';
+      x.slide._dragging = false;
+      x.slide._held = true; setTimeout(() => { x.slide._held = false; }, 450);
+      showBar(x.slide, !x.wasPaused);
     };
     scroller.addEventListener('touchend', end, { passive: true });
     scroller.addEventListener('touchcancel', end, { passive: true });
