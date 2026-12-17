@@ -185,7 +185,12 @@ window.PRABack = (function () {
     if (window.PRAFeedCoverDone) window.PRAFeedCoverDone();
     if (window.PRAFeed && window.PRAFeed.isOpen()) window.PRAFeed.close();
   };
-  if (/[?&](convo|dm|answerCall)=/.test(location.search)) feedBypass();
+  // The feed is only for a plain app open: the app's home ("/", which serves
+  // chat.html, or a trainee's protocol the server sent them to with launch=1).
+  // Any other link -- an email, a text, a /go/ link, the quiz -- goes straight
+  // to that page (Lee, 2026-12-17).
+  const plainOpen = (location.pathname === '/' && !location.search) || /[?&]launch=1(&|$)/.test(location.search);
+  if (!plainOpen || /[?&](convo|dm|answerCall)=/.test(location.search)) feedBypass();
   try {
     const PN = window.Capacitor?.Plugins?.PushNotifications;
     if (PN) PN.addListener('pushNotificationActionPerformed', (action) => {

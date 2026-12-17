@@ -128,7 +128,8 @@ createServer(async (req, res) => {
   const rootUser = pathname === "/" ? getSessionUser(req) : null;
   // Handstand Protocol trainees land on their protocol, not the chat.
   if (rootUser?.role === "trainee") {
-    res.writeHead(302, { Location: `/chat-app/training-protocol.html?userId=${encodeURIComponent(rootUser.id)}` });
+    // launch=1: a plain app open, so the Videos feed may open (chat-header.js).
+    res.writeHead(302, { Location: `/chat-app/training-protocol.html?userId=${encodeURIComponent(rootUser.id)}&launch=1` });
     res.end();
     return;
   }
