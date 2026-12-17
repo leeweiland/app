@@ -2619,6 +2619,8 @@ window.addEventListener('pageshow', () => {
       ${card(11, '13. Problems Banner',
         row('Red banner for coaches &amp; admins', 'Missing program pages or videos, name mismatches, phones that can\'t be rung.', toggle('staffAlertsEnabled', s.staffAlertsEnabled), '<div id="umAlerts"></div>',
           ['shown.', 'hidden (still listed here).']))}
+
+      ${card(14, '14. Level Test Invite', '<div class="um-row" style="display:block" id="umLevelInvite">Loading…</div>')}
     `;
     wire();
     setupAccordions();
@@ -2626,6 +2628,7 @@ window.addEventListener('pageshow', () => {
     loadAlerts();
     loadFutureStarts();
     loadDay1();
+    loadLevelInvite();
     loadStudents();
     loadProducts();
   }
@@ -2913,6 +2916,28 @@ window.addEventListener('pageshow', () => {
   ];
   const d1Personalize = (fieldId, kind) => `<select class="pra-select" data-d1tok="${fieldId}" data-kind="${kind}"><option value="">Personalize…</option>${D1_TOKENS.filter(t => t[kind]).map(t => `<option value="${t.k}">${t.label}</option>`).join('')}</select>`;
   let day1State = null, day1Footers = [], day1Editor = null, day1Timer = null, day1Tab = 'chat';
+  // ── Level Test Invite (Invite button on the Levels page) ──
+  async function loadLevelInvite() {
+    const box = document.getElementById('umLevelInvite'); if (!box) return;
+    const d = await fetch('/api/admin/level-invite').then(r => r.json()).catch(() => null);
+    if (!d || !d.levelInvite) { box.innerHTML = '<span style="color:#ff8a8a">Could not load the Level Test Invite</span>'; return; }
+    const li = d.levelInvite;
+    const ck = (k, label) => `<label style="display:inline-flex;align-items:center;gap:6px;margin-right:16px;cursor:pointer"><input type="checkbox" data-li="${k}" ${li[k] ? 'checked' : ''}/> ${label}</label>`;
+    box.innerHTML = `<div class="um-name">Level Test Invite message</div>
+      <div class="um-desc">What coaches send with the <b>Invite</b> button on the Levels page (one person, or everyone they multi-select). Goes out from the coach who taps it. {{firstName}} works if you want their name in it.</div>
+      <textarea class="pra-input" data-li="text" style="width:100%;box-sizing:border-box;min-height:70px;margin:8px 0">${esc(li.text)}</textarea>
+      <div class="um-sub">Email subject <input class="pra-input" data-li="emailSubject" value="${esc(li.emailSubject)}" style="width:100%;box-sizing:border-box;margin-top:4px"/></div>
+      <div class="um-sub" style="margin-top:8px">${ck('chatEnabled', 'App chat')}${ck('smsEnabled', 'Text')}${ck('emailEnabled', 'Email')} <span id="liSaved" style="color:#22c55e;font-size:.78rem"></span></div>`;
+    let t = null;
+    const save = async (patch) => {
+      const r = await fetch('/api/admin/level-invite', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch) });
+      const m = document.getElementById('liSaved'); if (m) { m.textContent = r.ok ? 'Saved' : 'Save failed'; setTimeout(() => { if (m) m.textContent = ''; }, 1800); }
+    };
+    box.querySelectorAll('[data-li]').forEach(el => {
+      if (el.type === 'checkbox') el.onchange = () => save({ [el.dataset.li]: el.checked });
+      else el.oninput = () => { clearTimeout(t); t = setTimeout(() => save({ [el.dataset.li]: el.value }), 600); };
+    });
+  }
   async function loadDay1() {
     const box = document.getElementById('umDay1'); if (!box) return;
     const [d, f] = await Promise.all([

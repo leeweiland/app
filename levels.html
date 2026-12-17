@@ -77,6 +77,22 @@
   .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.6); display: none; align-items: center; justify-content: center; z-index: 600; padding: 16px; box-sizing: border-box; }
   .modal-backdrop.show { display: flex; }
   .modal-box { width: 100%; max-width: 420px; max-height: 80vh; max-height: 80dvh; overflow-y: auto; padding: 22px; box-sizing: border-box; }
+  /* Level Test invites (coach/admin): Invite + select on each card, bar at the top. */
+  .person-wrap { position: relative; }
+  .inv-tools { position: absolute; top: 12px; right: 12px; display: flex; gap: 8px; align-items: center; z-index: 3; }
+  .inv-check { display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 8px; border: 1.5px solid var(--pra-border); background: rgba(10,10,13,.75); cursor: pointer; }
+  .inv-check.on { border-color: #009bff; background: #009bff; }
+  .inv-check.on::after { content: ''; width: 6px; height: 12px; border: solid #fff; border-width: 0 2.5px 2.5px 0; transform: rotate(45deg) translate(-1px,-1px); }
+  .person-wrap.inv-on .person-card { box-shadow: 0 0 0 2px #009bff, 0 0 18px rgba(0,155,255,.35); }
+  .inv-btn { font-size: .78rem; padding: 6px 12px; }
+  .inv-bar { position: sticky; top: 0; z-index: 20; display: none; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 12px; margin-bottom: 14px; background: rgba(10,10,13,.92); border: 1px solid var(--pra-border); border-radius: 12px; backdrop-filter: blur(8px); }
+  .inv-bar.show { display: flex; }
+  .inv-bar .inv-count { flex: 1; min-width: 120px; font-size: .85rem; color: var(--pra-dim); }
+  .inv-bar .inv-count b { color: #fff; }
+  .inv-names { font-size: .82rem; color: var(--pra-dim); margin: 8px 0 12px; line-height: 1.5; }
+  .inv-msg { width: 100%; box-sizing: border-box; min-height: 70px; margin-bottom: 10px; }
+  .inv-res { font-size: .8rem; line-height: 1.6; margin-top: 10px; }
+  .inv-res .ok { color: #22c55e; } .inv-res .bad { color: #ff8a8a; }
 </style>
 </head>
 <body>
@@ -122,10 +138,30 @@
         <button class="pra-btn pra-btn-ghost" id="refreshBtn" style="display:none;white-space:nowrap" title="Re-fetch straight from the Levels sheet, skipping the 10-minute cache — use after editing the spreadsheet directly">↻ Refresh</button>
       </div>
     </div>
+    <div class="inv-bar" id="invBar">
+      <div class="inv-count" id="invCount"><b>0</b> selected</div>
+      <button class="pra-btn pra-btn-ghost inv-btn" id="invSelectShown" type="button">Select All Shown</button>
+      <button class="pra-btn pra-btn-ghost inv-btn" id="invClear" type="button">Clear</button>
+      <button class="pra-btn inv-btn" id="invSendSel" type="button">Invite Selected</button>
+    </div>
     <div class="list" id="list"><div class="pra-muted">Loading…</div></div>
     <div class="empty-hint" id="emptyHint" style="display:none">No one matches.</div>
   </div>
 
+  <div class="modal-backdrop" id="invModal">
+    <div class="pra-panel modal-box">
+      <div class="pra-h2" style="margin-bottom:6px">Level Test Invite</div>
+      <div class="inv-names" id="invNames"></div>
+      <label class="pra-label" style="display:block;margin-bottom:4px">Message</label>
+      <textarea class="pra-input inv-msg" id="invMsg" readonly></textarea>
+      <div class="pra-muted" style="font-size:.75rem;margin-bottom:12px" id="invChannels"></div>
+      <div class="inv-res" id="invRes"></div>
+      <div style="display:flex;gap:10px;margin-top:14px">
+        <button class="pra-btn" id="invSendBtn" style="flex:1">Send Invite</button>
+        <button class="pra-btn pra-btn-ghost" id="invCancelBtn">Close</button>
+      </div>
+    </div>
+  </div>
   <div class="modal-backdrop" id="addStudentModal">
     <div class="pra-panel modal-box">
       <div class="pra-h2" style="margin-bottom:14px">Add Student</div>
@@ -313,6 +349,7 @@ async function initStaffFeatures() {
   });
   document.getElementById('addStudentBtn').style.display = '';
   setupAddStudentModal();
+  setupInvites();
 }
 
 // Adds a brand-new row to the Levels sheet (GYM or ONLINE tab) -- distinct
@@ -454,7 +491,8 @@ function render(people) {
   renderedPeople = people;
   const list = document.getElementById('list');
   document.getElementById('emptyHint').style.display = people.length ? 'none' : 'block';
-  list.innerHTML = people.map((p, idx) => `<div class="pra-panel person-card" data-idx="${idx}" style="min-height:220px"></div>`).join('');
+  list.innerHTML = people.map((p, idx) => `<div class="person-wrap"><div class="pra-panel person-card" data-idx="${idx}" style="min-height:220px"></div>${invToolsHtml(p, idx)}</div>`).join('');
+  invRefreshUI();
   list.querySelectorAll('.person-card').forEach(el => cardObserver.observe(el));
 }
 
@@ -565,6 +603,79 @@ const SORTERS = {
 let badgeData = null;
 const badgesReady = fetch('/api/chat/badges').then(r => r.ok ? r.json() : { users: {} }).catch(() => ({ users: {} })).then(d => { badgeData = d.users || {}; });
 function badgeN(p, cat) { return (p.userId && badgeData?.[p.userId]?.[cat]?.n) || 0; }
+
+// ── Level Test invites (coach/admin) ──
+// Selection lives in a Map (not the cards), so searching, re-sorting or
+// leaving the page and coming back keeps everyone already picked.
+const INV_KEY = 'pra-level-invite-sel';
+const invSel = new Map(Object.entries((() => { try { return JSON.parse(sessionStorage.getItem(INV_KEY) || '{}'); } catch { return {}; } })()));
+function invKeyOf(p) { return p.userId || ((p.program || '') + '|' + (p.first || '') + '|' + (p.last || '')).toLowerCase(); }
+function invPerson(p) { return { userId: p.userId || null, first: p.first || '', last: p.last || '', program: p.program || '' }; }
+function invSave() { try { sessionStorage.setItem(INV_KEY, JSON.stringify(Object.fromEntries(invSel))); } catch {} }
+function invToolsHtml(p, idx) {
+  if (!isStaffUser) return '';
+  const on = invSel.has(invKeyOf(p));
+  return `<div class="inv-tools"><span class="inv-check ${on ? 'on' : ''}" data-inv-check="${idx}" title="Select for invite" role="checkbox" aria-checked="${on}"></span><button type="button" class="pra-btn inv-btn" data-inv-one="${idx}">Invite</button></div>`;
+}
+function invRefreshUI() {
+  const bar = document.getElementById('invBar');
+  if (!isStaffUser || !bar) return;
+  bar.classList.add('show');
+  document.getElementById('invCount').innerHTML = `<b>${invSel.size}</b> selected`;
+  document.getElementById('invSendSel').disabled = !invSel.size;
+  document.querySelectorAll('[data-inv-check]').forEach(el => {
+    const p = renderedPeople[+el.dataset.invCheck]; const on = !!p && invSel.has(invKeyOf(p));
+    el.classList.toggle('on', on); el.setAttribute('aria-checked', on);
+    el.closest('.person-wrap')?.classList.toggle('inv-on', on);
+  });
+}
+let invCfg = null, invTargets = [];
+async function invOpen(people) {
+  if (!people.length) return;
+  invTargets = people;
+  const modal = document.getElementById('invModal');
+  document.getElementById('invRes').innerHTML = '';
+  const btn = document.getElementById('invSendBtn'); btn.disabled = false; btn.textContent = people.length > 1 ? `Send Invite To ${people.length}` : 'Send Invite';
+  document.getElementById('invNames').textContent = 'To: ' + people.map(x => (x.first + ' ' + (x.last || '')).trim()).join(', ');
+  modal.classList.add('show');
+  if (!invCfg) invCfg = await fetch('/api/chat/level-invite').then(r => r.json()).then(d => d.levelInvite).catch(() => null);
+  document.getElementById('invMsg').value = invCfg ? invCfg.text : '';
+  document.getElementById('invChannels').textContent = invCfg ? 'Sends by ' + [invCfg.chatEnabled && 'app chat', invCfg.smsEnabled && 'text', invCfg.emailEnabled && 'email'].filter(Boolean).join(', ') + ' from you. Change the wording in Admin > User Management > Level Test Invite.' : 'Could not load the invite settings.';
+}
+async function invSend() {
+  const btn = document.getElementById('invSendBtn'), res = document.getElementById('invRes');
+  btn.disabled = true; btn.textContent = 'Sending…';
+  try {
+    const r = await fetch('/api/chat/level-invite/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ people: invTargets }) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || r.status);
+    const st = v => !v ? '' : v === 'sent' ? '<span class="ok">sent</span>' : `<span class="bad">${escapeHtml(v)}</span>`;
+    res.innerHTML = d.results.map(x => `<div><b>${escapeHtml(x.name)}</b>: ${x.error ? `<span class="bad">${escapeHtml(x.error)}</span>` : [x.chat !== undefined && 'chat ' + st(x.chat), x.sms !== undefined && 'text ' + st(x.sms), x.email !== undefined && 'email ' + st(x.email)].filter(Boolean).join(' · ')}</div>`).join('');
+    // Sent ones come off the selection.
+    invTargets.forEach(x => invSel.delete(invKeyOf(x))); invSave(); invRefreshUI();
+    btn.textContent = 'Sent';
+  } catch (e) {
+    res.innerHTML = `<span class="bad">Send failed: ${escapeHtml(e.message)}</span>`;
+    btn.disabled = false; btn.textContent = 'Try Again';
+  }
+}
+function setupInvites() {
+  document.getElementById('list').addEventListener('click', (e) => {
+    const chk = e.target.closest('[data-inv-check]'), one = e.target.closest('[data-inv-one]');
+    if (chk) {
+      const p = renderedPeople[+chk.dataset.invCheck]; if (!p) return;
+      const k = invKeyOf(p); invSel.has(k) ? invSel.delete(k) : invSel.set(k, invPerson(p));
+      invSave(); invRefreshUI(); e.stopPropagation(); return;
+    }
+    if (one) { const p = renderedPeople[+one.dataset.invOne]; if (p) invOpen([invPerson(p)]); e.stopPropagation(); }
+  }, true);
+  document.getElementById('invSelectShown').onclick = () => { renderedPeople.forEach(p => invSel.set(invKeyOf(p), invPerson(p))); invSave(); invRefreshUI(); };
+  document.getElementById('invClear').onclick = () => { invSel.clear(); invSave(); invRefreshUI(); };
+  document.getElementById('invSendSel').onclick = () => invOpen([...invSel.values()]);
+  document.getElementById('invSendBtn').onclick = invSend;
+  document.getElementById('invCancelBtn').onclick = () => document.getElementById('invModal').classList.remove('show');
+  invRefreshUI();
+}
 
 let currentFiltered = [];
 

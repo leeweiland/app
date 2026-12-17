@@ -2706,6 +2706,75 @@ async function sendDay1For(s, user, d1, { dryRun = false } = {}) {
   }
   return out;
 }
+// ── Level Test invites (Lee, 2026-12-16) ─────────────────────────────────
+// Coaches/admins tap Invite on a Levels card (or multi-select several) and
+// one message goes out by app chat (their student group, from the coach),
+// text and email (CRM /api/inbox/send as that coach, so it lands on the CRM
+// thread). Wording + channels: Admin Panel > User Management > Level Test Invite.
+const DEFAULT_LEVEL_INVITE_TEXT = "You're invited to Level Test this Friday at Pacific Rim Athletics at 4:45pm";
+function levelInviteCfg() {
+  const d = getConfig().levelInvite || {};
+  return {
+    text: d.text ?? DEFAULT_LEVEL_INVITE_TEXT,
+    emailSubject: d.emailSubject ?? "You're invited to Level Test",
+    chatEnabled: d.chatEnabled !== false, smsEnabled: d.smsEnabled !== false, emailEnabled: d.emailEnabled !== false,
+  };
+}
+async function crmFindContactByName(first, last) {
+  const full = `${first || ""} ${last || ""}`.trim();
+  if (!full || !last) return null;
+  const r = await crmFetch(`/api/contacts?q=${encodeURIComponent(full)}&limit=10`);
+  if (!r.ok) return null;
+  const list = (await r.json()).contacts || [];
+  const want = nameKey(first, last);
+  const hits = list.filter(c => nameKey(c.firstName ?? c.first ?? String(c.name || "").split(" ")[0], c.lastName ?? c.last ?? String(c.name || "").split(" ").slice(1).join(" ")) === want);
+  return hits.length === 1 ? hits[0] : null; // never guess between two same-named contacts
+}
+async function sendLevelInvite(person, me, cfg) {
+  const users = readJson(USERS_FILE, []);
+  const user = person.userId ? users.find(u => u.id === person.userId && !u.archived) : users.find(u => !u.archived && nameKey(u.first, u.last) === nameKey(person.first, person.last));
+  const first = String(user?.first || person.first || "").trim(), last = String(user?.last || person.last || "").trim();
+  const out = { name: `${first} ${last}`.trim() };
+  const vars = { firstName: first, lastName: last };
+  const text = fillTemplate(cfg.text, vars).trim();
+  if (!text) return { ...out, error: "No message set" };
+  if (cfg.chatEnabled) {
+    const convo = user && readJson(CONVOS_FILE, []).find(c => c.autoGroupType === "student" && c.autoGroupUserId === user.id);
+    if (!user) out.chat = "not on the app";
+    else if (!convo || !convo.participantIds.includes(me.id)) out.chat = "no group with you";
+    else {
+      MessagesDB.insertMessage({ id: randomUUID(), conversationId: convo.id, senderId: me.id, type: "text", text, createdAt: new Date().toISOString() });
+      notifyParticipants(convo.id, me.id, { title: "New message", body: pushText(text).slice(0, 120), conversationId: convo.id }).catch(() => {});
+      out.chat = "sent";
+    }
+  }
+  if (!cfg.smsEnabled && !cfg.emailEnabled) return out;
+  let contactId = null, email = user?.email || "", phone = user?.phone || "";
+  try {
+    contactId = await crmFindContactId(email, phone);
+    if (!contactId) {
+      const c = await crmFindContactByName(first, last);
+      if (c) { contactId = c.id; email = email || c.email || ""; phone = phone || c.phone || ""; }
+    }
+  } catch (e) { out.crmError = e.message; }
+  const actor = { "x-pra-app-actor": `${me.first || ""} ${me.last || ""}`.trim(), "x-pra-app-actor-email": me.email || "" };
+  const crmSend = async (channel, payload) => {
+    if (!contactId) return "no CRM contact";
+    try {
+      const r = await crmFetch("/api/inbox/send", { method: "POST", body: JSON.stringify({ contactId, channel, ...payload }), headers: actor });
+      const d = await r.json().catch(() => ({}));
+      if (r.status === 401 || r.status === 403) return `failed: ${me.email || "your email"} isn't a CRM user`;
+      return r.ok ? "sent" : `failed: ${d.error || r.status}`;
+    } catch (e) { return `failed: ${e.message}`; }
+  };
+  if (cfg.smsEnabled) out.sms = phone || contactId ? await crmSend("sms", { body: text }) : "no phone";
+  if (cfg.emailEnabled) {
+    const program = String(person.program || user?.role || "").toLowerCase().includes("gym") ? "gym" : "online";
+    const footerTemplateId = apptNotifCfg(getConfig().appointments || {}, program === "gym").emailFooterId || null;
+    out.email = email || contactId ? await crmSend("email", { subject: fillTemplate(cfg.emailSubject, vars) || "You're invited to Level Test", body: text, bodyHtml: `<p>${escHtml(text)}</p>`, ...(footerTemplateId ? { footerTemplateId } : {}) }) : "no email";
+  }
+  return out;
+}
 let day1Running = false;
 async function checkDay1Messages() {
   if (!process.env.RAILWAY_VOLUME_MOUNT_PATH) return; // never from a local copy
@@ -8742,6 +8811,18 @@ export async function handleChatRequest(req, res, url) {
         defaultRenewalMessage: DEFAULT_RENEWAL_MESSAGE, defaultTraineeWelcome: DEFAULT_TRAINEE_WELCOME });
     }
     // Day 1 message settings (User Management > Future Starts).
+    if (p === "/api/admin/level-invite") {
+      if (!isAdmin(user)) return sendJson(res, 403, { error: "Admins only" });
+      if (req.method === "POST") {
+        const cfg = getConfig(), b = await readJsonBody(req);
+        const d = { ...(cfg.levelInvite || {}) };
+        for (const k of ["chatEnabled", "smsEnabled", "emailEnabled"]) if (b[k] !== undefined) d[k] = !!b[k];
+        for (const k of ["text", "emailSubject"]) if (b[k] !== undefined) d[k] = String(b[k]).slice(0, 2000);
+        cfg.levelInvite = d;
+        writeJson(CONFIG_FILE, cfg);
+      }
+      return sendJson(res, 200, { levelInvite: levelInviteCfg(), defaultText: DEFAULT_LEVEL_INVITE_TEXT });
+    }
     if (p === "/api/admin/day1") {
       if (!isAdmin(user)) return sendJson(res, 403, { error: "Admins only" });
       const cfg = getConfig();
@@ -9527,6 +9608,24 @@ export async function handleChatRequest(req, res, url) {
     // Levels are visible to any signed-in viewer, same as /api/chat/users-map
     // and /api/chat/levels/lookup — only `last` name stays staff-only (except
     // on your own entry), and only coaches/admins can edit (/levels/update).
+    // Level Test invite (coach/admin): settings for the confirm popup, and the send.
+    if (p === "/api/chat/level-invite" && req.method === "GET") {
+      if (!isStaff(user)) return sendJson(res, 403, { error: "Coaches and admins only" });
+      return sendJson(res, 200, { levelInvite: levelInviteCfg() });
+    }
+    if (p === "/api/chat/level-invite/send" && req.method === "POST") {
+      if (!isStaff(user)) return sendJson(res, 403, { error: "Coaches and admins only" });
+      const b = await readJsonBody(req);
+      const people = (Array.isArray(b.people) ? b.people : []).slice(0, 300).filter(x => x && (x.userId || x.first));
+      if (!people.length) return sendJson(res, 400, { error: "Nobody selected" });
+      const cfg = levelInviteCfg();
+      const results = [];
+      for (const person of people) {
+        try { results.push(await sendLevelInvite(person, user, cfg)); }
+        catch (e) { results.push({ name: `${person.first || ""} ${person.last || ""}`.trim(), error: e.message }); }
+      }
+      return sendJson(res, 200, { ok: true, results });
+    }
     if (p === "/api/chat/levels" && req.method === "GET") {
       try {
         const people = await fetchAllLevels();
