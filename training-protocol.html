@@ -513,7 +513,7 @@
     </div>
     <!-- Warmup tab: one warmup video for every gym student (showWarmup). -->
     <div class="protocol-page" id="warmupPage" style="display:none">
-      <div class="warmup-wrap"><div class="warmup-title">Warmup</div><video id="warmupVideo" data-sound-button muted controls playsinline preload="metadata"></video></div>
+      <div class="warmup-wrap"><div class="warmup-title">Warmup</div><video id="warmupVideo" muted controls playsinline preload="metadata"></video></div>
     </div>
     </div>
     <div class="pra-muted" id="uploadStatusMsg" style="font-size:.8rem;margin-top:8px;min-height:1em;text-align:center"></div>
@@ -3379,9 +3379,9 @@ function renderStepContent(s, { autoplay = true } = {}) {
     // handful of videos truly in view, and therefore truly playing, at once.
     const playAttrs = autoplay ? 'loop autoplay' : '';
     const autoplayAttr = autoplay ? '' : 'data-autoplay="false"';
-    // Warm-ups talk you through it: still muted, with a sound button. (LEE FLEXIBILITY
-    // WARM UP has no sound track, so no button.)
-    const soundBtn = s.driveFileId !== '1t569kLX3SUum8BAGKVdAvK9gkxZNoWsz' && /warm[\s_-]*up/i.test(`${s.moveLabel || ''} ${s.name || ''}`) ? 'data-sound-button' : '';
+    // Every video starts muted with a sound button (pra-player.js). LEE FLEXIBILITY
+    // WARM UP has no sound track, so no button.
+    const soundBtn = s.driveFileId === '1t569kLX3SUum8BAGKVdAvK9gkxZNoWsz' ? 'data-no-sound' : '';
     return `${label}<video data-src="/api/chat/media/${s.driveFileId}#t=0.5" ${soundBtn} controls ${playAttrs} muted preload="metadata" playsinline ${autoplayAttr}></video>`;
   }
   if (s.type === 'image') {

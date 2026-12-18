@@ -3,11 +3,10 @@
 // flash, slide sideways to scrub, controls fade 2s into playback) on every
 // video that used to show the browser's own controls -- Training, custom
 // protocols, katas, the low-ticket program.
-//   * Muted, no sound button: everything except videos marked data-sound
-//     (the low-ticket program's talking videos, "Plays with sound" in the
-//     Programs editor), which keep a sound button and play with sound, and
-//     data-sound-button (warm-ups, Lee 2026-12-18): starts muted, sound
-//     button next to the speed pill to turn it on.
+//   * Every video has a sound button next to the speed pill and starts
+//     muted (Lee, 2026-12-18). data-sound (the low-ticket program's talking
+//     videos, "Plays with sound" in the Programs editor) starts with sound;
+//     data-no-sound (a file with no sound track) has no button.
 //   * Speed pill top left (in chat: right of the sound button). The last
 //     speed picked is remembered on this device (per video on Training).
 //   * Hold the right side = 2x while held (sound stays as it was).
@@ -111,7 +110,7 @@
     v.removeAttribute('controls');
     v.setAttribute('data-pra-player', '');
     const startsMuted = !v.hasAttribute('data-sound');
-    const sound = !startsMuted || v.hasAttribute('data-sound-button');
+    const sound = !v.hasAttribute('data-no-sound');
     if (startsMuted) { v.muted = true; v.defaultMuted = true; }
     if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
     const bar = document.createElement('div');
@@ -388,8 +387,8 @@
       const v = sd._v;
       v.muted = !v.muted;
       if (!v.muted && v.volume === 0) v.volume = 1;
-      // One warm-up heard at a time (the last one keeps playing just off screen).
-      if (!v.muted) document.querySelectorAll('video[data-sound-button]').forEach(o => { if (o !== v) o.muted = true; });
+      // One video heard at a time (the last one keeps playing just off screen).
+      if (!v.muted) document.querySelectorAll('video[data-pra-player]').forEach(o => { if (o !== v) o.muted = true; });
       if (!v.muted && v.paused) v.play().catch(() => {});
       syncSound(v); show(v);
       return;

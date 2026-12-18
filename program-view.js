@@ -10,6 +10,15 @@
   const pad2 = (n) => String(n).padStart(2, '0');
   // Media URLs: the app streams Drive files at /api/chat/media/<id>; a page
   // elsewhere (the website members page) sets window.PRAProgramMedia.
+  // The website's protocol pages load only this file: bring the app's video
+  // player along from the same place (a speed applies to that one video).
+  const self = document.currentScript && document.currentScript.src;
+  if (self && !window.PRAPlayer && !document.querySelector('script[src*="pra-player.js"]')) {
+    window.PRA_SPEED_PER_VIDEO = true;
+    const js = document.createElement('script');
+    js.src = self.replace(/program-view\.js.*$/, 'pra-player.js');
+    document.head.appendChild(js);
+  }
   const mediaUrl = (id) => (typeof window.PRAProgramMedia === 'function' ? window.PRAProgramMedia(id) : '/api/chat/media/' + encodeURIComponent(id));
 
   const CSS = `
@@ -449,7 +458,7 @@
     if (keepTimer) pvRoot.appendChild(keepTimer);
     else if (pr.days.length) pvRoot.appendChild(floatingTimer());
     container.querySelectorAll('video[data-src]').forEach(v => (opts.observeVideo ? opts.observeVideo(v) : (v.src = v.dataset.src)));
-    container.querySelectorAll('video:not([data-sound])').forEach(v => { v.muted = true; v.addEventListener('volumechange', () => { if (!v.muted) v.muted = true; }); });
+    container.querySelectorAll('video:not([data-sound])').forEach(v => { v.muted = true; }); // starts muted; the player's sound button turns it on
     container.querySelectorAll('[data-ask]').forEach(b => { b.onclick = () => opts.onAsk && opts.onAsk(b.dataset.ask); });
     const chatBtn = container.querySelector('[data-open-chat]');
     if (chatBtn) chatBtn.onclick = () => opts.onOpenChat();
