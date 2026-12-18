@@ -214,7 +214,7 @@
   // paragraph, "• " / "- " lines become a bullet list.
   // In the app chat-header.js does the links; the website pages don't load it, so
   // [Label](https://...) and plain https:// addresses become links here.
-  const LINK_RE = /\[([^\]\n]{1,60})\]\((https?:\/\/[^\s)<]+)\)|(https?:\/\/(?:(?!&quot;|&#39;)[^\s<])*[^\s<.,!?;:)\]])/g;
+  const LINK_RE = /\[([^\]\n]{1,60})\]\((https?:\/\/[^\s)<]+)\)|(https?:\/\/(?:(?!&quot;|&#39;)[^\s<])*(?!&quot;|&#39;)[^\s<.,!?;:)\]])/g;
   const link = (h) => (window.PRALinkify ? window.PRALinkify(h) : String(h || '').replace(LINK_RE, (m, label, u, plain) => `<a href="${u || plain}" target="_blank" rel="noopener noreferrer" class="bubble-link">${label || plain}</a>`));
   function textHtml(content, title) {
     const paras = String(content || '').replace(/\r/g, '').split(/\n{2,}/).map(p => p.trim()).filter(Boolean);
