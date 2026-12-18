@@ -15,7 +15,7 @@
 //   * Speeds stop at 2x (YouTube's limit). One video plays at a time.
 (function () {
   if (window.PRAVideo) return;
-  // Moving thumbnails (Lee, 2026-12-18): a silent 5-second loop over the video's
+  // Moving thumbnails (Lee, 2026-12-18): the video's first 5 seconds, silent, looping over its
   // own thumbnail until it's tapped. One file per video in previews/<id>.mp4
   // (854x480, no sound track); a video not listed here just shows its thumbnail.
   const PREVIEWS = new Set('-nIXzksUbuI 1fSjbJfmJoI 2RSZVA7WS5c 3MQZ3lzQk68 94Rb--dth78 B08rESchOkc BoHLTo-NeZw IyeLQEt22Xo K4dWLJI_E4Q La21zP0yTPo MmRMOo3GONI Rg574hdRxLw UWVdHHfEgT8 Wq9A94ZQyYg XxJfg8R11fc gCSzCzeZnmY i9a4PwQwYpk i9zA9UEyFvM kwRS6oKHTTo nS4kjBXhliQ nmhd6MNmNF0 oBDYbuuGezg u19LeEPoU5U uBamsYmju_M uHxv42c02w8 xjgPQ41AMHA'.split(' '));
@@ -124,7 +124,7 @@
     let clip = null, clipIo = null, clipSeen = false;
     const clipRun = () => {
       if (!clip) return;
-      if (clipSeen && !document.hidden && !root.classList.contains('live')) { if (!clip.src) clip.src = PREVIEW_DIR + id + '.mp4'; const r = clip.play(); if (r) r.catch(() => {}); } else clip.pause();
+      if (clipSeen && !document.hidden && !root.classList.contains('live')) { if (!clip.src) clip.src = PREVIEW_DIR + id + '.mp4?v=2'; const r = clip.play(); if (r) r.catch(() => {}); } else clip.pause();
     };
     if (!opts.auto && PREVIEWS.has(id) && 'IntersectionObserver' in window) {
       clip = document.createElement('video');
