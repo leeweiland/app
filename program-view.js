@@ -28,7 +28,7 @@
   .pv-hero { text-align: center; padding: 6px 4px 18px; }
   .pv-kicker { font-family: var(--font-secondary); font-size: .7rem; letter-spacing: .3em; color: ${NEON}; text-transform: uppercase; }
   .pv-title { font-family: var(--font-primary); font-weight: 800; font-size: clamp(1.5rem, 5cqi, 2.3rem); margin: 6px 0 4px; letter-spacing: .01em; }
-  .pv-goal { color: var(--pra-dim); font-size: .9rem; font-weight: 600; }
+  .pv-goal { color: #fff; font-size: .9rem; font-weight: 600; }
   .pv-progress { max-width: 420px; margin: 16px auto 0; }
   .pv-progress-bar { height: 6px; border-radius: 6px; background: var(--pra-border); overflow: hidden; }
   .pv-progress-bar span { display: block; height: 100%; background: linear-gradient(90deg, var(--pra-blue), ${NEON}); border-radius: 6px; }
@@ -37,6 +37,7 @@
   .pv-chat-btn:hover { border-color: var(--pra-blue); color: var(--pra-blue); }
   .pv-chat-btn svg { width: 16px; height: 16px; }
   .pv-app { margin-top: 16px; }
+  .pv-app .pv-label { color: #fff; }
   /* Only on a computer -- on a phone they're already holding the device. */
   @media (max-width: 760px), (hover: none) { .pv-app { display: none; } }
   .pv-app-row { display: flex; justify-content: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
