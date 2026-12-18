@@ -5377,6 +5377,8 @@ const pageSettingsOf = t => (t && (t.settings || t.pageSettings)) || null;
 function findTemplateByPublicSlug(templates, slug) {
   return templates.find(t => t.kind !== "student" && pageSettingsOf(t) && pageSettingsOf(t).publicSlug === slug) || null;
 }
+// The title at the top of a program's page (program-view.js .pv-title).
+const programTitle = (t) => String(t?.settings?.displayTitle || "").trim() || String(t?.name || "").replace(/^Powerbatics\s+/i, "").trim();
 function programSettings(template) {
   const s = { ...PROGRAM_SETTINGS_DEFAULTS, ...(template?.settings || {}) };
   s.dripEnabled = s.dripEnabled !== false;
@@ -10793,6 +10795,8 @@ export async function handleChatRequest(req, res, url) {
         }
       }
       if (goal !== undefined && typeof goal !== "string") return sendJson(res, 400, { error: "Goal must be text" });
+      const productSku = Object.keys(PRODUCTS).find(k => findProductTemplate(templates, k)?.id === template.id);
+      const titleBefore = programTitle(template);
       if (name !== undefined) template.name = name.trim();
       if (Array.isArray(steps) && steps.length) { template.steps = steps; template.updatedAt = new Date().toISOString(); }
       if (bumps !== undefined) { template.bumps = bumps; template.updatedAt = new Date().toISOString(); }
@@ -10811,6 +10815,12 @@ export async function handleChatRequest(req, res, url) {
         template.settingsUpdatedBy = user.id;
       }
       writeJson(PROTOCOL_TEMPLATES_FILE, templates);
+      // A low-ticket program's title is its product's name in the CRM (Lee, 2026-12-18).
+      if (productSku && programTitle(template) !== titleBefore) {
+        crmFetch("/api/hc/bridge/product-name", { method: "POST", body: JSON.stringify({ sku: productSku, name: programTitle(template) }), signal: AbortSignal.timeout(20000) })
+          .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); console.log(`[program title -> CRM] ${productSku} = ${programTitle(template)}`); })
+          .catch(e => console.error("[program title -> CRM]", productSku, e.message));
+      }
       return sendJson(res, 200, { ok: true, ...(settings !== undefined ? { settings: programSettings(template) } : {}) });
     }
 
