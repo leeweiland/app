@@ -693,8 +693,7 @@ export function getConfig() {
   if (!cfg.traineeWelcomeText) cfg.traineeWelcomeText = DEFAULT_TRAINEE_WELCOME;
   if (!cfg.traineeWelcomeByProduct || typeof cfg.traineeWelcomeByProduct !== "object") cfg.traineeWelcomeByProduct = {};
   if (cfg.traineeWelcomeByProduct.hc21 === undefined) cfg.traineeWelcomeByProduct.hc21 = cfg.traineeWelcomeText;
-  if (cfg.traineeWelcomeByProduct.bsp21 === undefined) cfg.traineeWelcomeByProduct.bsp21 = "Hey {{firstName}}, welcome to the Bodyweight Strength Protocol! This is your private chat with me and Alexis. Start with Day 1, and send us a video any time you want feedback.";
-  if (cfg.traineeWelcomeByProduct["hc21-gym"] === undefined) cfg.traineeWelcomeByProduct["hc21-gym"] = cfg.traineeWelcomeByProduct.hc21;
+  delete cfg.traineeWelcomeByProduct.bsp21; delete cfg.traineeWelcomeByProduct["hc21-gym"]; // products deleted 2026-12-18
   if (cfg.traineeWelcomeByProduct["bmss-gym"] === undefined) cfg.traineeWelcomeByProduct["bmss-gym"] = "Hey {{firstName}}, welcome! Pick your Anchorage Master Session time from the link in your email. This is your private chat with me and Alexis. Take your Home Self-Test and send us a video any time.";
   if (cfg.traineeRefundMakeUser === undefined) cfg.traineeRefundMakeUser = true;
   if (cfg.traineeCrosscheckEnabled === undefined) cfg.traineeCrosscheckEnabled = true;
@@ -5297,10 +5296,6 @@ const HANDSTAND_TEMPLATE_NAME = "Powerbatics Handstand Protocol";
 // product is the Handstand Protocol (the CRM's original call).
 const PRODUCTS = {
   hc21: { templateName: HANDSTAND_TEMPLATE_NAME, bumps: ["wrist", "shoulder", "hips"] },
-  // 2026-12-10 v2 (6 moves, 5 days): openers trio, pre-foundation kata, fast pass. The first 3 stay for past buyers.
-  bsp21: { templateName: "Bodyweight Strength Protocol", bumps: ["bsp_knees", "bsp_spine", "bsp_neck", "bsp_openers", "bsp_kata", "bsp_fastpass"] },
-  // The Handstand Protocol: Anchorage (2026-12-03): the gym duplicate of hc21, same add-ons, its own program template.
-  "hc21-gym": { templateName: "Powerbatics Handstand Protocol: Anchorage", bumps: ["wrist", "shoulder", "hips"] },
   // Anchorage Master Session (2026-12-15, was the Super Session): $27 1-on-1 in-person session, Home Self-Test page. Bump: the stretch add-on.
   "bmss-gym": { templateName: "Anchorage Master Session", bumps: ["ms_stretch"] },
   // The 6-Day Powerbatics Foundation: Body Mastery Jump Start (2026-12-15): $27 online low ticket. Bumps: the 3 Rebuilds.
@@ -7411,7 +7406,7 @@ export async function handleChatRequest(req, res, url) {
     return sendJson(res, 200, { ok: true, appUsers: hits.length, action: `${hits.length ? "app account updated" : "saved for sign-up"}; ${levels}` });
   }
   // The app's protocol is the master copy (Lee, 2026-11-26): the CRM's no-login
-  // members page mirrors it. GET /api/bridge/protocol-template?sku=hc21|bsp21|hc21-gym.
+  // members page mirrors it. GET /api/bridge/protocol-template?sku=hc21|jsk6|bmss-gym.
   if (p === "/api/bridge/protocol-template" && req.method === "GET") {
     if (!process.env.PRA_APP_BRIDGE_KEY) return sendJson(res, 503, { error: "Bridge not configured" });
     if (!bridgeKeyOk(req)) return sendJson(res, 401, { error: "Bad key" });
