@@ -351,7 +351,8 @@
     // from Day 1) sets dayLabel "Move" and dayOrder "asc": cards read "Move 1..21"
     // in order, with no "Today" card. Dripped courses keep newest-first.
     const L = (pr.settings && pr.settings.dayLabel) || 'Day';
-    const asc = !!(pr.settings && pr.settings.dayOrder === 'asc');
+    // Any protocol with every day open reads Day 1 first (Lee, 2026-12-18).
+    const asc = !!(pr.settings && (pr.settings.dayOrder === 'asc' || pr.settings.dripEnabled === false));
 
     const dayBlock = (d) => {
       if (!d.unlocked && !staff) {
@@ -363,7 +364,7 @@
         isToday ? '<span class="pv-chip today">Today</span>' : '',
         staff && !opts.preview ? (d.unlocked ? '<span class="pv-chip on">Unlocked</span>' : `<span class="pv-chip off">Opens ${esc(fmtWhen(d.unlocksAt))}</span>`) : ''].join('');
       const body = d.steps.map(s => programStepHtml(s, { ...ctxBase, dayNumber: d.dayNumber })).join('');
-      return `<details class="pv-block${isToday ? ' pv-today-block' : ''}${d.bonus ? ' pv-bonus-block' : ''}" id="pv-day-${d.dayNumber}" ${isToday ? 'open' : ''}>
+      return `<details class="pv-block${isToday ? ' pv-today-block' : ''}${d.bonus ? ' pv-bonus-block' : ''}" id="pv-day-${d.dayNumber}">
         <summary class="pv-head">${d.bonus ? numBox(d.bonusIndex || 1, d.chip || 'BONUS') : numBox(d.dayNumber)}<div class="pv-head-text"><div class="pv-head-title" data-edit="title">${esc(d.title || L + ' ' + d.dayNumber)}</div><div class="pv-chips">${chips}</div></div><span class="pv-caret">▾</span></summary>
         <div class="pv-body" data-day="${esc(d.dayNumber)}">${body}</div></details>`;
     };
@@ -373,16 +374,16 @@
     const lead = sections[0] && ['youtube', 'video'].includes(sections[0].steps[0].type) ? sections[0].steps[0] : null;
     const featureHtml = lead ? `<div class="pv-feature">${programStepHtml(lead, { ...ctxBase, dayNumber: 0, autoplay: true })}</div>` : '';
     const sectionBlock = (sec, i) => {
-      const open = staff ? false : (asc || newest <= 1);
       const rest = i === 0 && lead ? sec.steps.slice(1) : sec.steps;
       if (!rest.length && !staff) return '';
       const body = rest.map(s => programStepHtml(s, { ...ctxBase, dayNumber: 0 })).join('');
       const secIdx = i;
-      return `<details class="pv-block" ${open ? 'open' : ''}><summary class="pv-head">${numBox(i + 1, 'START')}<div class="pv-head-text"><div class="pv-head-title" data-edit="title">${esc(sec.title || 'Start here')}</div><div class="pv-chips"><span class="pv-chip" data-edit="chip">${esc(sec.chip || 'Watch before Day 1')}</span></div></div><span class="pv-caret">▾</span></summary>
+      return `<details class="pv-block"><summary class="pv-head">${numBox(i + 1, 'START')}<div class="pv-head-text"><div class="pv-head-title" data-edit="title">${esc(sec.title || 'Start here')}</div><div class="pv-chips"><span class="pv-chip" data-edit="chip">${esc(sec.chip || 'Watch before Day 1')}</span></div></div><span class="pv-caret">▾</span></summary>
         <div class="pv-body" data-section="${secIdx}"${i === 0 && lead ? ` data-lead="${esc(lead.id)}"` : ''}>${body}</div></details>`;
     };
 
-    // Students: newest day on top, next locked day above it. Staff: in order.
+    // Every card starts closed (Lee, 2026-12-18). All days open, or staff: Day 1 first.
+    // Dripped courses: newest day on top, next locked day above it.
     // Bonus days sit under the program days, in template order, always open.
     const bonusDays = pr.days.filter(d => d.bonus).sort((a, b) => a.dayNumber - b.dayNumber).map((d, i) => ({ ...d, bonusIndex: i + 1 }));
     const days = staff || asc ? pr.days.filter(d => !d.bonus).slice().sort((a, b) => a.dayNumber - b.dayNumber) : pr.days.filter(d => !d.bonus).slice().sort((a, b) => b.dayNumber - a.dayNumber);
