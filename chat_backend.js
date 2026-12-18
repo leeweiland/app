@@ -7434,6 +7434,15 @@ export async function handleChatRequest(req, res, url) {
   if (p === "/api/bridge/program-view" && req.method === "GET") {
     if (!process.env.PRA_APP_BRIDGE_KEY) return sendJson(res, 503, { error: "Bridge not configured" });
     if (!bridgeKeyOk(req)) return sendJson(res, 401, { error: "Bad key" });
+    // ?slug=<publicSlug>: a saved protocol's public page, every day open (Lee,
+    // 2026-12-18: ANY protocol on the website is the app's own view).
+    if (url.searchParams.has("slug")) {
+      const slug = String(url.searchParams.get("slug") || "").trim().toLowerCase();
+      if (!PUBLIC_SLUG_RE.test(slug)) return sendJson(res, 400, { error: "Bad slug" });
+      const st = findTemplateByPublicSlug(readJson(PROTOCOL_TEMPLATES_FILE, []), slug);
+      if (!st || !Array.isArray(st.steps)) return sendJson(res, 404, { error: "No template" });
+      return sendJson(res, 200, { program: buildProgramView({ ...st, settings: { ...pageSettingsOf(st), dripEnabled: false } }, null, { staffView: false, ownedBumps: [] }) });
+    }
     const sku = String(url.searchParams.get("sku") || "");
     if (!PRODUCTS[sku]) return sendJson(res, 400, { error: "Unknown product" });
     const t = findProductTemplate(readJson(PROTOCOL_TEMPLATES_FILE, []), sku);
