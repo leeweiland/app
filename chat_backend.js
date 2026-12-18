@@ -11542,12 +11542,14 @@ export async function handleChatRequest(req, res, url) {
         const k = String(kind || "unknown").replace(/[^\w-]/g, "").slice(0, 40) || "unknown";
         const what = {
           "join-failed": "couldn't connect to the call at all",
+          "join-stalled": "answered, but the video never connected",
+          "media-stalled": "got into the call, but their camera/mic never started",
           "media-unsupported": "their browser/app can't use a camera or mic (often an in-app browser like Instagram's, or an old browser)",
           "camera-error": "camera/mic failed for an unknown reason",
           "call-error": "the call dropped with an error",
         }[k] || k;
         const who = `${user.first} ${user.last}`.trim();
-        const extra = String(detail || "").slice(0, 240);
+        const extra = String(detail || "").slice(0, 500);
         console.log(`[call issue] ${call.id} ${who}: ${k} ${extra}`);
         addStaffAlert({ id: `call:${call.id}:${user.id}:${k}`, kind: "call-issue", adminOnly: true, userId: user.id,
           link: "/chat-app/chat.html?convo=" + encodeURIComponent(convoId),

@@ -147,7 +147,9 @@ createServer(async (req, res) => {
   // evicted the cache on its own schedule, no matter how many times the app
   // itself was force-quit and reopened.
   const noCacheExts = [".html", ".js", ".css"];
-  if (noCacheExts.includes(ext)) res.setHeader("Cache-Control", "no-store");
+  // vendor/ files carry their version in the name, so they can be kept for good.
+  if (pathname.startsWith("/vendor/")) res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+  else if (noCacheExts.includes(ext)) res.setHeader("Cache-Control", "no-store");
   // previews/<id>.mp4 (pra-video.js): Safari only plays a video it can fetch in parts.
   if (ext === ".mp4") {
     const buf = readFileSync(filePath), m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || "");

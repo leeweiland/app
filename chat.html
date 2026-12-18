@@ -1209,6 +1209,8 @@
   .call-warn span { flex: 1; min-width: 0; }
   .call-warn button { flex-shrink: 0; background: transparent; border: 1px solid rgba(255,255,255,.45); color: #fff; border-radius: 8px; padding: 6px 10px; font-family: inherit; font-size: .78rem; cursor: pointer; }
   .call-warn #callWarnClose { border: none; font-size: 1.2rem; line-height: 1; padding: 2px 4px; }
+  /* Phones: the text gets the full row, the buttons sit under it. */
+  @media (max-width: 600px) { .call-warn { flex-wrap: wrap; } .call-warn span { flex: 1 1 calc(100% - 80px); order: 1; } .call-warn #callWarnClose { order: 2; } .call-warn button { order: 3; } }
   .call-screen.minimized .call-warn { display: none; }
   .call-screen.minimized .call-video-grid { padding: 0; gap: 2px; }
   .call-screen.minimized .call-tile { border-radius: 0; }
@@ -1457,7 +1459,7 @@
 <script src="/chat-app/voice-player.js"></script>
 <script src="/chat-app/chat-header.js"></script>
 <script src="/chat-app/upload-queue.js"></script>
-  <script src="https://unpkg.com/@daily-co/daily-js@0.92.2/dist/daily.js"></script>
+  <script src="/chat-app/vendor/daily-0.92.2.js"></script>
 
   <div id="pushBanner" class="push-banner" style="display:none">🔔 Turn on notifications for new messages</div>
 
@@ -2263,7 +2265,7 @@
       <div class="call-status-name" id="callStatusName"></div>
       <div id="callStatusSub"></div>
     </div>
-    <div class="call-warn" id="callWarn" role="alert"><svg viewBox="0 0 24 24" fill="none" width="18" height="18"><path d="M12 3.5 21.5 20h-19L12 3.5Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M12 10v4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="17.2" r="1" fill="currentColor"/></svg><span id="callWarnText"></span><button type="button" id="callWarnRetry">Try again</button><button type="button" id="callWarnClose" aria-label="Dismiss">&times;</button></div>
+    <div class="call-warn" id="callWarn" role="alert"><svg viewBox="0 0 24 24" fill="none" width="18" height="18"><path d="M12 3.5 21.5 20h-19L12 3.5Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M12 10v4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="17.2" r="1" fill="currentColor"/></svg><span id="callWarnText"></span><button type="button" id="callWarnRetry">Try again</button><button type="button" id="callWarnBrowser" style="display:none">Open in browser</button><button type="button" id="callWarnClose" aria-label="Dismiss">&times;</button></div>
     <div class="call-video-grid" id="callVideoGrid"></div>
     <button class="call-muted-note" id="callMutedNote" type="button">You're muted. Tap to talk</button>
     <div class="call-controls">
@@ -2800,7 +2802,7 @@ function convoAvatarUser(convo) {
 
 async function init() {
   const meRes = await fetch('/api/auth/me');
-  if (!meRes.ok) { location.href = '/chat-app/login.html?next=' + encodeURIComponent(location.pathname); return; }
+  if (!meRes.ok) { location.href = '/chat-app/login.html?next=' + encodeURIComponent(location.pathname + location.search); return; }
   me = (await meRes.json()).user;
 
   // Deep link from the header camera icon (chat-header.js, every page) --
@@ -10722,7 +10724,7 @@ async function subscribePush() {
 let dailyCallObject = null;
 // chat-header.js holds its reload-on-deploy while this is true.
 // Also never while something is being typed (a deploy wiped Lee's bulk message 12/07).
-window.praReloadBlocked = () => !!dailyCallObject || !!cameraStream || (!!cameraRecorder && cameraRecorder.state !== 'inactive')
+window.praReloadBlocked = () => !!dailyCallObject || !!currentCall || !!cameraStream || (!!cameraRecorder && cameraRecorder.state !== 'inactive')
   || document.getElementById('bulkComposeModal')?.classList.contains('show')
   || !!document.getElementById('textInput')?.value.trim()
   || !!document.getElementById('videoReplyModal')?.classList.contains('show')
@@ -10910,51 +10912,181 @@ function onCallCpuLoad(e) {
   }
 }
 
-async function joinCall(call, token, convoId, displayName) {
+// ── Getting into the call (2026-12-18, David Clark's MacBook) ───────────
+// He runs the iPhone app on his Mac: Accept went through, then the join just
+// hung -- blank screen, no error, nobody told. Every step of the join is
+// tracked now; if he isn't in after CALL_JOIN_SLOW_MS the call screen offers
+// Try again / Open in browser, and the admins' alert says where it stopped.
+const CALL_JOIN_SLOW_MS = 15000, CALL_JOIN_REPORT_MS = 25000, CALL_MEDIA_SLOW_MS = 12000;
+const DAILY_LIB_URLS = ['/chat-app/vendor/daily-0.92.2.js', 'https://unpkg.com/@daily-co/daily-js@0.92.2/dist/daily.js'];
+let callJoinTry = 0;            // bumps on every join / retry / close: an older join that finishes late is ignored
+let callJoined = false, callJoinStage = '', callJoinName = '', callRetrying = false;
+let callJoinSlowTimer = null, callJoinReportTimer = null, callMediaTimer = null;
+let callStalls = [];            // one line per stalled try, sent with the alert
+let callStallPending = false;   // a stall the admins haven't been told about yet
+const callStatusLabel = (status) => status !== 'active' ? 'Calling…' : callJoined ? '' : 'Connecting…';
+const withTimeout = (p, ms, val) => Promise.race([Promise.resolve(p), new Promise(r => setTimeout(() => r(val), ms))]);
+
+// Daily's library comes from our own server (the script tag up top); if that
+// copy didn't load, try it once more and then the public one.
+async function loadDailyLib() {
+  for (const src of DAILY_LIB_URLS) {
+    if (window.Daily) return;
+    await withTimeout(new Promise(resolve => {
+      const s = document.createElement('script');
+      s.src = src; s.onload = s.onerror = resolve;
+      document.head.appendChild(s);
+    }), 8000);
+  }
+  if (!window.Daily) throw new Error('video library did not load');
+}
+function clearCallJoinTimers() {
+  clearTimeout(callJoinSlowTimer); clearTimeout(callJoinReportTimer); clearTimeout(callMediaTimer);
+  callJoinSlowTimer = callJoinReportTimer = callMediaTimer = null;
+}
+async function callDeviceDiag() {
+  const md = navigator.mediaDevices;
+  if (!md || !md.getUserMedia) return 'no camera support';
+  const perm = (name) => withTimeout(navigator.permissions.query({ name }).then(p => p.state), 1500, 'timeout').catch(() => '?');
+  const count = withTimeout(md.enumerateDevices().then(l => `${l.filter(d => d.kind === 'videoinput').length} cam ${l.filter(d => d.kind === 'audioinput').length} mic`), 1500, 'device list timeout').catch(e => e.name);
+  const [devs, cam, mic] = await Promise.all([count, (async () => perm('camera'))().catch(() => '?'), (async () => perm('microphone'))().catch(() => '?')]);
+  return `${devs}, cam ${cam}, mic ${mic}`;
+}
+async function onCallJoinSlow(tryId) {
+  if (tryId !== callJoinTry || callJoined) return;
+  const n = callStalls.length;
+  callStalls.push(callJoinStage);
+  callStallPending = true;
+  showCallWarn('join', callJoinStage === 'camera'
+    ? 'Still waiting for your camera and microphone. If your device is asking, choose Allow. If not, tap Try again.'
+    : "Your video hasn't connected yet. Tap Try again.", retryCallJoin);
+  const stage = callJoinStage, diag = await callDeviceDiag().catch(() => '');
+  if (callStalls[n] === stage) callStalls[n] = `${stage} (${diag})`;
+}
+function reportCallStall() {
+  if (!callStallPending) return;
+  callStallPending = false;
+  callIssuesSent.delete('join-stalled');
+  reportCallIssue('join-stalled', `${isNativeCallApp() ? 'app' : 'browser'}; stopped at: ${callStalls.map((s, i) => `try ${i + 1} ${s}`).join('; ')}`);
+}
+// Fresh start for a join that hung. If it hung on the camera/mic, get into
+// the room without them first (so the other person is seen and heard) and
+// switch them on after.
+async function retryCallJoin() {
+  const call = currentCall, convoId = currentCallConvoId, name = callJoinName;
+  if (!call || callRetrying) return;
+  callRetrying = true;
+  const mediaLater = callJoinStage === 'camera';
+  reportCallStall();
+  clearCallJoinTimers();
+  hideCallWarn('join');
+  const tryId = ++callJoinTry;
+  document.getElementById('callStatusSub').textContent = callStatusLabel(call.status);
+  let r = null, d = {};
+  try {
+    const old = dailyCallObject; dailyCallObject = null;
+    if (old) await withTimeout((async () => old.destroy())().catch(() => {}), 2000);
+    if (tryId !== callJoinTry) return;
+    try { r = await fetch(`/api/chat/conversations/${convoId}/call/${call.id}/accept`, { method: 'POST' }); d = await r.json().catch(() => ({})); } catch {}
+  } finally { callRetrying = false; }
+  if (tryId !== callJoinTry) return;
+  if (!r || !r.ok) {
+    closeCallScreen();
+    await alertDialog(d.error || 'Could not join the call. Check your internet connection.');
+    return;
+  }
+  await joinCall(d.call, d.token, convoId, name, { retry: true, mediaLater });
+}
+// The app on a Mac/phone can't get in: hand the same call to the real
+// browser. The call itself stays up; only this screen closes.
+function openCallInBrowser() {
+  const call = currentCall, convoId = currentCallConvoId;
+  if (!call || !convoId) return;
+  window.open(`${location.origin}/chat-app/chat.html?convo=${encodeURIComponent(convoId)}&answerCall=${encodeURIComponent(call.id)}`, '_blank');
+  closeCallScreen();
+}
+
+async function joinCall(call, token, convoId, displayName, { retry = false, mediaLater = false } = {}) {
   clearTimeout(callCpuRestoreTimer); callCpuRestoreTimer = null; callCpuHighAt = 0;
   currentCall = call;
   syncJoinCallPills();
   currentCallConvoId = convoId;
   document.getElementById('incomingCallBanner').classList.remove('show');
-  setCallMinimized(false); // a fresh call always starts full-screen
+  if (!retry) setCallMinimized(false); // a fresh call always starts full-screen
   document.getElementById('callScreen').classList.add('show');
   localAudioOn = true; localVideoOn = true;
   showCallMicState();
   document.getElementById('callCamBtn').classList.remove('off');
   document.getElementById('callBgBtn').classList.toggle('active', getCallBgMode() !== 'off');
   document.getElementById('callStatusName').textContent = displayName || '';
-  document.getElementById('callStatusSub').textContent = call.status === 'active' ? '' : 'Calling…';
+  const tryId = ++callJoinTry;
+  callJoined = false; callJoinStage = 'video library'; callJoinName = displayName || '';
+  if (!retry) { callStalls = []; callStallPending = false; }
+  document.getElementById('callStatusSub').textContent = callStatusLabel(call.status);
+  clearCallJoinTimers();
+  callJoinSlowTimer = setTimeout(() => onCallJoinSlow(tryId), CALL_JOIN_SLOW_MS);
+  callJoinReportTimer = setTimeout(() => { if (tryId === callJoinTry && !callJoined) reportCallStall(); }, CALL_JOIN_REPORT_MS);
 
-  dailyCallObject = Daily.createCallObject(callMediaOptions());
-  dailyCallObject.on('cpu-load-change', onCallCpuLoad);
-  dailyCallObject.on('participant-joined', onCallParticipantJoined);
-  dailyCallObject.on('participant-updated', renderCallParticipants);
-  dailyCallObject.on('participant-left', renderCallParticipants);
-  dailyCallObject.on('left-meeting', closeCallScreen);
-  dailyCallObject.on('error', (e) => {
-    console.error('[call] error', e);
-    const msg = e?.errorMsg || e?.error?.msg || '';
-    // Normal endings (call hung up, stale session ejected on rejoin, room
-    // expired) come through Daily's 'error' event as "Meeting has ended" --
-    // not a problem, so no admin alert.
-    const t = e?.error?.type || '';
-    if (/^(ejected|exp-room|exp-token|nbf-room|nbf-token)$/.test(t) || /meeting has ended/i.test(msg)) return;
-    reportCallIssue('call-error', msg);
-  });
-  dailyCallObject.on('camera-error', onCallCameraError);
-  dailyCallObject.on('started-camera', markMediaAllowed);
-  dailyCallObject.on('network-quality-change', onCallNetworkQuality);
   try {
-    await dailyCallObject.join({ url: call.dailyRoomUrl, token });
+    await loadDailyLib();
+    if (tryId !== callJoinTry) return;
+    callJoinStage = 'call setup';
+    const co = dailyCallObject = Daily.createCallObject({ ...callMediaOptions(), ...(retry ? { allowMultipleCallInstances: true } : {}) });
+    // A call object that's been replaced or closed has no say any more --
+    // its late 'left-meeting' would otherwise hang up the retry.
+    const on = (ev, fn) => co.on(ev, (e) => { if (dailyCallObject === co) fn(e); });
+    on('cpu-load-change', onCallCpuLoad);
+    on('participant-joined', onCallParticipantJoined);
+    on('participant-updated', renderCallParticipants);
+    on('participant-left', renderCallParticipants);
+    on('left-meeting', closeCallScreen);
+    on('error', (e) => {
+      console.error('[call] error', e);
+      const msg = e?.errorMsg || e?.error?.msg || '';
+      // Normal endings (call hung up, stale session ejected on rejoin, room
+      // expired) come through Daily's 'error' event as "Meeting has ended" --
+      // not a problem, so no admin alert.
+      const t = e?.error?.type || '';
+      if (/^(ejected|exp-room|exp-token|nbf-room|nbf-token)$/.test(t) || /meeting has ended/i.test(msg)) return;
+      reportCallIssue('call-error', msg);
+    });
+    on('camera-error', onCallCameraError);
+    on('started-camera', () => { markMediaAllowed(); if (!callJoined) callJoinStage = 'connecting'; });
+    on('network-quality-change', onCallNetworkQuality);
+    on('loaded', () => { if (callJoinStage === 'video engine') callJoinStage = mediaLater ? 'connecting' : 'camera'; });
+    callJoinStage = 'video engine';
+    await co.join({ url: call.dailyRoomUrl, token, ...(mediaLater ? { startVideoOff: true, startAudioOff: true } : {}) });
+    if (tryId !== callJoinTry) return;
+    callJoined = true; callStallPending = false;
+    clearCallJoinTimers();
+    hideCallWarn('join');
+    document.getElementById('callStatusSub').textContent = callStatusLabel(currentCall?.status);
+    if (mediaLater) startCallMediaLate(co);
     if (getCallBgMode() !== 'off') applyCallBackground(getCallBgMode());
   } catch (e) {
+    if (tryId !== callJoinTry) return; // hung up, or Try again took over
     console.error('[call] join failed', e);
-    reportCallIssue('join-failed', e?.errorMsg || e?.message || String(e || ''));
-    await alertDialog('Could not join the call.');
+    reportCallIssue('join-failed', `at ${callJoinStage}: ${e?.errorMsg || e?.message || String(e || '')}`);
+    callStallPending = false;
     closeCallScreen();
+    await alertDialog('Could not join the call.');
     return;
   }
   renderCallParticipants();
+}
+// In the room without camera/mic: turn them on now, and say so if they still
+// don't start (the warning clears itself once they do).
+function startCallMediaLate(co) {
+  try { if (localVideoOn) co.setLocalVideo(true); if (localAudioOn) co.setLocalAudio(true); } catch (e) { console.error('[call] late media', e); }
+  callMediaTimer = setTimeout(() => {
+    if (dailyCallObject !== co) return;
+    const t = co.participants()?.local?.tracks || {};
+    const media = [localVideoOn && t.video?.state !== 'playable' && 'video', localAudioOn && t.audio?.state !== 'playable' && 'audio'].filter(Boolean);
+    if (!media.length || callWarnings.has('device')) return;
+    const what = media.length === 2 ? 'camera and microphone' : media[0] === 'audio' ? 'microphone' : 'camera';
+    showCallWarn('device', `Your ${what} didn't start, so they can't ${media.length === 2 ? 'see or hear' : media[0] === 'audio' ? 'hear' : 'see'} you.`, () => retryCallDevices(media), media);
+    callDeviceDiag().catch(() => '').then(diag => { if (dailyCallObject === co) reportCallIssue('media-stalled', `${isNativeCallApp() ? 'app' : 'browser'}; ${what}; ${diag}`); });
+  }, CALL_MEDIA_SLOW_MS);
 }
 
 // ── Call problem warnings ────────────────────────────────────────────────
@@ -10965,7 +11097,7 @@ async function joinCall(call, token, convoId, displayName) {
 // error, Daily failing to connect) is never shown to them: it goes to the
 // admins' red banner via /call/:id/issue, and shows here only for admins.
 const callWarnings = new Map();   // kind -> { text, retry, media }
-const CALL_WARN_ORDER = ['device', 'network', 'admin'];
+const CALL_WARN_ORDER = ['join', 'device', 'network', 'admin'];
 let callNetBadTimer = null;
 const callIssuesSent = new Set();
 function renderCallWarn() {
@@ -10979,6 +11111,8 @@ function renderCallWarn() {
   const retryBtn = document.getElementById('callWarnRetry');
   retryBtn.style.display = w.retry ? '' : 'none';
   retryBtn.onclick = w.retry || null;
+  // Only in the app: a browser has no better place to send them.
+  document.getElementById('callWarnBrowser').style.display = isNativeCallApp() && (kind === 'join' || kind === 'device') ? '' : 'none';
 }
 function showCallWarn(kind, text, retry, media) { callWarnings.set(kind, { text, retry, media }); renderCallWarn(); }
 function hideCallWarn(kind) { if (callWarnings.delete(kind)) renderCallWarn(); }
@@ -10991,7 +11125,7 @@ function reportCallIssue(kind, detail) {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ kind, detail: `${detail || ''} | ${navigator.userAgent}`.trim() }),
   }).catch(() => {});
-  if (isAdminMe()) showCallWarn('admin', `Call problem on your side (${kind})${detail ? ': ' + detail : ''}`);
+  if (isAdminMe() && !/-stalled$/.test(kind)) showCallWarn('admin', `Call problem on your side (${kind})${detail ? ': ' + detail : ''}`);
 }
 const isNativeCallApp = () => !!window.Capacitor?.isNativePlatform?.();
 // Asks the OS for the camera/mic again -- off then on, since Daily only
@@ -11059,6 +11193,7 @@ function onCallNetworkQuality(e) {
     hideCallWarn('network');
   }
 }
+document.getElementById('callWarnBrowser').onclick = openCallInBrowser;
 document.getElementById('callWarnClose').onclick = () => {
   const kind = document.getElementById('callWarn').dataset.kind;
   if (kind) hideCallWarn(kind);
@@ -11140,6 +11275,9 @@ function toggleCallMinimized() { setCallMinimized(!callMinimized); }
 // itself ends our session (kicked, room expired, connection lost), where
 // there's nothing left worth telling the backend anyway.
 function closeCallScreen() {
+  reportCallStall(); // gave up on a join that never got in
+  callJoinTry++; callJoined = false;
+  clearCallJoinTimers();
   clearTimeout(callRingTimeout);
   if (window.CallBgEffects && CallBgEffects.active) CallBgEffects.stop(null);
   setCallMinimized(false);
@@ -11411,7 +11549,7 @@ function applyCurrentCallStatus(activeCall) {
   if (activeCall.status === 'ringing' && remoteInCall()) return;
   currentCall = activeCall;
   if (activeCall.status === 'active') clearTimeout(callRingTimeout);
-  document.getElementById('callStatusSub').textContent = activeCall.status === 'active' ? '' : 'Calling…';
+  document.getElementById('callStatusSub').textContent = callStatusLabel(activeCall.status);
 }
 
 // Populated fresh every open (not cached) -- the whole point is recovering
