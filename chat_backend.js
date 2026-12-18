@@ -2756,8 +2756,12 @@ async function crmFindContactByName(first, last) {
 }
 async function sendLevelInvite(person, me, cfg) {
   const users = readJson(USERS_FILE, []);
-  const user = person.userId ? users.find(u => u.id === person.userId && !u.archived) : users.find(u => !u.archived && nameKey(u.first, u.last) === nameKey(person.first, person.last));
-  const first = String(user?.first || person.first || "").trim(), last = String(user?.last || person.last || "").trim();
+  const ownUser = person.userId ? users.find(u => u.id === person.userId && !u.archived) : users.find(u => !u.archived && nameKey(u.first, u.last) === nameKey(person.first, person.last));
+  // A kid/spouse with no login of their own (Mikko Steber, Lee 2026-12-17):
+  // the family's login gets the chat, and the family BUYER's CRM contact
+  // gets the text/email. The message still names the student.
+  const user = ownUser || appUserForName(person.first, person.last);
+  const first = String(ownUser?.first || person.first || "").trim(), last = String(ownUser?.last || person.last || "").trim();
   const out = { name: `${first} ${last}`.trim() };
   const vars = { firstName: first, lastName: last };
   const text = fillTemplate(cfg.text, vars).trim();
@@ -2775,7 +2779,11 @@ async function sendLevelInvite(person, me, cfg) {
   if (!cfg.smsEnabled && !cfg.emailEnabled) return out;
   let contactId = null, email = user?.email || "", phone = user?.phone || "";
   try {
-    contactId = await crmFindContactId(email, phone);
+    // Family enrollment with this student on FAMILY MEMBERS: the buyer.
+    const crm = await crmEnrolledContacts().catch(() => null);
+    const fam = (crm || []).find(c => (c.familyMembers || []).some(m => nameKey(m.first, m.last) === nameKey(first, last)));
+    if (fam) { contactId = fam.id; email = fam.email || email; phone = fam.phone || phone; }
+    if (!contactId) contactId = await crmFindContactId(email, phone);
     if (!contactId) {
       const c = await crmFindContactByName(first, last);
       if (c) { contactId = c.id; email = email || c.email || ""; phone = phone || c.phone || ""; }
