@@ -804,8 +804,11 @@
   const LIST_KEY = 'pra-feed-list';
   const decodeList = (d) => (d.v || []).map(a => ({ id: a[0], kind: a[1] === 's' ? 'short' : 'long', title: a[2], brandName: a[3], ar: a[4] || null, publishedAt: a[5], thumb: `https://i.ytimg.com/vi/${a[0]}/mqdefault.jpg` }));
   try { const c = localStorage.getItem(LIST_KEY); if (c) all = decodeList(JSON.parse(c)); } catch {}
-  let listPromise = null;
+  let listPromise = null, listAt = 0;
   function fetchList() {
+    // The app can stay open for days: ask again when the feed is opened later.
+    if (listPromise && Date.now() - listAt > 60000) listPromise = null;
+    if (!listPromise) listAt = Date.now();
     if (!listPromise) listPromise = fetch('/api/moves-dictionary/feed-list', { credentials: 'same-origin' })
       .then(r => r.ok ? r.text() : Promise.reject(new Error('HTTP ' + r.status)))
       .then(t => { const fresh = decodeList(JSON.parse(t)); try { localStorage.setItem(LIST_KEY, t); } catch {} return fresh; })
@@ -862,7 +865,16 @@
     if (window.PRABack) PRABack.push('pra-feed', () => close(true));
     const fail = (e) => { if (root) { stopPlayer(); root.querySelector('.pf-scroll, .pf-grid-wrap').innerHTML = `<div class="pf-empty">${e && e.status === 403 ? "Videos aren't part of your plan." : "Couldn't load the videos. Check your connection and try again."}</div>`; } };
     const mePromise = mePending = api('/api/chat/moves/vfeed/me');
-    if (all && all.length) fetchList().then(fresh => { all = fresh; }).catch(() => {});
+    const openedAt = Date.now(), opened = root;
+    if (all && all.length) fetchList().then(fresh => {
+      all = fresh;
+      // A video published since this phone's saved copy goes on top right
+      // away, unless they're already watching (then it's there next time).
+      if (root !== opened || mode !== 'feed' || query || feedIndex !== 0 || !list.length || (!pending && Date.now() - openedAt > 5000)) return;
+      const was = list[0].id, before = list;
+      filter();
+      if (list.length && list[0].id !== was) { stopPlayer(); mountSlides(0); } else list = before;
+    }).catch(() => {});
     else { try { all = await fetchList(); } catch (e) { return fail(e); } }
     if (!root) return;
     filter();

@@ -19,7 +19,7 @@ import { fileURLToPath } from "url";
 import { request as httpsRequest } from "https";
 import { gzipSync, gunzipSync } from "zlib";
 import { timingSafeEqual } from "crypto";
-import { getAllYouTube } from "./content_library.js";
+import { getAllYouTube, YT_BRANDS } from "./content_library.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const DICT_FILE = "moves_dictionary.json";
@@ -146,9 +146,57 @@ let ytFeedCache = null, ytFeedAt = 0, ytFeedLoading = null;
 // instead of making the first person wait for ~40 YouTube API calls.
 const YT_FEED_FILE = join(DATA_DIR, "yt_feed_cache.json");
 try { if (existsSync(YT_FEED_FILE)) { const d = JSON.parse(readFileSync(YT_FEED_FILE, "utf8")); if (Array.isArray(d.videos) && d.videos.length) { ytFeedCache = d.videos; ytFeedAt = d.at || 0; } } } catch (e) { console.error("[youtube feed cache]", e.message); }
+function saveYtFeed() { try { writeFileSync(YT_FEED_FILE, JSON.stringify({ at: ytFeedAt, videos: ytFeedCache })); } catch {} }
+// Anything published on our channels shows in the feed right away (Lee,
+// 2026-12-18: Mike's PRA video was live on YouTube but the feed's 3-hour copy
+// didn't have it). When someone opens the feed, look at each channel's newest
+// uploads (3 quota units, at most once every 3 minutes) and add what's missing.
+const NEWEST_TTL = 3 * 60 * 1000;
+let newestAt = 0, newestLoading = null;
+async function ytPage(playlistId, max) {
+  const r = await fetch(`https://www.googleapis.com/youtube/v3/playlistItems?part=snippet,status&maxResults=${max}&playlistId=${playlistId}&key=${process.env.YOUTUBE_API_KEY}`, { signal: AbortSignal.timeout(8000) });
+  if (r.status === 404) return []; // a channel with no Shorts has no UUSH list
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error?.message || `YouTube ${r.status}`);
+  return (j.items || []).filter(i => i.snippet?.resourceId?.videoId && (i.status?.privacyStatus || "public") === "public");
+}
+async function addNewUploads() {
+  const have = new Set(ytFeedCache.map(v => v.id)), added = [];
+  await Promise.all(YT_BRANDS.map(async b => {
+    try {
+      const latest = await ytPage("UU" + b.channel, 15);
+      if (latest.every(i => have.has(i.snippet.resourceId.videoId))) return;
+      const [longs, shorts] = await Promise.all([ytPage("UULF" + b.channel, 15), ytPage("UUSH" + b.channel, 15)]);
+      for (const [kind, items] of [["long", longs], ["short", shorts]]) for (const i of items) {
+        const id = i.snippet.resourceId.videoId, th = i.snippet.thumbnails || {};
+        if (have.has(id)) continue;
+        have.add(id);
+        added.push({ id, brand: b.key, brandName: b.name, kind, title: i.snippet.title || "", publishedAt: i.snippet.publishedAt || "", thumb: (th.medium || th.high || th.default || {}).url || `https://i.ytimg.com/vi/${id}/mqdefault.jpg` });
+      }
+    } catch (e) { console.error("[youtube newest]", b.key, e.message); }
+  }));
+  if (!added.length) return;
+  const views = await fetchViews(added.map(v => v.id));
+  const now = new Set(ytFeedCache.map(v => v.id)); // a full refresh may have landed meanwhile
+  ytFeedCache = [...added.filter(v => !now.has(v.id)).map(v => ({ ...v, views: views.get(v.id) ?? null, ar: views.ar.get(v.id) || null })), ...ytFeedCache]
+    .sort((a, b) => (b.publishedAt || "").localeCompare(a.publishedAt || ""));
+  saveYtFeed();
+  console.log("[youtube newest] added", added.map(v => v.id).join(" "));
+}
+// What both list routes wait for: a list to show, with the newest uploads in
+// it. Never holds the feed up more than 2.5 seconds.
+async function readyYtFeed() {
+  if (!ytFeedCache || Date.now() - ytFeedAt > YT_FEED_TTL) { const w = refreshYtFeed(); if (!ytFeedCache) await w; }
+  if (!ytFeedCache) return;
+  if (!newestLoading && Date.now() - newestAt > NEWEST_TTL) {
+    newestAt = Date.now();
+    newestLoading = addNewUploads().catch(e => console.error("[youtube newest]", e.message)).finally(() => { newestLoading = null; });
+  }
+  if (newestLoading) await Promise.race([newestLoading, new Promise(r => setTimeout(r, 2500))]);
+}
 function refreshYtFeed() {
   ytFeedLoading = ytFeedLoading || fetchChannelFeed()
-    .then(v => { ytFeedCache = v; ytFeedAt = Date.now(); try { writeFileSync(YT_FEED_FILE, JSON.stringify({ at: ytFeedAt, videos: v })); } catch {} })
+    .then(v => { ytFeedCache = v; ytFeedAt = Date.now(); newestAt = 0; saveYtFeed(); }) // (its source list can itself be hours old: look for new uploads again)
     .catch(e => { console.error("[youtube feed]", e.message); })
     .finally(() => { ytFeedLoading = null; });
   return ytFeedLoading;
@@ -241,16 +289,13 @@ export async function handleMovesDictionaryRequest(req, res, url) {
   // The Videos feed's list (feed.js), trimmed to what it shows:
   // [id, "s"|"l", title, brandName, width/height, publishedAt]. ~1/3 the size.
   if (req.method === "GET" && p === "/api/moves-dictionary/feed-list") {
-    if (!ytFeedCache || Date.now() - ytFeedAt > YT_FEED_TTL) { const w = refreshYtFeed(); if (!ytFeedCache) await w; }
+    await readyYtFeed();
     if (!ytFeedCache) return sendJson(res, 502, { error: "Couldn't load the videos right now." });
     return sendGzJson(req, res, JSON.stringify({ v: ytFeedCache.map(v => [v.id, v.kind === "short" ? "s" : "l", v.title, v.brandName || "", v.ar || 0, (v.publishedAt || "").slice(0, 19)]) }));
   }
 
   if (req.method === "GET" && p === "/api/moves-dictionary/youtube") {
-    if (!ytFeedCache || Date.now() - ytFeedAt > YT_FEED_TTL) {
-      const w = refreshYtFeed();
-      if (!ytFeedCache) await w;
-    }
+    await readyYtFeed();
     if (!ytFeedCache) return sendJson(res, 502, { error: "Couldn't load the videos right now." });
     const have = loadTranscripts();
     const body = JSON.stringify({ videos: ytFeedCache.map(v => ({ ...v, hasTranscript: have.has(v.id) })) });
