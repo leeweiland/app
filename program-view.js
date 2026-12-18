@@ -270,8 +270,8 @@
     if (!btns) return '';
     return `<div class="pv-app"><div class="pv-label" data-hero="appHeading">${esc(ab.heading || 'Get the app')}</div><div class="pv-app-row">${btns}</div></div>`;
   }
-  // Every YouTube step is our own player (pra-video.js): its first 5 seconds
-  // loop silently as the thumbnail, a tap plays it with sound (Lee 2026-12-18).
+  // Every YouTube step is our own player (pra-video.js). The top one shows its first 5 seconds
+  // as a silent loop, the rest their regular thumbnail; a tap plays with sound (Lee 2026-12-18).
   function youtubeHtml(s, compact) {
     const id = encodeURIComponent(s.youtubeId || '');
     if (compact) return `<div class="step-type">YouTube</div><img class="pv-yt-thumb" src="https://i.ytimg.com/vi/${id}/hqdefault.jpg" alt=""/><div class="pv-compact" style="margin-top:6px"><b>${esc(s.title || '')}</b></div>`;
@@ -447,6 +447,10 @@
       window.scrollTo(0, prevScroll.win);
       if (scroller) scroller.scrollTop = prevScroll.el;
       requestAnimationFrame(() => { window.scrollTo(0, prevScroll.win); if (scroller) scroller.scrollTop = prevScroll.el; });
+    } else {
+      // A link ending in #day-2 (the daily emails and texts) opens that day.
+      const m = /^#day-(\d+)$/.exec(location.hash), day = m && container.querySelector('#pv-day-' + m[1]);
+      if (day) { day.open = true; const go = () => day.scrollIntoView({ block: 'start' }); requestAnimationFrame(go); setTimeout(go, 900); }
     }
     // Floating 60-second timer, kept across re-renders so a running countdown survives.
     const pvRoot = container.querySelector('.pv');
@@ -475,10 +479,11 @@
     });
     return prvReady;
   }
+  // Only the top video moves (its first 5 seconds); the rest show their regular thumbnail (Lee, 2026-12-18).
   function wireAutoYoutube(container) {
     const boxes = [...container.querySelectorAll('[data-yt]')];
     if (!boxes.length) return;
-    loadPlayer().then(() => boxes.forEach(b => { if (container.contains(b)) PRAVideo.mount(b, b.dataset.yt, { auto: !PRAVideo.hasPreview(b.dataset.yt) }); }))
+    loadPlayer().then(() => boxes.forEach((b, i) => { if (container.contains(b)) PRAVideo.mount(b, b.dataset.yt, { preview: i === 0, auto: i === 0 && !PRAVideo.hasPreview(b.dataset.yt) }); }))
       .catch(() => boxes.forEach(b => { b.innerHTML = `<iframe style="position:absolute;inset:0;width:100%;height:100%;border:0" src="https://www.youtube-nocookie.com/embed/${b.dataset.yt}?rel=0&playsinline=1" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`; }));
   }
 

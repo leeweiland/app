@@ -5567,6 +5567,18 @@ function crmFetch(path, opts = {}) {
   if (!key) return Promise.reject(new Error("CRM link not configured (PRA_APP_BRIDGE_KEY)"));
   return fetch(CRM_BASE_URL + path, { ...opts, headers: { ...(opts.headers || {}), "x-pra-app-key": key, "Content-Type": "application/json" } });
 }
+// Product names as the CRM has them, for the Low Ticket list. Kept 1 minute; the
+// last good answer is used when the CRM doesn't reply.
+let crmProductNamesCache = { at: 0, list: [] };
+async function crmProductNames() {
+  if (Date.now() - crmProductNamesCache.at < 60000) return crmProductNamesCache.list;
+  try {
+    const r = await crmFetch("/api/hc/bridge/products", { signal: AbortSignal.timeout(6000) });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    crmProductNamesCache = { at: Date.now(), list: (await r.json()).products || [] };
+  } catch (e) { console.error("[crm product names]", e.message); }
+  return crmProductNamesCache.list;
+}
 // ON HOLD students (Lee, 2026-11-22): yellow glow from 2 weeks before their
 // resume / reconnect date until they're taken off hold (no longer ON HOLD
 // in the CRM). Staff only, cached 2 minutes like the enrolled list.
@@ -10713,8 +10725,15 @@ export async function handleChatRequest(req, res, url) {
         const nm = String(pr.protocolName || "").trim().toLowerCase();
         return !(nm && sharedNames.has(nm)) && !/simple (but brutal )?powerbatics basics/i.test(nm);
       };
+      // A low-ticket program lists under its product's name in the CRM (Lee, 2026-12-18);
+      // its own title on the page is separate and neither renames the other.
+      const productNames = new Map();
+      if (!wantStudent && templates.some(t => t.kind === "program")) {
+        for (const pr of await crmProductNames()) { const pt = PRODUCTS[pr.sku] && findProductTemplate(templates, pr.sku); if (pt && pr.name) productNames.set(pt.id, pr.name); }
+      }
       const list = templates
         .map(t => ({ id: t.id, name: t.name, createdAt: t.createdAt, stepCount: t.steps.length,
+          ...(productNames.has(t.id) ? { productName: productNames.get(t.id) } : {}),
           ...(t.kind ? { kind: t.kind } : {}),
           // Program templates (drip settings live on the template itself).
           ...(t.settings || t.kind === "program" ? { isProgram: true, settings: programSettings(t) } : {}),
@@ -10790,8 +10809,6 @@ export async function handleChatRequest(req, res, url) {
         }
       }
       if (goal !== undefined && typeof goal !== "string") return sendJson(res, 400, { error: "Goal must be text" });
-      const productSku = Object.keys(PRODUCTS).find(k => findProductTemplate(templates, k)?.id === template.id);
-      const titleBefore = programTitle(template);
       if (name !== undefined) template.name = name.trim();
       if (Array.isArray(steps) && steps.length) { template.steps = steps; template.updatedAt = new Date().toISOString(); }
       if (bumps !== undefined) { template.bumps = bumps; template.updatedAt = new Date().toISOString(); }
@@ -10810,12 +10827,6 @@ export async function handleChatRequest(req, res, url) {
         template.settingsUpdatedBy = user.id;
       }
       writeJson(PROTOCOL_TEMPLATES_FILE, templates);
-      // A low-ticket program's title is its product's name in the CRM (Lee, 2026-12-18).
-      if (productSku && programTitle(template) !== titleBefore) {
-        crmFetch("/api/hc/bridge/product-name", { method: "POST", body: JSON.stringify({ sku: productSku, name: programTitle(template) }), signal: AbortSignal.timeout(20000) })
-          .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); console.log(`[program title -> CRM] ${productSku} = ${programTitle(template)}`); })
-          .catch(e => console.error("[program title -> CRM]", productSku, e.message));
-      }
       return sendJson(res, 200, { ok: true, ...(settings !== undefined ? { settings: programSettings(template) } : {}) });
     }
 

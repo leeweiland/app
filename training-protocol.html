@@ -2102,17 +2102,12 @@ function wireBumpEditing(box) {
       inlineTextEdit(mv.querySelector('[data-move-field="how"]'), { ...mf('how'), placeholder: 'Add how' });
       inlineTextEdit(mv.querySelector('[data-move-field="why"]'), { ...mf('why'), placeholder: 'Add why' });
       // Dose (one line) and Diagnosis (red-X lines, stored with the "✕ " prefix): click to edit,
-      // X removes a line, "+ Add line" adds one. Part of the draft until Save, like the rest.
+      // clearing a line removes it, "+ Add line" adds one. Part of the draft until Save, like the rest.
       inlineTextEdit(mv.querySelector('[data-move-field="dose"]'), { ...mf('dose'), single: true, placeholder: 'Add dose' });
       const diag = () => { const m = moves()[mi]; if (!m) return []; if (!Array.isArray(m.diagnosis)) m.diagnosis = []; return m.diagnosis; };
       mv.querySelectorAll('[data-diag-i]').forEach(li => {
         const di = Number(li.dataset.diagI);
-        inlineTextEdit(li, { get: () => String(diag()[di] || '').replace(/^\s*✕\s*/, ''), set: v => { const d = diag(); if (di < d.length) d[di] = '✕ ' + String(v).replace(/^\s*✕\s*/, '').trim(); }, single: true, placeholder: 'Fault to check' });
-        li.style.position = 'relative';
-        li.insertAdjacentHTML('beforeend', X_BTN('Remove this line'));
-        const x = li.querySelector('.inplace-x');
-        x.style.top = '-2px'; x.style.right = '0';
-        x.onclick = (e) => { e.preventDefault(); e.stopPropagation(); diag().splice(di, 1); bumpsChanged(); };
+        inlineTextEdit(li, { get: () => String(diag()[di] || '').replace(/^\s*✕\s*/, ''), set: v => { const d = diag(); const txt = String(v).replace(/^\s*✕\s*/, '').trim(); if (di >= d.length) return; if (txt) d[di] = '✕ ' + txt; else d.splice(di, 1); }, single: true, placeholder: 'Fault to check' });
       });
       const dl = mv.querySelector('[data-diag-list]');
       if (dl) {
@@ -3798,10 +3793,10 @@ async function openLowTicketFolder() {
   const list = wrap.querySelector('.lt-list'), search = wrap.querySelector('.lt-search');
   const draw = () => {
   const words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
-  const shown = programs.filter(t => words.every(w => String(t.name || '').toLowerCase().includes(w)));
+  const shown = programs.filter(t => words.every(w => `${t.productName || ''} ${t.name || ''}`.toLowerCase().includes(w)));
   list.innerHTML = shown.length ? shown.map(t => `
     <div class="template-item" data-id="${escapeHtml(t.id)}" style="cursor:pointer">
-      <div class="template-item-body"><div class="template-item-title">${escapeHtml(t.name)}</div>
+      <div class="template-item-body"><div class="template-item-title">${escapeHtml(t.productName || t.name)}</div>
         <div class="template-item-text">${t.days ?? ''}${t.days != null ? ' days · ' : ''}${t.stepCount} steps</div></div>
     </div>`).join('') : `<div class="pra-muted" style="padding:8px;font-size:.82rem">${programs.length ? 'No match.' : 'No programs yet.'}</div>`;
   };

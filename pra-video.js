@@ -20,6 +20,16 @@
   // (854x480, no sound track); a video not listed here just shows its thumbnail.
   const PREVIEWS = new Set('-nIXzksUbuI 1fSjbJfmJoI 2RSZVA7WS5c 3MQZ3lzQk68 94Rb--dth78 B08rESchOkc BoHLTo-NeZw IyeLQEt22Xo K4dWLJI_E4Q La21zP0yTPo MmRMOo3GONI Rg574hdRxLw UWVdHHfEgT8 Wq9A94ZQyYg XxJfg8R11fc gCSzCzeZnmY i9a4PwQwYpk i9zA9UEyFvM ej_3QmYkT-k kwRS6oKHTTo nS4kjBXhliQ nmhd6MNmNF0 oBDYbuuGezg u19LeEPoU5U uBamsYmju_M uHxv42c02w8 xjgPQ41AMHA'.split(' '));
   const PREVIEW_DIR = new URL('previews/', (document.currentScript && document.currentScript.src) || location.origin + '/chat-app/').href;
+  // ONLY the top video of the pages Lee listed moves (2026-12-18); every other video shows its
+  // regular thumbnail. Page -> its top video. The protocol pages pass opts.preview for theirs.
+  const TOP_VIDEO = {
+    '/reviews': 'uBamsYmju_M', '/price': 'uBamsYmju_M', '/retreats': '94Rb--dth78', '/levels': 'La21zP0yTPo', '/team': 'xjgPQ41AMHA',
+    '/gym': 'B08rESchOkc', '/gym-master-session': 'B08rESchOkc', '/gym-master-session-welcome': 'B08rESchOkc', '/gym-master-session-booking': 'B08rESchOkc', '/gym-thank-you': 'uHxv42c02w8',
+    '/online': 'kwRS6oKHTTo', '/online-foundation': '2RSZVA7WS5c', '/online-foundation-welcome': 'B08rESchOkc', '/online-thank-you': 'i9zA9UEyFvM',
+    '/handstand-challenge': '2RSZVA7WS5c', '/handstand-challenge-welcome': 'B08rESchOkc',
+    '/fast-track-call': 'BoHLTo-NeZw', '/handstand-challenge-fast-track-call': 'BoHLTo-NeZw', '/online-foundation-fast-track-call': 'BoHLTo-NeZw',
+  };
+  const isTopVideo = (id) => TOP_VIDEO[location.pathname.replace(/\/+$/, '')] === id;
   const RATES = [0.25, 0.5, 1, 1.5, 2];
   const label = (r) => `${r}x`.replace(/^0\./, '.');
   const fmt = (s) => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
@@ -42,7 +52,7 @@
     .prv-prev { opacity: 0; } .prv-prev.on { opacity: 1; }
     .prv.live > .prv-thumb { opacity: 0; }
     .prv-tap { position: absolute; inset: 0; z-index: 1; touch-action: pan-y; }
-    .prv-play { position: absolute; left: 50%; top: 50%; width: 68px; height: 68px; margin: -34px 0 0 -34px; border-radius: 50%; border: 0; padding: 0; background: rgba(0,0,0,.6); box-shadow: 0 0 18px rgba(0,155,255,.6); display: flex; align-items: center; justify-content: center; z-index: 2; pointer-events: none; transition: background .2s; }
+    .prv-play { position: absolute; left: 50%; top: 50%; width: 68px; height: 68px; margin: -34px 0 0 -34px; border-radius: 50%; border: 0; padding: 0; background: rgba(0,0,0,.6); box-shadow: 0 0 18px rgba(255,255,255,.6); display: flex; align-items: center; justify-content: center; z-index: 2; pointer-events: none; transition: background .2s; }
     .prv-play svg { width: 30px; height: 30px; display: block; margin-left: 3px; }
     .prv:hover > .prv-play { background: #009bff; }
     .prv.loading > .prv-play { animation: prvPulse 1s ease-in-out infinite; }
@@ -122,11 +132,14 @@
     host.replaceChildren(root);
     // The clip only loads near the screen and only runs while it can be seen.
     let clip = null, clipIo = null, clipSeen = false;
+    // The same video can sit further down its page too (/reviews, /price): only the highest one moves.
+    const higherTwin = () => { const y = root.getBoundingClientRect().top; return [...players].some(o => o.root !== root && o.id === id && o.root.isConnected && o.root.offsetWidth && o.root.getBoundingClientRect().top < y - 1); };
     const clipRun = () => {
       if (!clip) return;
+      if (opts.preview === undefined && higherTwin()) { clip.pause(); clip.classList.remove('on'); return; }
       if (clipSeen && !document.hidden && !root.classList.contains('live')) { if (!clip.src) clip.src = PREVIEW_DIR + id + '.mp4?v=2'; const r = clip.play(); if (r) r.catch(() => {}); } else clip.pause();
     };
-    if (!opts.auto && PREVIEWS.has(id) && 'IntersectionObserver' in window) {
+    if (!opts.auto && PREVIEWS.has(id) && (opts.preview === undefined ? isTopVideo(id) : opts.preview) && 'IntersectionObserver' in window) {
       clip = document.createElement('video');
       clip.className = 'prv-thumb prv-prev'; clip.muted = clip.defaultMuted = clip.loop = clip.playsInline = true; clip.preload = 'none';
       clip.setAttribute('muted', ''); clip.setAttribute('playsinline', ''); clip.disablePictureInPicture = true; clip.volume = 0;
@@ -362,7 +375,7 @@
     document.addEventListener('fullscreenchange', onFs); document.addEventListener('webkitfullscreenchange', onFs); document.addEventListener('keydown', onKey);
 
     const api = {
-      play, pause, get player() { return p; },
+      root, id, play, pause, get player() { return p; },
       destroy() {
         gone = true; exit(); players.delete(api); clearInterval(tick); [hide, check, dwell, tapTimer, quiet].forEach(clearTimeout); io && io.disconnect();
         document.removeEventListener('fullscreenchange', onFs); document.removeEventListener('webkitfullscreenchange', onFs); document.removeEventListener('keydown', onKey);
