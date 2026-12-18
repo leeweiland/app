@@ -5,7 +5,9 @@
 // with sound, slim bar, sound + speed + full screen buttons.
 //   PRAVideo.mount(el, youtubeId, { play, auto }) -> { play, pause, destroy }
 //   auto = the protocol pages (program-view.js): plays by itself on screen,
-//   silent until the first tap anywhere, loops, stops off screen.
+//   always silent until the viewer taps the video itself, loops, stops off
+//   screen and the moment its tab or the app goes to the background (Lee,
+//   2026-12-18: one kept playing out loud from a tab he wasn't on).
 // Framer's PRAVideo component loads this from the app, so a design change here
 // shows on the website on the next load.
 //   * Tap = play / pause. Double-tap a side = 5s back / forward. Hold the
@@ -116,7 +118,7 @@
     let p = null, ready = false, making = null, want = false, started = false, muted = false, rate = 1;
     let hide = 0, tick = 0, check = 0, gone = false, dragT = null, full = false;
     const auto = !!opts.auto; let stopped = false, quiet = 0; // stopped = the viewer paused it themselves
-    if (auto) muted = !(navigator.userActivation && navigator.userActivation.hasBeenActive);
+    if (auto) muted = true;
     const call = (fn, ...a) => { try { return p && ready ? p[fn](...a) : undefined; } catch {} };
     const dur = () => call('getDuration') || 0;
 
@@ -316,18 +318,17 @@
     // has been on screen for a moment.
     root.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') make(); });
     let io = null, dwell = 0;
-    // First tap anywhere on the page turns an auto video's sound on (taps on
-    // the video itself are handled by tapped()).
-    const GEST = ['pointerup', 'keydown', 'touchend'];
-    const onGesture = (e) => {
-      if (!q('.prv-hear')) return GEST.forEach(t => document.removeEventListener(t, onGesture, true));
-      if (root.contains(e.target) || (navigator.userActivation && !navigator.userActivation.isActive)) return;
-      if (want && started) loud(); else if (!started) setMuted(false);
+    // Auto video in a background tab / app: stop. Back on screen it carries on
+    // only if it was silent; one playing with sound waits for a tap.
+    let onScreen = !('IntersectionObserver' in window);
+    const onHide = () => {
+      if (document.hidden) { if (want) { if (!muted) stopped = true; pause(); } } else if (onScreen && !stopped && !want) play();
     };
     if (auto && 'IntersectionObserver' in window) {
       io = new IntersectionObserver((es) => es.forEach(e => {
         if (full) return;
-        if (e.isIntersecting) { if (!stopped && !want) play(); } else if (want) pause();
+        onScreen = e.isIntersecting;
+        if (onScreen) { if (!stopped && !want && !document.hidden) play(); } else if (want) pause();
       }), { threshold: 0.5 });
       io.observe(root);
     } else if (touch() && 'IntersectionObserver' in window) {
@@ -344,14 +345,14 @@
       destroy() {
         gone = true; exit(); players.delete(api); clearInterval(tick); [hide, check, dwell, tapTimer, quiet].forEach(clearTimeout); io && io.disconnect();
         document.removeEventListener('fullscreenchange', onFs); document.removeEventListener('webkitfullscreenchange', onFs); document.removeEventListener('keydown', onKey);
-        GEST.forEach(t => document.removeEventListener(t, onGesture, true));
+        document.removeEventListener('visibilitychange', onHide);
         try { p && p.destroy(); } catch {}
         if (root.parentNode === host) root.remove();
         if (host._prv === api) host._prv = null;
       },
     };
     players.add(api); host._prv = api; drawSound();
-    if (auto && muted) { hear(); GEST.forEach(t => document.addEventListener(t, onGesture, true)); }
+    if (auto) { hear(); document.addEventListener('visibilitychange', onHide); }
     if (opts.play) play();
     return api;
   }
