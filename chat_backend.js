@@ -2006,9 +2006,20 @@ function stillAdvanced(ev, cur) {
   const n = levelNum(cur);
   return n !== null && n >= Number(ev.to);
 }
-function appUserForName(first, last) {
+function appUserForName(first, last, people = null) {
   const k = nameKey(first, last);
-  return readJson(USERS_FILE, []).find(u => !u.archived && nameKey(u.first, u.last) === k) || null;
+  const users = readJson(USERS_FILE, []).filter(u => !u.archived);
+  const own = users.find(u => nameKey(u.first, u.last) === k);
+  if (own) return own;
+  // A kid or spouse on someone else's login (Hattie on Stephanie Ferry's,
+  // Lee 2026-12-17): that login's account, so the certificate posts in that
+  // family's group and the CRM finds the family contact by its email/phone.
+  // The certificate and messages still use the student's own name (ev.first;
+  // the CRM's contactFirst override), never the buyer's.
+  let crm = null;
+  try { crm = crmEnrolledSnapshot(); } catch {}
+  return users.find(u => (isClientRole(u.role) || u.role === "user")
+    && levelsPeopleForUser(u, people, crm).some(m => nameKey(m.first, m.last) === k)) || null;
 }
 // The trigger (Lee, 2026-11-24): a coach saving levels in the app IS the
 // event -- the row's old values vs what they just saved. No sheet polling:
@@ -2018,8 +2029,21 @@ function appUserForName(first, last) {
 // level is sent at most once, ever (unless the CRM's check found it was put
 // back), so no bug can repeat a send.
 const levelUpKey = (first, last, cat, to) => `${nameKey(first, last)}|${cat}|${to}`;
-async function levelUpsFromSave({ first, last, program, before, after, by }) {
-  if (!before) return; // a brand-new row is someone being added, not leveling up
+async function levelUpsFromSave({ first, last, program, before, after, by, prior = null }) {
+  // A brand-new row (Lee 2026-12-17: passing a level test from the shield
+  // on someone with no row yet) compares against what they already had --
+  // their other program's row and any pre-sheet levelsHistory -- so only the
+  // level the coach just changed fires, never their old ones.
+  if (!before) {
+    before = {};
+    const had = [...findLevelsEntries(prior || [], first, last).map(e => e.levels || {}), readJson(USERS_FILE, []).find(u => !u.archived && nameKey(u.first, u.last) === nameKey(first, last))?.levelsHistory || {}];
+    for (const lv of had) for (const cat of LEVELS_CATEGORIES) {
+      const v = lv[cat];
+      if (cat === "FOUNDATION") { if (foundationDone(v)) before[cat] = v; }
+      else if ((levelNum(v) ?? -1) > (levelNum(before[cat]) ?? -1)) before[cat] = v;
+    }
+    if (!prior) return; // couldn't read the sheet first: don't risk resending old levels
+  }
   const d = readLevelEvents();
   const sent = new Set(d.events.filter(e => e.still !== false).map(e => levelUpKey(e.first, e.last, e.category, e.to)));
   const fresh = [];
@@ -2033,7 +2057,7 @@ async function levelUpsFromSave({ first, last, program, before, after, by }) {
     const key = levelUpKey(first, last, cat, to);
     if (sent.has(key)) { console.log(`[level-up] ${first} ${last} ${cat} ${to} already sent -- skipped`); continue; }
     sent.add(key);
-    const u = appUserForName(first, last);
+    const u = appUserForName(first, last, prior);
     const ev = {
       id: randomUUID(), first, last, program, category: cat,
       from: a ?? "", to, label: levelLabel(cat, levelNum(b)),
@@ -9787,8 +9811,11 @@ export async function handleChatRequest(req, res, url) {
       if (!first || !last) return sendJson(res, 400, { error: "first and last name required" });
       if (!["Gym", "Online"].includes(program)) return sendJson(res, 400, { error: "program must be 'Gym' or 'Online'" });
       try {
+        // The sheet as it was before this save: a new row's level-up compares
+        // against their other rows, and finds a family login's account.
+        const prior = await fetchAllLevels().catch(() => null);
         const saved = await updateLevelsRow({ first, last, program, levels: levels || {}, team: !!team });
-        levelUpsFromSave({ first, last, program, before: saved?.before, after: levels || {}, by: user.id }).catch(e => console.error("[level-up] trigger", e.message)); // -> CRM certificate flow
+        levelUpsFromSave({ first, last, program, before: saved?.before, after: levels || {}, by: user.id, prior }).catch(e => console.error("[level-up] trigger", e.message)); // -> CRM certificate flow
         return sendJson(res, 200, { ok: true });
       } catch (e) {
         return sendJson(res, 500, { error: e.message });

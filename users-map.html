@@ -1311,7 +1311,7 @@ async function savePopupLevelField(idx, cat, value) {
   else levels[cat] = value;
   const r = await fetch('/api/chat/levels/update', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ first: popupUser.first, last: popupUser.last, program: e.program, levels, team: e.team }),
+    body: JSON.stringify({ first: e.first || popupUser.first, last: e.last || popupUser.last, program: e.program, levels, team: e.team }),
   });
   if (!r.ok) { alert('Could not save — try again.'); return false; }
   e.levels = levels;
