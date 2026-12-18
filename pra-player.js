@@ -5,7 +5,9 @@
 // protocols, katas, the low-ticket program.
 //   * Muted, no sound button: everything except videos marked data-sound
 //     (the low-ticket program's talking videos, "Plays with sound" in the
-//     Programs editor), which keep a sound button and play with sound.
+//     Programs editor), which keep a sound button and play with sound, and
+//     data-sound-button (warm-ups, Lee 2026-12-18): starts muted, sound
+//     button next to the speed pill to turn it on.
 //   * Speed pill top left (in chat: right of the sound button). The last
 //     speed picked is remembered on this device (per video on Training).
 //   * Hold the right side = 2x while held (sound stays as it was).
@@ -108,8 +110,9 @@
     if (!host) return;
     v.removeAttribute('controls');
     v.setAttribute('data-pra-player', '');
-    const sound = v.hasAttribute('data-sound');
-    if (!sound) { v.muted = true; v.defaultMuted = true; }
+    const startsMuted = !v.hasAttribute('data-sound');
+    const sound = !startsMuted || v.hasAttribute('data-sound-button');
+    if (startsMuted) { v.muted = true; v.defaultMuted = true; }
     if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
     const bar = document.createElement('div');
     bar.className = 'pp-bar';
@@ -385,6 +388,8 @@
       const v = sd._v;
       v.muted = !v.muted;
       if (!v.muted && v.volume === 0) v.volume = 1;
+      // One warm-up heard at a time (the last one keeps playing just off screen).
+      if (!v.muted) document.querySelectorAll('video[data-sound-button]').forEach(o => { if (o !== v) o.muted = true; });
       if (!v.muted && v.paused) v.play().catch(() => {});
       syncSound(v); show(v);
       return;
