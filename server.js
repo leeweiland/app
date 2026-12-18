@@ -42,6 +42,7 @@ const MIME = {
   ".gif":  "image/gif",
   ".svg":  "image/svg+xml",
   ".ico":  "image/x-icon",
+  ".mp4":  "video/mp4",
 };
 
 // App links (see the /go/ handler): the Apple Team ID and the SHA-256 of
@@ -147,6 +148,15 @@ createServer(async (req, res) => {
   // itself was force-quit and reopened.
   const noCacheExts = [".html", ".js", ".css"];
   if (noCacheExts.includes(ext)) res.setHeader("Cache-Control", "no-store");
+  // previews/<id>.mp4 (pra-video.js): Safari only plays a video it can fetch in parts.
+  if (ext === ".mp4") {
+    const buf = readFileSync(filePath), m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || "");
+    const head = { "Content-Type": mime, "Accept-Ranges": "bytes", "Cache-Control": "public, max-age=604800" };
+    if (!m || (!m[1] && !m[2])) { res.writeHead(200, { ...head, "Content-Length": buf.length }); res.end(req.method === "HEAD" ? undefined : buf); return; }
+    const from = m[1] ? +m[1] : Math.max(0, buf.length - +m[2]), to = m[1] && m[2] ? Math.min(+m[2], buf.length - 1) : buf.length - 1;
+    if (from > to) { res.writeHead(416, { "Content-Range": `bytes */${buf.length}` }); res.end(); return; }
+    res.writeHead(206, { ...head, "Content-Range": `bytes ${from}-${to}/${buf.length}`, "Content-Length": to - from + 1 }); res.end(req.method === "HEAD" ? undefined : buf.subarray(from, to + 1)); return;
+  }
   res.writeHead(200, { "Content-Type": mime });
   res.end(ext === ".html" ? withIconLinks(readFileSync(filePath)) : readFileSync(filePath));
 }).listen(PORT, () => console.log(`Server running on port ${PORT}`));

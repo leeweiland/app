@@ -15,6 +15,11 @@
 //   * Speeds stop at 2x (YouTube's limit). One video plays at a time.
 (function () {
   if (window.PRAVideo) return;
+  // Moving thumbnails (Lee, 2026-12-18): a silent 5-second loop over the video's
+  // own thumbnail until it's tapped. One file per video in previews/<id>.mp4
+  // (854x480, no sound track); a video not listed here just shows its thumbnail.
+  const PREVIEWS = new Set('-nIXzksUbuI 1fSjbJfmJoI 2RSZVA7WS5c 3MQZ3lzQk68 94Rb--dth78 B08rESchOkc BoHLTo-NeZw IyeLQEt22Xo K4dWLJI_E4Q La21zP0yTPo MmRMOo3GONI Rg574hdRxLw UWVdHHfEgT8 Wq9A94ZQyYg XxJfg8R11fc gCSzCzeZnmY i9a4PwQwYpk i9zA9UEyFvM kwRS6oKHTTo nS4kjBXhliQ nmhd6MNmNF0 oBDYbuuGezg u19LeEPoU5U uBamsYmju_M uHxv42c02w8 xjgPQ41AMHA'.split(' '));
+  const PREVIEW_DIR = new URL('previews/', (document.currentScript && document.currentScript.src) || location.origin + '/chat-app/').href;
   const RATES = [0.25, 0.5, 1, 1.5, 2];
   const label = (r) => `${r}x`.replace(/^0\./, '.');
   const fmt = (s) => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
@@ -34,6 +39,7 @@
     .prv-box { position: absolute; inset: 0; overflow: hidden; }
     .prv-box iframe { position: absolute; top: -90px; left: 0; width: 100%; height: calc(100% + 180px); border: 0; pointer-events: none; }
     .prv-thumb { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; transition: opacity .25s; pointer-events: none; }
+    .prv-prev { opacity: 0; } .prv-prev.on { opacity: 1; }
     .prv.live > .prv-thumb { opacity: 0; }
     .prv-tap { position: absolute; inset: 0; z-index: 1; touch-action: pan-y; }
     .prv-play { position: absolute; left: 50%; top: 50%; width: 68px; height: 68px; margin: -34px 0 0 -34px; border-radius: 50%; border: 0; padding: 0; background: rgba(0,0,0,.6); box-shadow: 0 0 18px rgba(0,155,255,.6); display: flex; align-items: center; justify-content: center; z-index: 2; pointer-events: none; transition: background .2s; }
@@ -114,6 +120,21 @@
     thumb.onerror = small;
     thumb.src = `https://i.ytimg.com/vi/${id}/maxresdefault.jpg`;
     host.replaceChildren(root);
+    // The clip only loads near the screen and only runs while it can be seen.
+    let clip = null, clipIo = null, clipSeen = false;
+    const clipRun = () => {
+      if (!clip) return;
+      if (clipSeen && !document.hidden && !root.classList.contains('live')) { if (!clip.src) clip.src = PREVIEW_DIR + id + '.mp4'; const r = clip.play(); if (r) r.catch(() => {}); } else clip.pause();
+    };
+    if (!opts.auto && PREVIEWS.has(id) && 'IntersectionObserver' in window) {
+      clip = document.createElement('video');
+      clip.className = 'prv-thumb prv-prev'; clip.muted = clip.defaultMuted = clip.loop = clip.playsInline = true; clip.preload = 'none';
+      clip.setAttribute('muted', ''); clip.setAttribute('playsinline', ''); clip.disablePictureInPicture = true; clip.volume = 0;
+      clip.addEventListener('playing', () => clip.classList.add('on'));
+      thumb.after(clip);
+      clipIo = new IntersectionObserver((es) => { clipSeen = es[es.length - 1].isIntersecting; clipRun(); }, { rootMargin: '80px' });
+      clipIo.observe(root); document.addEventListener('visibilitychange', clipRun);
+    }
 
     let p = null, ready = false, making = null, want = false, started = false, muted = false, rate = 1;
     let hide = 0, tick = 0, check = 0, gone = false, dragT = null, full = false;
@@ -168,14 +189,14 @@
     function state(s) {
       if (s === 1) {
         if (!want) { call('pauseVideo'); return; }
-        started = true; root.classList.add('live'); root.classList.remove('loading');
+        started = true; root.classList.add('live'); root.classList.remove('loading'); clipRun();
         if (rate !== 1 && call('getPlaybackRate') !== rate) call('setPlaybackRate', rate);
         clearInterval(tick); tick = setInterval(draw, 200); show();
       } else if (s === 2) { clearInterval(tick); draw(); show(); }
       else if (s === 0 && auto) { call('seekTo', 0, true); if (want) call('playVideo'); }
       else if (s === 0) { // finished: back to its thumbnail
         want = started = false; clearInterval(tick); root.classList.remove('live', 'idle'); if (full) exit();
-        call('seekTo', 0, true); call('pauseVideo'); paint(0);
+        call('seekTo', 0, true); call('pauseVideo'); paint(0); clipRun();
       }
     }
     function paint(f) { f = Math.max(0, Math.min(1, f || 0)) * 100 + '%'; q('.prv-fill').style.width = f; q('.prv-knob').style.left = f; }
@@ -345,7 +366,7 @@
       destroy() {
         gone = true; exit(); players.delete(api); clearInterval(tick); [hide, check, dwell, tapTimer, quiet].forEach(clearTimeout); io && io.disconnect();
         document.removeEventListener('fullscreenchange', onFs); document.removeEventListener('webkitfullscreenchange', onFs); document.removeEventListener('keydown', onKey);
-        document.removeEventListener('visibilitychange', onHide);
+        document.removeEventListener('visibilitychange', onHide); document.removeEventListener('visibilitychange', clipRun); clipIo && clipIo.disconnect();
         try { p && p.destroy(); } catch {}
         if (root.parentNode === host) root.remove();
         if (host._prv === api) host._prv = null;
