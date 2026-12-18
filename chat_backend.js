@@ -2199,7 +2199,26 @@ async function fetchKataLibrary(force) {
 // (only until they're on other levels), then each numbered element they've reached (an unrecorded
 // element reads as Level 1 once Foundation is done -- same rule as the
 // profile chips).
-async function katasForPerson(first, last, loaded = null) {
+// The katas in a custom protocol, { "HANDSTAND": { level, video } } -- highest
+// level per element, read from the move's label ("FREE RUN KATA LEVEL 1"),
+// else its file name.
+const KATA_WORDS = [["HANDSTAND", /HAND\s?STAND|HANDBALANC/], ["NINJA STRENGTH", /NINJA/], ["CIRQUE", /CIRQUE/], ["POWERMOVES", /POWER\s?MOVES?/], ["FREERUN", /FREE\s?RUN/]];
+function katasInProtocol(protocol) {
+  const out = {};
+  for (const s of protocol?.steps || []) {
+    if (s?.type !== "video") continue;
+    const lbl = String(s.moveLabel || "").toUpperCase(), file = String(s.name || "").toUpperCase().replace(/\.\w+$/, "");
+    if (!/\bKATA\b/.test(`${lbl} ${file}`)) continue;
+    const cat = (KATA_WORDS.find(([, re]) => re.test(lbl)) || KATA_WORDS.find(([, re]) => re.test(file)) || [])[0];
+    const level = Number((lbl.match(/\b(\d{1,2})\b/) || file.match(/\b(\d{1,2})\b/) || [])[1]) || 0;
+    if (!cat || !level || level <= (out[cat]?.level || 0)) continue;
+    out[cat] = { level, video: s.driveFileId ? { driveFileId: s.driveFileId, name: s.name || "" } : null };
+  }
+  return out;
+}
+// `protocol`: an element with no level on the Levels sheet shows the kata
+// their protocol has them training (Matthew Devine, Lee 2026-12-18).
+async function katasForPerson(first, last, loaded = null, protocol = null) {
   // Always re-read the folders here so adding/renaming/removing a video in
   // Drive shows up the next time a Katas page or profile opens.
   const [people, lib] = loaded || await Promise.all([fetchAllLevels(), fetchKataLibrary(true)]);
@@ -2210,11 +2229,12 @@ async function katasForPerson(first, last, loaded = null) {
   const pick = (cat, level) => { const v = (lib.byKey[`${cat}|${level}`] || [])[0]; return v ? { driveFileId: v.id, name: v.name } : null; };
   // Foundation only until they're on the other levels (Lee, 2026-11-20):
   // once Foundation is done -- or any element has a recorded level -- it drops off.
-  const katas = [];
+  const katas = [], training = katasInProtocol(protocol);
   for (const cat of KATA_CATS.slice(1)) {
-    const level = Math.max(0, ...entries.map(e => Number(e.levels?.[cat]) || 0)) || (foundationDone ? 1 : 0);
+    const recorded = Math.max(0, ...entries.map(e => Number(e.levels?.[cat]) || 0));
+    const level = recorded || training[cat]?.level || (foundationDone ? 1 : 0);
     if (!level) continue;
-    katas.push({ cat, level, label: `${label(cat)} Level ${level}`, video: pick(cat, level) });
+    katas.push({ cat, level, label: `${label(cat)} Level ${level}`, video: pick(cat, level) || (!recorded && training[cat]?.video) || null });
   }
   if (!katas.length) katas.unshift({ cat: "FOUNDATION", level: 0, label: "Foundation", video: pick("FOUNDATION", 0) });
   return { katas, hasLevels: entries.length > 0 };
@@ -9738,7 +9758,10 @@ export async function handleChatRequest(req, res, url) {
         const who = katasPeopleForUser(target, loaded[0]);
         // A family: one katas list per person (the Katas tab's name dropdown,
         // the profile panel's chips per person). Top-level katas = the first.
-        const list = await Promise.all((who.length ? who : [{ first: target.first, last: target.last }]).map(async m => ({ first: m.first, last: m.last, ...(await katasForPerson(m.first, m.last, loaded)) })));
+        const protocols = readJson(TRAINING_PROTOCOLS_FILE, {}), own = nameKey(target.first, target.last), allUsers = readJson(USERS_FILE, []);
+        const protocolOf = (m) => who.length <= 1 || nameKey(m.first, m.last) === own ? protocols[target.id]
+          : protocols[memberProtocolKey(target.id, m.first, m.last)] || protocols[allUsers.find(u => !u.archived && nameKey(u.first, u.last) === nameKey(m.first, m.last))?.id];
+        const list = await Promise.all((who.length ? who : [{ first: target.first, last: target.last }]).map(async m => ({ first: m.first, last: m.last, ...(await katasForPerson(m.first, m.last, loaded, protocolOf(m))) })));
         const r = list[0];
         return sendJson(res, 200, { user: { id: target.id, first: target.first, last: target.last }, katas: r.katas, hasLevels: r.hasLevels, people: list.length > 1 ? list : [] });
       } catch (e) {
