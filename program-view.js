@@ -5,6 +5,7 @@
 // GET /api/chat/protocol-program/:userId (chat_backend.js buildProgramView):
 // students only ever receive unlocked days plus the next locked day.
 (function () {
+  const PLAYER_SRC = new URL('pra-video.js', (document.currentScript && document.currentScript.src) || location.origin + '/chat-app/').href;
   const NEON = '#d4ff00';
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const pad2 = (n) => String(n).padStart(2, '0');
@@ -94,9 +95,6 @@
   .pv-bump-move .pv-bump-imgwrap + .pv-bump-imgwrap { margin-top: 10px; }
   .pv-text-title { font-weight: 700; font-size: 1rem; margin-bottom: 6px; color: #fff; }
   .pv-yt { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: #000; }
-  .pv-yt iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
-  .pv-yt-sound { position: absolute; left: 50%; bottom: 62px; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 999px; border: 1px solid rgba(255,255,255,.35); background: rgba(0,0,0,.72); color: #fff; font: 600 .95rem/1 var(--font-primary, inherit); cursor: pointer; z-index: 2; }
-  .pv-yt-sound svg { width: 18px; height: 18px; }
   .pv-yt-thumb { width: 100%; display: block; border-radius: 10px; }
   .pv-yt-title { font-weight: 700; font-size: 1.02rem; margin: 12px 0 4px; }
   /* Agitate + solve sit in the neon box; the button is solid neon with black text (Lee, 2026-11-17). */
@@ -272,16 +270,13 @@
     if (!btns) return '';
     return `<div class="pv-app"><div class="pv-label" data-hero="appHeading">${esc(ab.heading || 'Get the app')}</div><div class="pv-app-row">${btns}</div></div>`;
   }
-  // Every YouTube step autoplays + loops (Lee 2026-12-02 Start video; 2026-12-17 all VSLs).
-  // The Start video (auto) loads right away; the rest load when scrolled into view,
-  // and any of them pauses when it leaves the screen, so only one plays at a time.
-  // Browsers only allow sound after a tap on the page, so it starts muted and
-  // unmutes on the first tap anywhere (or the "Tap for sound" pill); if the page
-  // already had a tap (in-app navigation) it unmutes as soon as it loads.
-  function youtubeHtml(s, compact, auto) {
+  // Every YouTube step autoplays + loops while on screen (Lee 2026-12-02 Start
+  // video; 2026-12-17 all VSLs), in our own player (pra-video.js, 2026-12-18).
+  // Browsers only allow sound after a tap on the page, so it starts silent.
+  function youtubeHtml(s, compact) {
     const id = encodeURIComponent(s.youtubeId || '');
     if (compact) return `<div class="step-type">YouTube</div><img class="pv-yt-thumb" src="https://i.ytimg.com/vi/${id}/hqdefault.jpg" alt=""/><div class="pv-compact" style="margin-top:6px"><b>${esc(s.title || '')}</b></div>`;
-    return `<div class="pv-yt"><iframe data-yt-auto ${auto ? '' : 'data-yt-lazy data-'}src="https://www.youtube-nocookie.com/embed/${id}?rel=0&modestbranding=1&playsinline=1&autoplay=1&mute=1&loop=1&playlist=${id}&enablejsapi=1&origin=${encodeURIComponent(location.origin)}" title="${esc(s.title || 'Video')}" allow="autoplay; accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen></iframe><button type="button" class="pv-yt-sound"><svg viewBox="0 0 24 24" fill="none"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>Tap for sound</button></div>
+    return `<div class="pv-yt" data-yt="${id}"></div>
       ${s.title ? `<div class="pv-yt-title">${esc(s.title)}</div>` : ''}${s.intro ? `<div class="pv-text"><p>${esc(s.intro)}</p></div>` : ''}`;
   }
 
@@ -304,7 +299,7 @@
       return timerHtml(s);
     }
     if (s.type === 'cta') return ctaHtml(s, opts.settings, opts.dayNumber, compact);
-    if (s.type === 'youtube') return youtubeHtml(s, compact, !!opts.autoplay);
+    if (s.type === 'youtube') return youtubeHtml(s, compact);
     if (s.type === 'section') return `<div class="pv-section-badge">${esc(s.title || s.content || 'Section')}</div>`;
     if (s.type === 'levels') {
       if (compact) return `<div class="step-type">Levels</div><div class="pv-compact">${esc(s.title || 'Path')}<br><b>Levels 1-${levelCount(s)} locked · Level ${levelCount(s) + 1}: ${esc(s.finalName || '')}</b></div>`;
@@ -467,71 +462,24 @@
     wireAutoYoutube(container);
   }
 
-  // ── Autoplaying Start video: sound on after the first tap ─────────────
-  function ytCmd(f, func, args = []) { try { f.contentWindow.postMessage(JSON.stringify({ event: 'command', func, args }), '*'); } catch {} }
-  function ytUnmute(f) {
-    if (!f.isConnected) return;
-    f.dataset.unmuted = '1';
-    const pill = f.parentElement && f.parentElement.querySelector('.pv-yt-sound');
-    if (pill) pill.remove();
-    // The player may still be starting: repeat until it reports playing with
-    // sound. Stop the moment it does, or the moment the viewer pauses or mutes
-    // it -- otherwise a later retry restarts/unmutes it (Lee 2026-12-16: "click
-    // pause like 5 times to get them to stop").
-    f._ytRetry = true;
-    ytListen(f);
-    [0, 700, 1600, 3200].forEach(ms => setTimeout(() => { if (!f._ytRetry) return; ytCmd(f, 'unMute'); ytCmd(f, 'setVolume', [100]); ytCmd(f, 'playVideo'); }, ms));
-  }
-  // Subscribe to the player's state so the retries above know when to stop.
-  function ytListen(f) { try { f.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 'pv' }), '*'); } catch {} }
-  let ytMsgHooked = false;
-  function hookYtMessages() {
-    if (ytMsgHooked) return;
-    ytMsgHooked = true;
-    window.addEventListener('message', (e) => {
-      if (!/youtube(-nocookie)?\.com$/.test(String(e.origin || '').replace(/^https?:\/\//, '').replace(/^www\./, ''))) return;
-      let d; try { d = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch { return; }
-      const info = d && d.info; if (!info || typeof info !== 'object') return;
-      const f = [...document.querySelectorAll('iframe[data-yt-auto]')].find(x => x.contentWindow === e.source);
-      if (!f) return;
-      if (info.playerState === 2) { if (!f._ioPausing) f._userPaused = true; f._ioPausing = false; }
-      if (info.playerState === 1) f._userPaused = false;
-      if (!f._ytRetry) return;
-      // The player reports state and mute in separate messages: keep the latest of each.
-      if (typeof info.playerState === 'number') f._ytState = info.playerState;
-      const mutedNow = info.muted === true && f._ytHeardSound;
-      if (info.muted === false) f._ytHeardSound = true;
-      if ((f._ytState === 1 && f._ytHeardSound) || info.playerState === 2 || mutedNow) f._ytRetry = false;
+  // ── YouTube videos: our own player (pra-video.js), same as the website ──
+  // Plays by itself while on screen, silent until the first tap, loops.
+  let prvReady = null;
+  function loadPlayer() {
+    if (window.PRAVideo) return Promise.resolve();
+    if (!prvReady) prvReady = new Promise((res, rej) => {
+      const sc = document.createElement('script');
+      sc.src = PLAYER_SRC; sc.onload = res;
+      sc.onerror = () => { prvReady = null; sc.remove(); rej(new Error('player did not load')); };
+      document.head.appendChild(sc);
     });
+    return prvReady;
   }
-  let ytGestureHooked = false;
   function wireAutoYoutube(container) {
-    const frames = [...container.querySelectorAll('iframe[data-yt-auto]')];
-    if (!frames.length) return;
-    hookYtMessages();
-    const tapped = () => !!(navigator.userActivation && navigator.userActivation.hasBeenActive);
-    frames.forEach(f => {
-      const pill = f.parentElement.querySelector('.pv-yt-sound');
-      if (pill) pill.onclick = (e) => { e.preventDefault(); e.stopPropagation(); ytUnmute(f); };
-      f.addEventListener('load', () => { ytListen(f); if (tapped()) ytUnmute(f); });
-    });
-    if ('IntersectionObserver' in window) {
-      const io = new IntersectionObserver((entries) => entries.forEach(({ target: f, isIntersecting }) => {
-        if (isIntersecting) {
-          if (!f.getAttribute('src')) { f.src = f.dataset.src; return; }
-          if (!f._userPaused) { ytCmd(f, 'playVideo'); if (f.dataset.unmuted) ytCmd(f, 'unMute'); }
-        } else if (f.getAttribute('src') && f._ytState !== 2) { f._ioPausing = true; ytCmd(f, 'pauseVideo'); }
-      }), { threshold: 0.5 });
-      frames.forEach(f => io.observe(f));
-    } else frames.forEach(f => { if (!f.getAttribute('src')) f.src = f.dataset.src; });
-    if (ytGestureHooked) return;
-    ytGestureHooked = true;
-    const onGesture = () => {
-      document.querySelectorAll('iframe[data-yt-auto][src]:not([data-unmuted])').forEach(ytUnmute);
-      ['pointerdown', 'keydown', 'touchend'].forEach(t => document.removeEventListener(t, onGesture, true));
-      ytGestureHooked = false;
-    };
-    ['pointerdown', 'keydown', 'touchend'].forEach(t => document.addEventListener(t, onGesture, true));
+    const boxes = [...container.querySelectorAll('[data-yt]')];
+    if (!boxes.length) return;
+    loadPlayer().then(() => boxes.forEach(b => { if (container.contains(b)) PRAVideo.mount(b, b.dataset.yt, { auto: true }); }))
+      .catch(() => boxes.forEach(b => { b.innerHTML = `<iframe style="position:absolute;inset:0;width:100%;height:100%;border:0" src="https://www.youtube-nocookie.com/embed/${b.dataset.yt}?rel=0&playsinline=1" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`; }));
   }
 
   // ── Locked-day countdowns ─────────────────────────────────────────────

@@ -3,7 +3,9 @@
 // own controls off and its title / logo cropped out, everything you touch is
 // ours and looks like pra-player.js: the video's own thumbnail, tap to play
 // with sound, slim bar, sound + speed + full screen buttons.
-//   PRAVideo.mount(el, youtubeId, { play }) -> { play, pause, destroy }
+//   PRAVideo.mount(el, youtubeId, { play, auto }) -> { play, pause, destroy }
+//   auto = the protocol pages (program-view.js): plays by itself on screen,
+//   silent until the first tap anywhere, loops, stops off screen.
 // Framer's PRAVideo component loads this from the app, so a design change here
 // shows on the website on the next load.
 //   * Tap = play / pause. Double-tap a side = 5s back / forward. Hold the
@@ -113,6 +115,8 @@
 
     let p = null, ready = false, making = null, want = false, started = false, muted = false, rate = 1;
     let hide = 0, tick = 0, check = 0, gone = false, dragT = null, full = false;
+    const auto = !!opts.auto; let stopped = false, quiet = 0; // stopped = the viewer paused it themselves
+    if (auto) muted = !(navigator.userActivation && navigator.userActivation.hasBeenActive);
     const call = (fn, ...a) => { try { return p && ready ? p[fn](...a) : undefined; } catch {} };
     const dur = () => call('getDuration') || 0;
 
@@ -142,8 +146,14 @@
       // Sound blocked by the browser: play silently with a "Tap for sound" button.
       check = setTimeout(() => {
         if (gone || !want || started || [1, 3].includes(call('getPlayerState'))) return;
-        muted = true; drawSound(); call('mute'); call('playVideo'); hear();
+        hush();
       }, 1800);
+    }
+    function hush() { muted = true; drawSound(); call('mute'); call('playVideo'); hear(); }
+    // Sound on from a tap. If the browser refuses, keep playing silently.
+    function loud() {
+      setMuted(false); call('playVideo'); clearTimeout(quiet);
+      quiet = setTimeout(() => { if (!gone && want && !muted && ![1, 3].includes(call('getPlayerState'))) hush(); }, 1200);
     }
     function play() {
       want = true;
@@ -160,13 +170,14 @@
         if (rate !== 1 && call('getPlaybackRate') !== rate) call('setPlaybackRate', rate);
         clearInterval(tick); tick = setInterval(draw, 200); show();
       } else if (s === 2) { clearInterval(tick); draw(); show(); }
+      else if (s === 0 && auto) { call('seekTo', 0, true); if (want) call('playVideo'); }
       else if (s === 0) { // finished: back to its thumbnail
         want = started = false; clearInterval(tick); root.classList.remove('live', 'idle'); if (full) exit();
         call('seekTo', 0, true); call('pauseVideo'); paint(0);
       }
     }
     function paint(f) { f = Math.max(0, Math.min(1, f || 0)) * 100 + '%'; q('.prv-fill').style.width = f; q('.prv-knob').style.left = f; }
-    function draw() { if (dragT == null && dur()) paint(call('getCurrentTime') / dur()); }
+    function draw() { if (!root.isConnected) return api.destroy(); if (dragT != null || !dur()) return; const t = call('getCurrentTime') || 0; if (auto && want && dur() - t < 0.4) call('seekTo', 0, true); paint(t / dur()); } // auto: back to the start just before YouTube's end screen
     function drawSound() { snd.innerHTML = muted ? SOUND_OFF : SOUND_ON; snd.title = muted ? 'Turn sound on' : 'Mute'; if (!muted) q('.prv-hear')?.remove(); }
     function setMuted(m) { muted = m; call(m ? 'mute' : 'unMute'); drawSound(); }
     function hear() {
@@ -190,7 +201,7 @@
       const b = document.createElement('div'); b.className = 'prv-badge'; b.innerHTML = html; b.style.left = x; b.style.top = y;
       root.appendChild(b); return b;
     }
-    function toggle() { if (!started) return play(); if (want) { pause(); flash(false); } else { play(); flash(true); } }
+    function toggle() { if (!started) { stopped = false; return play(); } stopped = want; if (want) { pause(); flash(false); } else { play(); flash(true); } }
     function skip(s) {
       call('seekTo', Math.max(0, Math.min(dur() - 0.5, (call('getCurrentTime') || 0) + s)), true);
       const b = badge(s > 0 ? '5s &#9654;&#9654;' : '&#9664;&#9664; 5s', s > 0 ? '80%' : '20%', '50%'); setTimeout(() => b.remove(), 700);
@@ -283,6 +294,7 @@
     tap.addEventListener('contextmenu', (e) => { if (touch()) e.preventDefault(); });
     function tapped(f) {
       if (q('.prv-menu')) return closeMenu();
+      if (want && q('.prv-hear')) return loud();
       const side = !started ? '' : f < 0.34 ? 'l' : f > 0.66 ? 'r' : '', now = Date.now();
       if (!side) { last = null; return toggle(); }
       if (last && last.side === side && now - last.t < 320) { clearTimeout(tapTimer); last = { side, t: now }; return skip(side === 'r' ? 5 : -5); }
@@ -295,7 +307,7 @@
       if (b === snd) { setMuted(!muted); show(); }
       else if (b === spd) { if (q('.prv-menu')) closeMenu(); else openMenu(); show(); }
       else if (b === exp) { if (full) exit(); else enter(); }
-      else if (b.classList.contains('prv-hear')) { setMuted(false); show(); }
+      else if (b.classList.contains('prv-hear')) { loud(); show(); }
       else if (b.classList.contains('prv-play')) play(); // keyboard
     });
 
@@ -304,7 +316,21 @@
     // has been on screen for a moment.
     root.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') make(); });
     let io = null, dwell = 0;
-    if (touch() && 'IntersectionObserver' in window) {
+    // First tap anywhere on the page turns an auto video's sound on (taps on
+    // the video itself are handled by tapped()).
+    const GEST = ['pointerup', 'keydown', 'touchend'];
+    const onGesture = (e) => {
+      if (!q('.prv-hear')) return GEST.forEach(t => document.removeEventListener(t, onGesture, true));
+      if (root.contains(e.target) || (navigator.userActivation && !navigator.userActivation.isActive)) return;
+      if (want && started) loud(); else if (!started) setMuted(false);
+    };
+    if (auto && 'IntersectionObserver' in window) {
+      io = new IntersectionObserver((es) => es.forEach(e => {
+        if (full) return;
+        if (e.isIntersecting) { if (!stopped && !want) play(); } else if (want) pause();
+      }), { threshold: 0.5 });
+      io.observe(root);
+    } else if (touch() && 'IntersectionObserver' in window) {
       io = new IntersectionObserver((es) => es.forEach(e => {
         clearTimeout(dwell);
         if (e.isIntersecting) dwell = setTimeout(() => { make(); io && io.disconnect(); }, 500);
@@ -316,14 +342,16 @@
     const api = {
       play, pause, get player() { return p; },
       destroy() {
-        gone = true; exit(); players.delete(api); clearInterval(tick); [hide, check, dwell, tapTimer].forEach(clearTimeout); io && io.disconnect();
+        gone = true; exit(); players.delete(api); clearInterval(tick); [hide, check, dwell, tapTimer, quiet].forEach(clearTimeout); io && io.disconnect();
         document.removeEventListener('fullscreenchange', onFs); document.removeEventListener('webkitfullscreenchange', onFs); document.removeEventListener('keydown', onKey);
+        GEST.forEach(t => document.removeEventListener(t, onGesture, true));
         try { p && p.destroy(); } catch {}
         if (root.parentNode === host) root.remove();
         if (host._prv === api) host._prv = null;
       },
     };
     players.add(api); host._prv = api; drawSound();
+    if (auto && muted) { hear(); GEST.forEach(t => document.addEventListener(t, onGesture, true)); }
     if (opts.play) play();
     return api;
   }
