@@ -270,9 +270,8 @@
     if (!btns) return '';
     return `<div class="pv-app"><div class="pv-label" data-hero="appHeading">${esc(ab.heading || 'Get the app')}</div><div class="pv-app-row">${btns}</div></div>`;
   }
-  // Every YouTube step autoplays + loops while on screen (Lee 2026-12-02 Start
-  // video; 2026-12-17 all VSLs), in our own player (pra-video.js, 2026-12-18).
-  // Browsers only allow sound after a tap on the page, so it starts silent.
+  // Every YouTube step is our own player (pra-video.js): its first 5 seconds
+  // loop silently as the thumbnail, a tap plays it with sound (Lee 2026-12-18).
   function youtubeHtml(s, compact) {
     const id = encodeURIComponent(s.youtubeId || '');
     if (compact) return `<div class="step-type">YouTube</div><img class="pv-yt-thumb" src="https://i.ytimg.com/vi/${id}/hqdefault.jpg" alt=""/><div class="pv-compact" style="margin-top:6px"><b>${esc(s.title || '')}</b></div>`;
@@ -463,7 +462,7 @@
   }
 
   // ── YouTube videos: our own player (pra-video.js), same as the website ──
-  // Plays by itself while on screen, silent until the first tap, loops.
+  // A video without a previews/<id>.mp4 clip yet plays by itself, silent, as before.
   let prvReady = null;
   function loadPlayer() {
     if (window.PRAVideo) return Promise.resolve();
@@ -478,7 +477,7 @@
   function wireAutoYoutube(container) {
     const boxes = [...container.querySelectorAll('[data-yt]')];
     if (!boxes.length) return;
-    loadPlayer().then(() => boxes.forEach(b => { if (container.contains(b)) PRAVideo.mount(b, b.dataset.yt, { auto: true }); }))
+    loadPlayer().then(() => boxes.forEach(b => { if (container.contains(b)) PRAVideo.mount(b, b.dataset.yt, { auto: !PRAVideo.hasPreview(b.dataset.yt) }); }))
       .catch(() => boxes.forEach(b => { b.innerHTML = `<iframe style="position:absolute;inset:0;width:100%;height:100%;border:0" src="https://www.youtube-nocookie.com/embed/${b.dataset.yt}?rel=0&playsinline=1" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`; }));
   }
 
