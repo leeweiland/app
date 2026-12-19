@@ -527,6 +527,7 @@
   .typing-bubble span:nth-child(3) { animation-delay: .3s; }
   @keyframes typingBounce { 0%, 60%, 100% { transform: translateY(0); opacity: .5; } 30% { transform: translateY(-4px); opacity: 1; } }
   .bubble-row { display: flex; gap: 8px; max-width: 62%; }
+  .bubble-row:has(.bubble.media .vbox:not(.vbox-full)) { max-width: min(100%, max(62%, 312px)); }
   .bubble-row.mine { align-self: flex-end; flex-direction: row-reverse; }
   /* A short message under a wider time + read-ticks line hugs the right edge, not the line's left (Lee, 2026-12-14). */
   .bubble-row.mine > div { display: flex; flex-direction: column; align-items: flex-end; }
@@ -544,6 +545,10 @@
   .bubble.emoji-only { background: transparent; border-color: transparent; padding: 4px 2px; font-size: 3.4rem; line-height: 1.15; }
   .bubble-row.mine .bubble.emoji-only { background: transparent; border-color: transparent; }
   .bubble.gif img, .bubble.media img, .bubble.media video { max-width: 260px; max-height: 320px; border-radius: 10px; display: block; object-fit: contain; }
+  /* A video on its own is 15% bigger than a photo (Lee 2026-12-19). Clusters
+     keep their tiles. The row may be a bit wider on a phone so a sideways
+     video still fits inside its bubble. */
+  .bubble.media .vbox:not(.vbox-full) > video, .bubble.media.optimistic-bubble > video { max-width: min(299px, calc(100cqi - 50px)); max-height: 368px; }
   /* A src-less <img> (data-src not yet resolved) collapses to a literal
      0x0 box -- unlike <video>, which keeps its default 300x150 intrinsic
      size even with no src -- so the lazy-load IntersectionObserver never
@@ -1418,6 +1423,7 @@
     .chat-shell:not(.thread-open) .main { display: none; }
     .back-btn { display: inline-flex; }
     .bubble-row { max-width: 86%; }
+    .bubble-row:has(.bubble.media .vbox:not(.vbox-full)) { max-width: min(100%, max(86%, 312px)); }
     .thread-body { padding-left: 6px; padding-right: 6px; }
     .bubble-row.cluster-row { --cl-side: 32px; }
     .picker-panel { width: calc(100cqi - 32px); left: 8px; }
@@ -1554,10 +1560,11 @@
           <option value="admin">Admins</option>
         </select>
         <!-- Third item (Lee 2026-12-14): what the LAST message was, newest first. -->
-        <button type="button" class="chat-type-btn chat-last-btn" id="chatLastBtn" title="Newest inbound / newest scheduled" style="display:none"><span id="chatLastLabel">All</span><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button type="button" class="chat-type-btn chat-last-btn" id="chatLastBtn" title="Newest inbound / videos / scheduled" style="display:none"><span id="chatLastLabel">All</span><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         <select class="pra-select" id="chatLastFilter" style="display:none" aria-hidden="true" tabindex="-1" data-native="1">
           <option value="">All</option>
           <option value="inbound">Newest inbound</option>
+          <option value="videos">Newest videos</option>
           <option value="scheduled">Newest scheduled</option>
         </select>
       </div>
@@ -3056,6 +3063,8 @@ function buildDirectory() {
       // A booked session (appointment message) is its own pick, "Newest scheduled".
       lastInbound: (() => { if (c.lastMessage?.type === 'appointment') return false; const sid = c.lastMessage?.senderId; const s = sid && c.participants.find(p => p.id === sid); return !!(s && !isStaffRole(s.role || '')); })(),
       lastScheduled: c.lastMessage?.type === 'appointment',
+      // Newest video a student/user sent here, answered or not ("Newest videos").
+      lastVideoAt: c.lastVideoAt || null,
     };
   });
   const dmContactIds = new Set(
@@ -3849,6 +3858,9 @@ function renderConvoList() {
   const typeF = isStaffMe() ? (document.getElementById('chatTypeFilter')?.value || '') : '';
   const lastF = isStaffMe() ? (document.getElementById('chatLastFilter')?.value || '') : '';
   if (lastF === 'inbound') items = items.filter(i => i.lastInbound);
+  // Newest videos: everyone who has sent one, by when they last did; the row
+  // shows that time (Lee 2026-12-19).
+  else if (lastF === 'videos') items = items.filter(i => i.lastVideoAt).map(i => ({ ...i, timestamp: i.lastVideoAt }));
   else if (lastF === 'scheduled') items = items.filter(i => i.lastScheduled);
   if (typeF) items = items.filter(i => chatTypeMatches(i, typeF));
   // Newest inbound: straight by time, newest first (no pinned/favorite jumps).

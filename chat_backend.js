@@ -11283,6 +11283,14 @@ export async function handleChatRequest(req, res, url) {
       const favoriteIds = new Set(user.favoriteConvoIds || []);
       const pinnedIds = new Set(user.pinnedConvoIds || []);
       const readState = user.readState || {};
+      // Staff's "Newest videos" sort: the last video a student/user sent in each chat.
+      const lastVideoByConvo = new Map();
+      if (isStaff(user)) {
+        const staffIds = new Set(users.filter(isStaff).map(u => u.id));
+        for (const v of MessagesDB.getLastVideoTimes()) {
+          if (!staffIds.has(v.senderId) && v.at > (lastVideoByConvo.get(v.conversationId) || "")) lastVideoByConvo.set(v.conversationId, v.at);
+        }
+      }
       // Staff only; best-effort (a Sheets hiccup just means no alerts this poll).
       let renewalEligibility = null;
       if (isStaff(user)) { try { renewalEligibility = await fetchStudentEligibility(); } catch { renewalEligibility = null; } }
@@ -11316,6 +11324,7 @@ export async function handleChatRequest(req, res, url) {
           // show a read-receipt tick in the unread-count badge's slot for
           // your own last message, without a separate round-trip per convo.
           lastMessage: last ? { type: last.type, text: last.text || "", senderId: last.senderId, createdAt: last.createdAt, startISO: last.startISO, durationMinutes: last.durationMinutes, timezone: last.timezone, status: last.senderId === user.id ? computeMessageStatus(last, c, users) : undefined } : null,
+          lastVideoAt: lastVideoByConvo.get(c.id) || null,
           favorite: favoriteIds.has(c.id),
           pinned: pinnedIds.has(c.id),
           unreadCount,

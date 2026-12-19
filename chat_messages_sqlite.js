@@ -319,6 +319,15 @@ export function getLastMessages(conversationIds) {
   return map;
 }
 
+// Each sender's newest finished video per conversation -- the sidebar's
+// "Newest videos" sort. [{ conversationId, senderId, at }]
+const lastVideosStmt = db.prepare(
+  "SELECT conversationId, senderId, MAX(createdAt) AS at FROM messages WHERE type = 'video' AND driveFileId IS NOT NULL GROUP BY conversationId, senderId"
+);
+export function getLastVideoTimes() {
+  return lastVideosStmt.all();
+}
+
 // Future Starts: who has posted in these conversations since a time, and
 // when each first did -- [{ senderId, firstAt }].
 export function getFirstMessageBySenderSince(conversationIds, sinceISO) {
