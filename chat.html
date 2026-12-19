@@ -1341,6 +1341,8 @@
   .media-feed-item { position: relative; flex-shrink: 0; border-radius: 10px; overflow: hidden; background: #000; border: 1px solid var(--pra-border); }
   .media-feed-item video, .media-feed-item img { display: block; width: 100%; max-height: 78vh; max-height: 78dvh; object-fit: contain; background: #000; }
   .media-feed-item img { cursor: zoom-in; }
+  .media-feed-entry { flex-shrink: 0; }
+  .media-feed-title { padding: 0 2px 7px; font-size: .86rem; font-weight: 600; color: var(--pra-text); overflow-wrap: anywhere; }
   .media-feed-cap { padding: 7px 10px; font-size: .74rem; color: var(--pra-dim); background: rgba(255,255,255,.03); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
   .push-banner { padding: 8px 20px; font-size: .78rem; color: var(--pra-blue); text-align: center; cursor: pointer; border-bottom: 1px solid var(--pra-border); }
@@ -1636,9 +1638,9 @@
                 <button class="icon-btn text-btn thr-staff-btn" id="startCallBtn" title="Video call">Video Call</button>
                 <button class="icon-btn text-btn" id="scheduleBtn" title="Schedule appointment" style="display:none"></button>
                 <button class="icon-btn text-btn thr-staff-btn" id="groupInfoBtn" title="Group info" style="display:none">Group</button>
+                <button class="icon-btn text-btn" id="levelTestsBtn" title="Passed level test videos">Level Tests</button>
                 <button class="icon-btn text-btn thr-staff-btn" id="favoritesBtn" title="My Favorites" style="display:none">Favorites</button>
                 <button class="icon-btn text-btn" id="mediaGalleryBtn" title="Media">Media</button>
-                <button class="icon-btn text-btn" id="levelTestsBtn" title="Passed level test videos">Level Tests</button>
                 <button class="icon-btn text-btn" id="chatSearchToggleBtn" title="Search in this chat">Search</button>
               </div>
               <button type="button" class="thr-chev thr-chev-r" aria-label="Scroll right">&rsaquo;</button>
@@ -10446,12 +10448,14 @@ function mediaGridCellHtml(type, src) {
 // lightbox.
 function mediaFeedHtml(items) {
   const fmt = (iso) => { try { return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }); } catch { return ''; } };
+  // it.title: a line above the video (Level Tests), clear of its play bar.
+  const titled = (it, html) => it.title ? `<div class="media-feed-entry"><div class="media-feed-title">${escapeHtml(it.title)}</div>${html}</div>` : html;
   return items.map(it => {
-    const cap = it.caption || (it.at ? fmt(it.at) : '');
+    const cap = it.title ? '' : it.caption || (it.at ? fmt(it.at) : '');
     const capHtml = cap ? `<div class="media-feed-cap">${escapeHtml(cap)}</div>` : '';
     if (it.type === 'video') {
       const poster = it.poster ? ` poster="${it.poster}" preload="none"` : ' preload="metadata"';
-      return `<div class="media-feed-item video-wrap" data-type="video" data-src="${it.src}" data-file="${escapeHtml(it.fileId || '')}" data-mid="${escapeHtml(it.mid || '')}"><video src="${it.src}${it.poster ? '' : '#t=0.5'}"${poster} playsinline></video><button class="expand-video-btn" title="Expand">${EXPAND_SVG}</button><div class="vc"><button type="button" class="vc-play" aria-label="Play"></button><div class="vc-track"><div class="vc-fill"></div><div class="vc-knob"></div></div></div>${capHtml}</div>`;
+      return titled(it, `<div class="media-feed-item video-wrap" data-type="video" data-src="${it.src}" data-file="${escapeHtml(it.fileId || '')}" data-mid="${escapeHtml(it.mid || '')}"><video src="${it.src}${it.poster ? '' : '#t=0.5'}"${poster} playsinline></video><button class="expand-video-btn" title="Expand">${EXPAND_SVG}</button><div class="vc"><button type="button" class="vc-play" aria-label="Play"></button><div class="vc-track"><div class="vc-fill"></div><div class="vc-knob"></div></div></div>${capHtml}</div>`);
     }
     return `<div class="media-feed-item" data-type="image" data-src="${it.src}"><img src="${it.src}" loading="lazy" alt=""/>${capHtml}</div>`;
   }).join('');
@@ -10511,7 +10515,7 @@ async function openLevelTests() {
   const items = tests.map(t => ({
     type: 'video', src: vMediaSrc(t.message), fileId: t.message.driveFileId, mid: t.message.id,
     poster: t.message.posterFileId ? `/api/chat/media/${t.message.posterFileId}` : '',
-    caption: [manyPeople ? `${t.first} ${t.last}` : '', t.labels.join(', '), day(t.at)].filter(Boolean).join(' · '),
+    title: [manyPeople ? `${t.first} ${t.last}` : '', t.labels.join(', '), day(t.at)].filter(Boolean).join(' · '),
   }));
   document.getElementById('mediaModalTitle').textContent = 'Level Tests';
   showMediaFeed('mediaGrid', items, '<div class="empty-hint">No passed level tests yet.</div>');
