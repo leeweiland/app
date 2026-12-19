@@ -1362,7 +1362,9 @@ window.PRABack = (function () {
 //   - takes a tap on the Android/iOS call notification,
 // and hands the call to chat.html (?answerCall=<id>&convo=<id>), which joins it.
 (() => {
-  if (/\/chat\.html$/.test(location.pathname)) return;
+  // "/" is chat.html too (the app's home): without it a tapped notification
+  // reloaded the page from the list into the chat (Lee, 2026-12-18).
+  if (location.pathname === '/' || /\/chat\.html$/.test(location.pathname)) return;
   if (window.top !== window) return; // a page open beside a call (call-side-page iframe)
   if (/\/(login|reset-password|levels-public|gym-booking|privacy-policy|terms)\.html$/.test(location.pathname)) return;
   const goAnswer = (callId, convoId) => {

@@ -395,6 +395,16 @@
   /* ── Main panel ── */
   .main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
   #threadWrap { display: none; }
+  /* A chat being opened from a notification or a ?convo= link: the phone goes
+     straight to the chat side ("Opening chat…"), never the list first. */
+  #openingChat { display: none; }
+  .chat-shell.opening-chat #openingChat { display: flex; }
+  .chat-shell.opening-chat #noConvo, .chat-shell.opening-chat #threadWrap { display: none !important; }
+  html.pra-tap-wait .chat-shell, html.pra-tap-wait #chat-app-header, html.pra-tap-wait #chat-app-bottom-bar { visibility: hidden; }
+  @media (max-width: 768px) {
+    html.pra-opening-chat #chat-app-header, html.pra-opening-chat #chat-app-bottom-bar,
+    html.pra-opening-chat #chat-app-header-spacer, html.pra-opening-chat #chat-app-bottom-bar-spacer { display: none !important; }
+  }
   #threadWrap.show { flex: 1; display: flex; flex-direction: column; min-height: 0; }
   /* Two rows instead of one: name/members used to share a row with the
      icon buttons, squeezed into whatever width was left over and forced to
@@ -1464,6 +1474,39 @@
   <div id="pushBanner" class="push-banner" style="display:none">🔔 Turn on notifications for new messages</div>
 
   <div class="chat-shell">
+    <script>
+    // Runs before the list is drawn. A link to a chat (or a notification tap
+    // already in hand) starts on the chat side. In the phone app a tap is
+    // delivered a moment after the page starts, so the (still empty) list
+    // waits that moment before showing (Lee, 2026-12-18).
+    (function () {
+      const html = document.documentElement, shell = document.querySelector('.chat-shell');
+      window.PRAOpeningChat = function (on) {
+        html.classList.remove('pra-tap-wait');
+        clearTimeout(window.PRAOpeningChat.t);
+        html.classList.toggle('pra-opening-chat', on);
+        shell.classList.toggle('opening-chat', on);
+        if (on) {
+          shell.classList.add('thread-open');
+          // Never left hanging if the chat can't be opened.
+          window.PRAOpeningChat.t = setTimeout(() => window.PRAOpeningChat.cancel(), 12000);
+        }
+      };
+      // Nothing to open after all: back to the list.
+      window.PRAOpeningChat.cancel = function () {
+        if (!shell.classList.contains('opening-chat')) return;
+        window.PRAOpeningChat(false);
+        if (!document.getElementById('threadWrap').classList.contains('show')) shell.classList.remove('thread-open');
+        if (typeof updateHeaderForThreadView === 'function') updateHeaderForThreadView();
+      };
+      const tap = window.PRA_PUSH_TAP?.notification?.data?.conversationId;
+      if (tap || new URLSearchParams(location.search).get('convo')) window.PRAOpeningChat(true);
+      else if (window.Capacitor?.isNativePlatform?.()) {
+        html.classList.add('pra-tap-wait');
+        setTimeout(() => html.classList.remove('pra-tap-wait'), 350);
+      }
+    })();
+    </script>
     <div class="sidebar pra-panel" style="border-radius:0">
       <div class="sidebar-head" style="flex-direction:column;align-items:stretch;gap:10px">
         <div style="display:flex;align-items:center;justify-content:space-between">
@@ -1541,6 +1584,7 @@
     <div class="sidebar-resizer" id="sidebarResizer"></div>
 
     <div class="main">
+      <div id="openingChat" class="pra-center" style="flex:1"><div class="pra-muted" style="font-size:.95rem">Opening chat…</div></div>
       <div id="noConvo" class="pra-center" style="flex:1;flex-direction:column;gap:10px">
         <div class="pra-h1 pra-glow-soft">Select a chat</div>
         <div class="pra-muted" style="font-size:.85rem">or start a new one</div>
@@ -2338,11 +2382,17 @@ let conversationsLoaded = false, lastConversationsRaw = '';
 function onPushTap(action) {
   const conversationId = action?.notification?.data?.conversationId;
   if (!conversationId) return;
-  let tries = 0;
+  if (activeConvoId === conversationId) { PRAOpeningChat(false); return; }
+  let tries = 0, refetched = false;
   const go = () => {
-    if (conversations.some(c => c.id === conversationId)) { if (activeConvoId !== conversationId) openConvo(conversationId); return; }
-    if (!conversationsLoaded && ++tries < 40) setTimeout(go, 250);
+    if (activeConvoId === conversationId) { PRAOpeningChat(false); return; }
+    if (conversations.some(c => c.id === conversationId)) { openConvo(conversationId); return; }
+    if (!conversationsLoaded) { if (++tries < 40) setTimeout(go, 250); else PRAOpeningChat.cancel(); return; }
+    // A chat newer than the list on screen: one fresh list, then open it.
+    if (!refetched) { refetched = true; loadConversations().catch(() => {}).then(go); return; }
+    PRAOpeningChat.cancel();
   };
+  if (!conversations.some(c => c.id === conversationId)) PRAOpeningChat(true);
   go();
 }
 window.addEventListener('pra-push-tap', (e) => onPushTap(e.detail));
@@ -2862,10 +2912,13 @@ async function init() {
   // ?dm=<userId> -- the shared profile panel's Message button on other pages.
   const deepLinkDm = new URLSearchParams(location.search).get('dm');
   if (deepLinkDm) startConvo(deepLinkDm);
-  const deepLinkConvoId = new URLSearchParams(location.search).get('convo');
+  // A tapped notification counts as one too, so its chat is the only one
+  // opened (not the last / own chat first, then the tapped one).
+  const deepLinkConvoId = window.PRA_PUSH_TAP?.notification?.data?.conversationId || new URLSearchParams(location.search).get('convo');
   if (deepLinkConvoId && conversations.some(c => c.id === deepLinkConvoId)) {
     openConvo(deepLinkConvoId);
   } else {
+    if (!window.PRA_PUSH_TAP) PRAOpeningChat.cancel(); // linked chat isn't in this person's list
     // Plain tab refresh with no explicit deep link -- reopen whatever
     // conversation was on screen (see openConvo's sessionStorage.setItem
     // and closeConvo's matching removeItem), restoring the scroll position
@@ -3955,6 +4008,7 @@ async function openConvo(id, { restoreScrollTop } = {}) {
   // last person's chat for a second or two before swapping in the new one.
   if (id !== activeConvoId) clearThreadView();
   activeConvoId = id;
+  PRAOpeningChat(false);
   // Remembered so a plain tab refresh reopens the same conversation (see
   // the restore branch in init() and closeConvo's matching removeItem) --
   // sessionStorage rather than localStorage since this should only survive
