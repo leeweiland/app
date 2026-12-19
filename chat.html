@@ -686,7 +686,11 @@
   .reply-preview-cancel:hover { color: var(--pra-text); }
   .forward-convo-row { display: flex; align-items: center; gap: 10px; padding: 9px 4px; cursor: pointer; border-radius: 8px; }
   .forward-convo-row:hover { background: rgba(255,255,255,0.04); }
-  .forward-convo-row input[type=checkbox] { margin-left: auto; }
+  .forward-convo-row input[type=checkbox] { margin-left: auto; flex-shrink: 0; }
+  .forward-pick-btn { width: 100%; margin-bottom: 10px; }
+  .forward-note { width: 100%; box-sizing: border-box; resize: none; max-height: 132px; line-height: 1.4; margin-bottom: 10px; font-family: inherit; }
+  .forward-status { font-size: .76rem; margin-bottom: 10px; }
+  .forward-status:empty { display: none; }
   .msg-edited { font-size: .7em; color: var(--pra-dim); margin-left: 4px; }
   .bubble-edit-wrap { display: flex; flex-direction: column; gap: 6px; min-width: 160px; }
   .bubble-edit-textarea { font-size: .88rem; line-height: 1.4; padding: 5px 7px; border-radius: 6px; border: 1px solid var(--pra-blue); background: rgba(0,0,0,0.3); color: var(--pra-text); resize: vertical; width: 100%; box-sizing: border-box; font-family: inherit; }
@@ -2129,12 +2133,15 @@
     <div class="pra-panel modal-box modal-box-flex" style="padding:0">
       <div style="padding:22px 22px 14px;flex-shrink:0">
         <div class="pra-h2" style="margin-bottom:12px">Forward Message</div>
+        <button type="button" class="chat-type-btn bulk-pick-btn forward-pick-btn" id="forwardPickBtn" title="Select everyone in a category" style="display:none"><span id="forwardPickLabel">Select groups…</span><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         <input class="pra-input" id="forwardSearchInput" placeholder="Search contacts…"/>
       </div>
       <div style="flex:1 1 auto;overflow-y:auto;min-height:0;padding:0 22px">
         <div id="forwardConvoList"></div>
       </div>
       <div style="padding:14px 22px 22px;flex-shrink:0">
+        <textarea class="pra-input forward-note" id="forwardNote" rows="2" placeholder="Add a message…" style="display:none"></textarea>
+        <div class="pra-muted forward-status" id="forwardStatus"></div>
         <button class="pra-btn" style="width:100%" id="forwardSubmitBtn">Forward</button>
         <button class="pra-btn pra-btn-ghost" style="margin-top:8px;width:100%" onclick="closeModal('forwardModal')">Cancel</button>
       </div>
@@ -4760,7 +4767,7 @@ function archetypeUrl(title, gender) {
 
 // Every profile in the app now opens the ONE shared panel (profile-panel.js).
 function openLevelsModal(otherUser, opts = {}) {
-  return PRAProfile.open(otherUser, { ...opts, onMessage: (u) => startConvo(u.id) });
+  return PRAProfile.open(otherUser, { ...opts, onMessage: (u) => { if (videoReplyOpen()) closeModal('videoReplyModal'); startConvo(u.id); } });
 }
 async function openLevelsModalLegacy(otherUser) {
   levelsModalUser = otherUser;
@@ -8322,8 +8329,12 @@ document.getElementById('msgMoreDeleteBtn').onclick = async () => {
   const mid = moreMenuMessageId;
   document.getElementById('msgMoreMenu').classList.remove('show');
   clearActionSelection();
-  if (mid && (await confirmDialog('Delete this message?', 'Delete'))) deleteMessage(mid);
+  if (mid && (await confirmDialog('Delete this message?', 'Delete'))) {
+    if (videoReplyOpen() && videoReplyTargetId === mid) closeModal('videoReplyModal');
+    deleteMessage(mid);
+  }
 };
+function videoReplyOpen() { return document.getElementById('videoReplyModal').classList.contains('show'); }
 
 // ── Message action bar (long-press / right-click) ───────────────────────
 function setActionSelectedRow(row) {
@@ -8414,10 +8425,10 @@ function openMsgActionBar(anchorEl, mid, positionEl, overModal) {
   positionMessagePopupNear(bar, positionEl || anchorEl, moreMenuReserve);
   bar.classList.add('show');
 }
-// Right-click on the video in "Reply with Timestamped Notes" opens the same
-// action bar, above the panel, at the pointer. Quick reactions keep the panel
-// open; any other action (reply, forward, star, delete, ...) closes it first
-// so whatever that action opens isn't stuck underneath.
+// Press and hold (or right-click) on the expanded video opens the same action
+// bar, on top of it. Whatever a button opens sits on top too, so finishing or
+// cancelling it lands back on the expanded video (Lee 2026-12-19). Only
+// deleting the message closes it.
 (() => {
   const bar = document.getElementById('msgActionBar');
   const menu = document.getElementById('msgMoreMenu');
@@ -8439,14 +8450,12 @@ function openMsgActionBar(anchorEl, mid, positionEl, overModal) {
     const point = { getBoundingClientRect: () => ({ left: x, right: x, top: y, bottom: y, width: 0, height: 0 }) };
     openMsgActionBar(threadRowForMessage(videoReplyTargetId), videoReplyTargetId, point, true);
   });
-  const closePanelFirst = (e) => {
-    if (!bar.classList.contains('over-modal')) return;
-    const btn = e.target.closest('button');
-    if (!btn || btn.classList.contains('mab-emoji') || btn.id === 'mabEmojiPlus' || btn.id === 'mabMoreBtn') return;
-    closeModal('videoReplyModal');
+  // Right-clicked while playing (computer): it waits while a tool is open.
+  const pauseFirst = (e) => {
+    if (bar.classList.contains('over-modal') && e.target.closest('button:not(.mab-emoji)')) document.getElementById('videoReplyPlayer').pause();
   };
-  bar.addEventListener('click', closePanelFirst, true);
-  menu.addEventListener('click', closePanelFirst, true);
+  bar.addEventListener('click', pauseFirst, true);
+  menu.addEventListener('click', pauseFirst, true);
 })();
 document.getElementById('mabEmojiRow').addEventListener('click', (e) => {
   const btn = e.target.closest('.mab-emoji');
@@ -8544,6 +8553,8 @@ document.getElementById('mabForwardBtn').onclick = () => {
 document.getElementById('mabReplyBtn').onclick = () => {
   const mid = actionBarMessageId;
   clearActionSelection();
+  // On the expanded video the reply box is its own note box.
+  if (mid && videoReplyOpen()) { document.getElementById('videoReplyNoteInput').focus(); return; }
   if (mid) startReply(mid);
 };
 document.getElementById('mabEditBtn').onclick = () => {
@@ -8637,6 +8648,8 @@ document.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
   if (e.target.closest && e.target.closest('input, textarea, select, [contenteditable="true"], [contenteditable="plaintext-only"]')) return;
   const modal = document.getElementById('videoReplyModal');
+  // A window open on top of the expanded video has the keyboard.
+  if (modal && modal.classList.contains('show') && document.querySelector('.modal-backdrop.show:not(#videoReplyModal), .pp-backdrop.show')) return;
   let v = null;
   if (modal && modal.classList.contains('show')) {
     if (document.getElementById('videoReplyStage')?.classList.contains('drawing')) return;
@@ -9290,7 +9303,6 @@ document.getElementById('videoReplyStarBtn').onclick = () => {
   if (vrInkGuard()) return;
   stopVideoMarkup();
   document.getElementById('videoReplyPlayer').pause();
-  closeModal('videoReplyModal');
   openPublishModal(m.driveFileId, m.driveFileName);
 };
 document.getElementById('videoReplyNoteInput').addEventListener('keydown', (e) => {
@@ -9989,21 +10001,71 @@ let forwardMessageId = null;
 let forwardConvoItems = [];
 let forwardSelectedIds = new Set();
 
+// Staff can also pick whole categories from a dropdown (the bulk message
+// tool's own list) and write a message to go with it (Lee 2026-12-19).
 async function openForwardModal(mid) {
   moreMenuMessageId = null;
   forwardMessageId = mid;
+  const staff = isStaffMe();
   forwardConvoItems = conversations.map(c => {
     const other = c.type === 'group' ? null : c.participants.find(p => p.id !== me.id);
     const name = c.type === 'group' ? (c.name || 'Group') : (other ? `${other.first} ${other.last}` : 'Unknown');
     const avatarUser = c.type === 'group' ? convoAvatarUser(c) : other;
-    return { id: c.id, name, avatarUser, isGroup: c.type === 'group' };
+    return { id: c.id, convoId: c.id, name, avatarUser, isGroup: c.type === 'group', hasClient: c.type === 'group' && c.participants.some(p => isClientRole(p.role)) };
   });
+  // People with no chat yet, so "Online students" and the rest mean everyone. Only
+  // admins can start a one-on-one with a student (canCreateDm).
+  if (staff) {
+    const have = new Set(conversations.filter(c => c.type === 'dm').map(c => otherParticipant(c)?.id));
+    contacts.filter(c => !have.has(c.id) && (isAdminMe() || isStaffRole(c.role))).forEach(c => forwardConvoItems.push({ id: 'u:' + c.id, contactId: c.id, name: `${c.first} ${c.last}`, avatarUser: c, isGroup: false }));
+  }
   forwardSelectedIds = new Set();
   document.getElementById('forwardSearchInput').value = '';
+  document.getElementById('forwardPickBtn').style.display = staff ? '' : 'none';
+  const note = document.getElementById('forwardNote');
+  note.style.display = staff ? '' : 'none';
+  note.value = ''; note.style.height = '';
+  document.getElementById('forwardStatus').textContent = '';
   renderForwardConvoList();
+  syncForwardPicked();
   openModal('forwardModal');
 }
 
+function forwardCategoryItems() {
+  return BULK_CATEGORIES.map(c => {
+    if (c.sep) return { separator: true };
+    const rows = forwardConvoItems.filter(c.test);
+    return { value: c.key, label: `${c.label} (${rows.length})`, disabled: !rows.length, selected: rows.length > 0 && rows.every(r => forwardSelectedIds.has(r.id)) };
+  });
+}
+// The dropdown's label and the button's count follow whatever is ticked.
+function syncForwardPicked() {
+  const n = forwardSelectedIds.size;
+  const picked = BULK_CATEGORIES.filter(c => !c.sep && !['all', 'staff', 'student-groups'].includes(c.key)).filter(c => { const rows = forwardConvoItems.filter(c.test); return rows.length && rows.every(r => forwardSelectedIds.has(r.id)); });
+  document.getElementById('forwardPickLabel').textContent = picked.length ? picked.map(c => c.label).join(', ') : 'Select groups…';
+  document.getElementById('forwardPickBtn').classList.toggle('on', picked.length > 0);
+  const btn = document.getElementById('forwardSubmitBtn');
+  btn.textContent = n > 1 ? `Forward to ${n} chats` : 'Forward';
+  btn.disabled = !n;
+}
+document.getElementById('forwardPickBtn').onclick = () => {
+  window.PRAMenu?.open(document.getElementById('forwardPickBtn'), {
+    multi: true,
+    items: forwardCategoryItems(),
+    onPick: (it) => {
+      const rows = forwardConvoItems.filter(BULK_CATEGORIES.find(c => c.key === it.value).test);
+      rows.forEach(r => it.selected ? forwardSelectedIds.delete(r.id) : forwardSelectedIds.add(r.id));
+      renderForwardConvoList();
+      syncForwardPicked();
+      return forwardCategoryItems();
+    },
+  });
+};
+document.getElementById('forwardNote').addEventListener('input', (e) => {
+  const ta = e.target;
+  ta.style.height = 'auto';
+  ta.style.height = Math.min(ta.scrollHeight + 2, 132) + 'px';
+});
 function renderForwardConvoList() {
   const q = document.getElementById('forwardSearchInput').value.trim().toLowerCase();
   const visible = q ? forwardConvoItems.filter(c => c.name.toLowerCase().includes(q)) : forwardConvoItems;
@@ -10021,6 +10083,7 @@ function renderForwardConvoList() {
       // for a click elsewhere on the row, then sync either way.
       if (e.target !== checkbox) checkbox.checked = !checkbox.checked;
       if (checkbox.checked) forwardSelectedIds.add(checkbox.value); else forwardSelectedIds.delete(checkbox.value);
+      syncForwardPicked();
     };
   });
 }
@@ -10028,15 +10091,51 @@ document.getElementById('forwardSearchInput').addEventListener('input', renderFo
 
 document.getElementById('forwardSubmitBtn').onclick = async () => {
   if (!forwardMessageId || !forwardSelectedIds.size) return;
-  const targets = Array.from(forwardSelectedIds);
-  closeModal('forwardModal');
-  await Promise.all(targets.map(id =>
-    fetch(`/api/chat/conversations/${id}/messages`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ forwardMessageId })
-    })
-  ));
-  forwardMessageId = null;
-  if (targets.includes(activeConvoId)) refreshThread(true);
+  const mid = forwardMessageId;
+  const targets = forwardConvoItems.filter(i => forwardSelectedIds.has(i.id));
+  const note = isStaffMe() ? document.getElementById('forwardNote').value.trim() : '';
+  const src = currentThreadMessages.find(x => x.id === mid);
+  // On a photo or video the message is its caption (one message, one
+  // notification); on anything else it follows as its own message.
+  const asCaption = !!src && (src.type === 'video' || src.type === 'image');
+  const items = targets.map(t => {
+    const text = note ? personalizeBulkText(note, t) : '';
+    const bodies = [{ forwardMessageId: mid, ...(text && asCaption ? { caption: text } : {}) }];
+    if (text && !asCaption) bodies.push({ text });
+    return { convoId: t.convoId || null, contactId: t.contactId || null, bodies };
+  });
+  const status = document.getElementById('forwardStatus');
+  const btn = document.getElementById('forwardSubmitBtn');
+  const stillHere = () => forwardMessageId === mid && document.getElementById('forwardModal').classList.contains('show');
+  btn.disabled = true;
+  status.textContent = 'Sending…';
+  // The server works through the list one chat at a time (same as the bulk
+  // message), so it finishes even if the app is closed.
+  let job;
+  try {
+    const r = await fetch('/api/chat/bulk-send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items }) });
+    job = await r.json();
+    if (!r.ok || !job.jobId) throw new Error('failed');
+  } catch {
+    if (stillHere()) { status.textContent = "Couldn't start the send. Try again."; btn.disabled = false; }
+    return;
+  }
+  let last = { sent: 0, failed: 0, done: false };
+  for (let n = 0; !last.done; n++) {
+    await new Promise(r => setTimeout(r, n < 3 ? 400 : 1500));
+    try {
+      const r = await fetch('/api/chat/bulk-send/' + job.jobId);
+      if (r.status === 404) break;
+      if (r.ok) last = await r.json();
+    } catch {}
+    if (!last.done && stillHere()) status.textContent = `Sending… (${last.sent}/${targets.length}) · keeps going if you close the app`;
+  }
+  if (stillHere()) {
+    if (last.done && last.sent === targets.length) { forwardMessageId = null; closeModal('forwardModal'); }
+    else status.textContent = last.done ? `Sent to ${last.sent}/${targets.length}. Some couldn't be reached.` : 'Still sending on the server.';
+  }
+  loadConversations();
+  if (targets.some(t => t.convoId === activeConvoId)) refreshThread(true);
 };
 
 function startEditMessage(mid) {

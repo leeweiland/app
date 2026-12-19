@@ -11912,9 +11912,12 @@ export async function handleChatRequest(req, res, url) {
             const srcConvo = convos.find(c => c.id === src.conversationId);
             if (!srcConvo || !srcConvo.participantIds.includes(user.id)) return sendJson(res, 403, { error: "Not allowed to forward this message" });
             if (src.type === "appointment") return sendJson(res, 400, { error: "Appointments can't be forwarded" });
+            // A message written in the Forward window becomes the photo's /
+            // video's caption, in place of the original's (Lee 2026-12-19).
+            const caption = (src.type === "video" || src.type === "image") && typeof body.caption === "string" ? body.caption.trim().slice(0, 10000) : "";
             const msg = {
               id: randomUUID(), conversationId: convoId, senderId: user.id,
-              type: src.type, text: src.text,
+              type: src.type, text: caption || src.text,
               driveFileId: src.driveFileId, mimeType: src.mimeType, name: src.name, driveFileName: src.driveFileName,
               // asOriginal: the bulk composer copying one upload into many
               // chats -- it's the sender's own message, not a forward.
