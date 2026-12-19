@@ -9,6 +9,7 @@
   const LINKS = [
     { label: 'Quick Start game', path: '/chat-app/chat.html?tutorial=1' },
     { label: 'Their Training Protocol', path: '/chat-app/training-protocol.html?userId={{userId}}' },
+    { label: 'Their Low Ticket Program', path: '/chat-app/training-protocol.html?userId={{userId}}&view=program&program={{programId}}' },
     { label: 'Levels', path: '/chat-app/levels.html' },
     { label: 'Body Mastery Builder', path: '/chat-app/body-scan.html' },
     { label: 'Training Videos', path: '/chat-app/moves-dictionary.html' },
@@ -48,7 +49,7 @@
     if (!MD.test(v)) { box.innerHTML = ''; return; }
     MD.lastIndex = 0;
     let out = '', last = 0, m;
-    while ((m = MD.exec(v))) { out += esc(v.slice(last, m.index)) + `<a href="${esc(m[2].replace('{{userId}}', 'me'))}" target="_blank" rel="noopener">${esc(m[1])}</a>`; last = m.index + m[0].length; }
+    while ((m = MD.exec(v))) { out += esc(v.slice(last, m.index)) + `<a href="${esc(m[2].replace('{{userId}}', 'me').replace('{{programId}}', ''))}" target="_blank" rel="noopener">${esc(m[1])}</a>`; last = m.index + m[0].length; }
     MD.lastIndex = 0;
     box.innerHTML = '<span class="lt-hint">Shows as: </span>' + out + esc(v.slice(last));
   }

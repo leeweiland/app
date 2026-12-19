@@ -6150,7 +6150,9 @@ function syncDefaultGroups() {
         const sku = person.hcLastProduct || "hc21";
         const tpl = byProduct[sku] !== undefined ? byProduct[sku] : (sku === "hc21" ? tcfg.traineeWelcomeText : "");
         if (!String(tpl || "").trim()) return;
-        const text = fillTemplate(tpl, { firstName: person.first, lastName: person.last, userId: person.id });
+        // {{programId}}: the Link tool's "Their Low Ticket Program" opens the one they just bought.
+        const programId = findProductTemplate(readJson(PROTOCOL_TEMPLATES_FILE, []), sku)?.id || "";
+        const text = fillTemplate(tpl, { firstName: person.first, lastName: person.last, userId: person.id, programId });
         MessagesDB.insertMessage({ id: randomUUID(), conversationId: convo.id, senderId, type: "text", text, createdAt: new Date().toISOString() });
         notifyParticipants(convo.id, senderId, { title: "New message", body: pushText(text).slice(0, 120), conversationId: convo.id }).catch(() => {});
       });

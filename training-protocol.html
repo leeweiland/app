@@ -1250,7 +1250,7 @@ async function init() {
     b.style.display = '';
     b.textContent = String(enrolledPrograms[0].name || 'Program').replace(/^Powerbatics\s+/i, '');
     b.onclick = () => showProgramView();
-    if (params.get('program') || !steps.length || me.role === 'trainee') await showProgramView();
+    if (params.get('program') || params.get('view') === 'program' || !steps.length || me.role === 'trainee') await showProgramView();
   }
   if (me.role === 'trainee') document.getElementById('backBtn').textContent = 'Group Chat';
   // Coach/admin on a student's protocol, flow or katas: "Chat With <Name>".
