@@ -4006,7 +4006,8 @@ async function openConvo(id, { restoreScrollTop } = {}) {
   // The thread panel still holds the previous conversation's bubbles until
   // refreshThread's fetch comes back -- on a slow connection that showed the
   // last person's chat for a second or two before swapping in the new one.
-  if (id !== activeConvoId) clearThreadView();
+  const switching = id !== activeConvoId;
+  if (switching) { stashDraft(); clearThreadView(); }
   activeConvoId = id;
   PRAOpeningChat(false);
   // Remembered so a plain tab refresh reopens the same conversation (see
@@ -4026,6 +4027,7 @@ async function openConvo(id, { restoreScrollTop } = {}) {
   document.getElementById('threadHeadSearchRow').style.display = 'none';
   document.getElementById('threadHeadIconsRow').style.display = 'flex';
   document.querySelector('.chat-shell').classList.add('thread-open'); // mobile: swap to the thread panel
+  if (switching) loadDraft(id);
   PRABack.push('thread', () => closeConvo(true));
   updateHeaderForThreadView();
   const convo = conversations.find(c => c.id === id);
@@ -5033,6 +5035,7 @@ function clearThreadView() {
 
 function closeConvo(fromBack) {
   if (!fromBack) PRABack.closed('thread');
+  stashDraft();
   activeConvoId = null;
   sessionStorage.removeItem('pra-chat-active-convo');
   clearThreadView();
@@ -7900,6 +7903,63 @@ async function sendVoiceNote() {
   }
 }
 
+// ── Drafts: each chat keeps its own (Lee, 2026-12-18) ──
+// Whatever is in the message box (text, attached files / GIF / videos, the
+// reply) stays with the chat it was typed in and is back when that chat is
+// opened again. The text is also kept on this device, so it survives a refresh
+// or a trip to another page; attachments last until the page is left.
+const composerDrafts = new Map();
+const draftStoreKey = () => 'pra-chat-drafts:' + (me?.id || '');
+function savedDrafts() { try { return JSON.parse(localStorage.getItem(draftStoreKey())) || {}; } catch { return {}; } }
+function saveDraftText(id) {
+  if (!id || !me) return;
+  const text = document.getElementById('textInput').value;
+  const all = savedDrafts();
+  if (text.trim()) all[id] = { text, links: composerLinks };
+  else if (all[id]) delete all[id];
+  else return;
+  try { localStorage.setItem(draftStoreKey(), JSON.stringify(all)); } catch {}
+}
+// Puts the open chat's draft away and leaves the box empty.
+function stashDraft() {
+  if (!activeConvoId) return;
+  const input = document.getElementById('textInput');
+  saveDraftText(activeConvoId);
+  const draft = {
+    text: input.value, links: composerLinks, files: pendingPasteFiles, gif: pendingGifUrl, videos: pendingVideos,
+    reply: replyingToId ? { id: replyingToId, html: document.getElementById('replyPreview').innerHTML } : null,
+  };
+  if (draft.text.trim() || draft.files.length || draft.gif || draft.videos.length || draft.reply) composerDrafts.set(activeConvoId, draft);
+  else composerDrafts.delete(activeConvoId);
+  applyDraft(null);
+}
+function loadDraft(id) {
+  applyDraft(composerDrafts.get(id) || savedDrafts()[id]);
+  composerDrafts.delete(id);
+}
+function applyDraft(d) {
+  const input = document.getElementById('textInput');
+  closeMentionDropdown();
+  input.value = d?.text || '';
+  composerLinks = d?.links || [];
+  pendingPasteFiles = d?.files || [];
+  pendingGifUrl = d?.gif || null;
+  pendingVideos = d?.videos || [];
+  renderPastePreview();
+  mkMarkPicked();
+  cancelReply();
+  if (d?.reply) {
+    replyingToId = d.reply.id;
+    const preview = document.getElementById('replyPreview');
+    preview.innerHTML = d.reply.html;
+    preview.style.display = 'flex';
+    document.getElementById('replyPreviewCancelBtn').onclick = cancelReply;
+  }
+  fitComposer(input);
+}
+document.getElementById('textInput').addEventListener('input', () => saveDraftText(activeConvoId));
+window.addEventListener('pagehide', () => saveDraftText(activeConvoId));
+
 async function sendText() {
   // While a voice note is recording, Send = transcribe + send it.
   if (vnBusy) return;
@@ -7908,8 +7968,17 @@ async function sendText() {
   const input = document.getElementById('textInput');
   const text = applyComposerLinks(input.value.trim());
   if (!activeConvoId || (!text && !pendingPasteFiles.length && !pendingGifUrl && !pendingVideos.length)) return;
+  // Everything goes to the chat it was sent from, even if another chat is
+  // opened while a photo or video is still going out.
+  const convoId = activeConvoId;
+  const files = pendingPasteFiles, gifUrl = pendingGifUrl, vids = pendingVideos;
+  pendingPasteFiles = []; pendingGifUrl = null; pendingVideos = [];
+  renderPastePreview();
+  mkMarkPicked();
+  const refresh = () => { if (activeConvoId === convoId) refreshThread(true); };
   input.value = '';
   input.style.height = 'auto';
+  saveDraftText(convoId);
   // A reply rides on the first thing that goes out (an attached photo,
   // GIF or video, else the text).
   let replyToId = replyingToId;
@@ -7922,48 +7991,38 @@ async function sendText() {
   // Lee 2026-12-07: a typed message goes UNDER the photo/video, in the same
   // bubble (caption on the last file), not as a separate message.
   let captioned = false;
-  if (pendingPasteFiles.length) {
-    const files = pendingPasteFiles.slice();
-    pendingPasteFiles = [];
-    renderPastePreview();
-    captioned = !!text && !pendingGifUrl && !pendingVideos.length;
+  if (files.length) {
+    captioned = !!text && !gifUrl && !vids.length;
     await sendFiles(files, { replyToId: takeReply(), caption: captioned ? text : undefined });
   }
-  if (pendingGifUrl) {
-    const gifUrl = pendingGifUrl;
-    pendingGifUrl = null;
-    renderPastePreview();
-    await fetch('/api/chat/conversations/' + activeConvoId + '/messages', {
+  if (gifUrl) {
+    await fetch('/api/chat/conversations/' + convoId + '/messages', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gifUrl, replyToId: takeReply() })
     });
-    refreshThread(true);
+    refresh();
   }
   // A picked video: Drive -> a normal video message (same Drive file);
   // YouTube -> its title + link, with whatever was typed above it.
   let outText = text;
-  if (pendingVideos.length) {
-    const vids = pendingVideos.slice();
-    pendingVideos = [];
-    renderPastePreview();
-    mkMarkPicked();
+  if (vids.length) {
     const links = [];
     for (const v of vids) {
       if (v.source === 'drive') {
-        await fetch('/api/chat/conversations/' + activeConvoId + '/messages', {
+        await fetch('/api/chat/conversations/' + convoId + '/messages', {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ driveFileId: v.fileId, mediaType: 'video', replyToId: takeReply() }) // just the video, no file name under it
         });
       } else links.push(v.title + '\n' + v.url);
     }
-    refreshThread(true);
+    refresh();
     if (links.length) outText = (text ? text + '\n\n' : '') + links.join('\n\n');
   }
   const text2 = captioned ? '' : outText;
   if (text2) {
     const text = text2;
-    await fetch('/api/chat/conversations/' + activeConvoId + '/messages', {
+    await fetch('/api/chat/conversations/' + convoId + '/messages', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, replyToId: takeReply() })
     });
-    refreshThread(true);
+    refresh();
   }
 }
 
@@ -10781,6 +10840,7 @@ let dailyCallObject = null;
 window.praReloadBlocked = () => !!dailyCallObject || !!currentCall || !!cameraStream || (!!cameraRecorder && cameraRecorder.state !== 'inactive')
   || document.getElementById('bulkComposeModal')?.classList.contains('show')
   || !!document.getElementById('textInput')?.value.trim()
+  || [...composerDrafts.values()].some(d => d.files.length || d.gif || d.videos.length)
   || !!document.getElementById('videoReplyModal')?.classList.contains('show')
   || [...document.querySelectorAll('.modal-backdrop.show textarea, .modal-backdrop.show input[type=text]')].some(el => el.value.trim());
 let currentCall = null;          // the call record from the backend, once joined/joining
