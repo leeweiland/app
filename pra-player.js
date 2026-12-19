@@ -438,10 +438,10 @@
   //    = 2x, double-tap sides = 5s. ──
   let press = null; // { v, id, x0, y0, moved, timer, side, type }
   // In the chat thread a finger held on a video means (Lee 2026-12-19):
-  // not playing (or only auto-looping, never tapped) = the message toolbar;
-  // tapped and playing = 2x speed (left side = rewind).
+  // paused = the message toolbar;
+  // playing, autoplay included = 2x speed (left side = rewind).
   const inThread = (v) => !!v.closest('#threadBody');
-  const holdIsMenu = (v) => inThread(v) && (v.paused || v.ended || !!v._praAuto);
+  const holdIsMenu = (v) => inThread(v) && (v.paused || v.ended);
   const sideOf = (v, x) => { const r = v.getBoundingClientRect(); const f = (x - r.left) / (r.width || 1); return f < 0.34 ? 'left' : f > 0.66 ? 'right' : 'mid'; };
   window.addEventListener('pointerdown', (e) => {
     const v = e.target;
