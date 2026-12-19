@@ -587,6 +587,15 @@
   .msg-cluster .msg-grid-item { flex: none; width: var(--cl-tile); aspect-ratio: 1; overflow: hidden; background: rgba(255,255,255,0.04); }
   .msg-cluster .msg-grid-item img, .msg-cluster .msg-grid-item video, .bubble.media .msg-cluster .msg-grid-item img[data-src], .bubble.media .msg-cluster .msg-grid-item video { width: 100%; height: 100%; max-width: none; max-height: none; object-fit: cover; border-radius: 0; }
   .msg-cluster .msg-grid-item .vid-processing { width: 100%; height: 100%; }
+  /* A reaction sits on the tile it was given to, bottom left, above a
+     video's play bar (Lee 2026-12-19). */
+  .cell-chips { position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 4; pointer-events: none; }
+  .msg-grid-item[data-type="video"] .cell-chips { bottom: 40px; }
+  .vr-stage > .cell-chips { left: 12px; right: 12px; bottom: 44px; }
+  .vr-stage > .cell-chips .reaction-chip { font-size: .95rem; padding: 3px 10px; border-radius: 14px; }
+  .vr-stage.drawing > .cell-chips { display: none; }
+  .cell-chips .reaction-chips { margin-top: 0; }
+  .cell-chips .reaction-chip { pointer-events: auto; line-height: 1.5; color: #fff; background: rgba(14,16,24,.85); }
   .msg-cluster .cl-vid, .msg-cluster .cl-vid .vbox { width: 100%; height: 100%; }
   /* Columns follow the panel width, not how many were sent; a bigger
      batch wraps to more rows. */
@@ -637,7 +646,7 @@
      positioned via positionPickerNear next to whichever bubble it's for. */
   .msg-action-bar { display: none; position: fixed; z-index: 30; background: var(--pra-panel-2); border: 1px solid var(--pra-border); border-radius: 14px; padding: 8px; box-shadow: 0 6px 24px rgba(0,0,0,0.5); }
   .msg-action-bar.show { display: block; }
-  .msg-action-bar.over-modal, .msg-more-menu.over-modal { z-index: 650; }
+  .msg-action-bar.over-modal, .msg-more-menu.over-modal, .picker-panel.over-modal, .reactor-list-popup.over-modal { z-index: 650; }
   .mab-row { display: flex; align-items: center; gap: 6px; }
   .mab-emoji-row { padding-bottom: 8px; margin-bottom: 8px; border-bottom: 1px solid var(--pra-border); }
   .mab-emoji { background: none; border: none; cursor: pointer; font-size: 1.35rem; line-height: 1; padding: 4px; border-radius: 50%; transition: background .15s, transform .1s; }
@@ -1911,6 +1920,7 @@
         <video id="videoReplyPlayer" playsinline preload="auto"></video>
         <div class="vc"><button type="button" class="vc-play" aria-label="Play"></button><div class="vc-track"><div class="vc-fill"></div><div class="vc-knob"></div></div></div>
         <canvas id="videoReplyDraw"></canvas>
+        <div class="cell-chips" id="vrChips"></div>
         <div class="vr-brush" id="vrBrush"></div>
         <div class="vr-draw-hint" id="vrDrawHint"></div>
         <button type="button" class="vr-zoom-chip" id="vrZoomChip" title="Back to the whole frame"><span id="vrZoomVal">1.0×</span><svg viewBox="0 0 24 24" fill="none"><path d="M4 12a8 8 0 1 0 2.4-5.7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M4 4v4h4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
@@ -5195,20 +5205,25 @@ function chatAutoplay(v) {
 // on their own after the bubble first renders, without touching the
 // media/content around them. Mirrors renderBubble's own markup exactly:
 // <bubble-row><div>[.bubble-wrap][.reaction-chips?][.bubble-time]</div></bubble-row>.
-// A cluster's reaction chips (one wrapper per message, before the time) and
-// the read ticks of its last message.
+// A cluster's reaction chips (each on its own tile) and the read ticks of
+// its last message.
+function cellChipsHtml(m) {
+  const c = renderReactionChips(m);
+  return c ? `<div class="cell-chips" data-chip-mid="${m.id}">${c}</div>` : '';
+}
 function patchClusterVolatileParts(row, group) {
   const inner = row.firstElementChild;
   if (!inner) return;
   const timeEl = inner.querySelector(':scope > .bubble-time');
-  inner.querySelectorAll(':scope > [data-chip-mid]').forEach(el => el.remove());
   for (const m of group) {
-    const c = renderReactionChips(m);
-    if (!c) continue;
-    const w = document.createElement('div');
-    w.dataset.chipMid = m.id;
-    w.innerHTML = c;
-    inner.insertBefore(w, timeEl);
+    const cell = inner.querySelector(`.msg-grid-item[data-mid="${m.id}"]`);
+    if (!cell) continue;
+    const html = cellChipsHtml(m), old = cell.querySelector(':scope > .cell-chips');
+    const tmp = document.createElement('div');
+    tmp.innerHTML = html;
+    if ((old ? old.outerHTML : '') === tmp.innerHTML) continue;
+    old?.remove();
+    if (html) cell.appendChild(tmp.firstElementChild);
   }
   if (!timeEl) return;
   const last = group[group.length - 1];
@@ -5369,6 +5384,7 @@ function renderMessages(messages, forceScrollDown) {
     body.querySelectorAll('video[data-src], img[data-src]').forEach(v => chatMediaLazyObserver.observe(v));
     body.querySelectorAll(CHAT_AUTOPLAY_SEL).forEach(v => chatAutoplayObserver.observe(v));
   }
+  vrSyncChips();
   // Photos/videos still uploading (upload-queue.js) stay at the bottom.
   if (window.PRAUploads) PRAUploads.reattach();
   const newLastMessage = messages[messages.length - 1];
@@ -5793,15 +5809,14 @@ function renderGridBubble(group, convo) {
   const senderLabel = (!mine && convo?.type === 'group' && sender) ? `<div class="bubble-sender">${sender.first}</div>` : '';
   // Videos are the normal playable chat video (not a WhatsApp-style
   // thumbnail grid -- Lee 2026-12-12); pictures open in the lightbox.
-  const cellsHtml = group.map(m => m.type === 'video' && m.driveFileId
+  const cellsHtml = group.map(m => (m.type === 'video' && m.driveFileId
     ? `<div class="msg-grid-item cl-cell" data-type="video" data-mid="${m.id}"><div class="video-wrap cl-vid">${videoBoxHtml(m, 'vbox-full')}</div></div>`
-    : msgGridCellHtml(m, 0)).join('');
+    : msgGridCellHtml(m, 0)).replace(/<\/div>$/, () => cellChipsHtml(m) + '</div>')).join('');
   const time = bubbleTimeStr(last.createdAt);
   const n = '';
   return `<div class="bubble-row cluster-row ${mine ? 'mine' : ''}" data-mid="cl:${first.id}">
     <div>
       <div class="bubble-wrap"><div class="bubble media cluster">${senderLabel}<div class="msg-grid msg-cluster ${n}" data-group-ids="${group.map(m => m.id).join(',')}">${cellsHtml}</div>${mediaCaptionHtml(last, convo)}</div></div>
-      ${group.map(m => { const c = renderReactionChips(m); return c ? `<div data-chip-mid="${m.id}">${c}</div>` : ''; }).join('')}
       <div class="bubble-time" style="text-align:${mine ? 'right' : 'left'}">${time}${readReceiptTicksHtml(last, mine)}</div>
     </div>
   </div>`;
@@ -5897,8 +5912,23 @@ function showReactorList(chipEl, m) {
   const popup = document.getElementById('reactorListPopup');
   popup.innerHTML = `<div class="reactor-list-emoji">${emoji}</div>` +
     names.map(n => `<div class="reactor-list-name">${escapeHtml(n)}</div>`).join('');
+  liftOverModal(popup, !!chipEl.closest('#videoReplyModal'));
   positionMessagePopupNear(popup, chipEl);
   popup.classList.add('show');
+}
+// A popup opened from the expanded video has to sit in front of it: it moves
+// to the page root while it's used there, and back home after.
+function liftOverModal(el, on) {
+  el._home = el._home || { parent: el.parentElement, next: el.nextElementSibling };
+  el.classList.toggle('over-modal', on);
+  if (on) (document.querySelector('.pra-root') || document.body).appendChild(el);
+  else if (el.parentElement !== el._home.parent) el._home.parent.insertBefore(el, el._home.next);
+}
+function closeReactionPicker() {
+  if (!reactingMessageId) return;
+  reactingMessageId = null;
+  document.getElementById('emojiPanel').classList.remove('show');
+  clearActionSelection();
 }
 function hideReactorList() { document.getElementById('reactorListPopup').classList.remove('show'); }
 
@@ -6137,7 +6167,7 @@ function linkifyUrls(escapedText) {
   // behind the count.
   document.getElementById('threadBody').addEventListener('click', (e) => {
     const cell = e.target.closest('.msg-grid-item');
-    if (!cell || cell.querySelector('.cl-vid')) return; // a cluster video plays in place; expand opens it
+    if (!cell || cell.querySelector('.cl-vid') || e.target.closest('.reaction-chip')) return; // a cluster video plays in place; expand opens it
     if (cell.querySelector('.msg-grid-more')) {
       const groupIds = cell.closest('.msg-grid').dataset.groupIds.split(',');
       const items = currentThreadMessages.filter(m => groupIds.includes(m.id));
@@ -8412,7 +8442,7 @@ function openMsgActionBar(anchorEl, mid, positionEl, overModal) {
   const closePanelFirst = (e) => {
     if (!bar.classList.contains('over-modal')) return;
     const btn = e.target.closest('button');
-    if (!btn || btn.classList.contains('mab-emoji') || btn.id === 'mabMoreBtn') return;
+    if (!btn || btn.classList.contains('mab-emoji') || btn.id === 'mabEmojiPlus' || btn.id === 'mabMoreBtn') return;
     closeModal('videoReplyModal');
   };
   bar.addEventListener('click', closePanelFirst, true);
@@ -8448,8 +8478,13 @@ document.getElementById('mabEmojiPlus').onclick = () => {
   // visible) and the panel takes its exact spot: anchored to the SAME row
   // the bar was, not to the "+" button itself (whose own position shifts
   // depending on where in the bar it sits).
+  const bar = document.getElementById('msgActionBar');
+  const overModal = bar.classList.contains('over-modal');
+  const at = bar.getBoundingClientRect();
   closeMsgActionBar();
-  if (mid && row) toggleEmojiPanel(row, mid);
+  // Over the expanded video the panel opens on top of it, where the bar was.
+  liftOverModal(document.getElementById('emojiPanel'), overModal);
+  if (mid && (row || overModal)) toggleEmojiPanel(overModal ? { getBoundingClientRect: () => at } : row, mid);
 };
 document.getElementById('mabStarBtn').onclick = () => {
   const mid = actionBarMessageId;
@@ -8618,8 +8653,10 @@ document.addEventListener('keydown', (e) => {
   if (typeof vcFlashFor === 'function') vcFlashFor(v, willPlay);
 }, true);
 
-// Tap-to-play for videos without native controls: plays (pausing any other
-// video in the same scope) or pauses.
+// Tap-to-play for videos without native controls: plays or pauses. Only one
+// video is heard at a time, so playing one WITH SOUND pauses others that have
+// sound; muted ones keep playing (Lee 2026-12-19: replaying one video in a
+// grid stopped all the rest).
 // A video whose load failed (e.g. the server restarting for a deploy right
 // then) stays dead until the page reloads; it retries on its own a couple
 // of times, and a tap on one reloads it.
@@ -8637,15 +8674,17 @@ document.addEventListener('error', (e) => {
   if (v._retries <= 3) setTimeout(() => { if (v.isConnected) vReload(v); }, 1500 * v._retries);
 }, true);
 function toggleTapVideo(v, others) {
+  hideReactorList();
   if (!v.getAttribute('src') && v.dataset.src) vReload(v);
   else if (v.error) { v._retries = 0; vReload(v); }
   // Muted by default (Lee 2026-12-15): a tap only plays / pauses; the sound
   // button is what turns the sound on. A tap ends the muted autoplay loop.
   if (v._praAuto) { v._praAuto = false; v.loop = false; }
   if (v.paused) {
-    if (others) document.querySelectorAll(others).forEach(o => { if (o !== v && !o.paused) { o._praAutoPause = true; o.pause(); } });
+    if (others && !v.muted) document.querySelectorAll(others).forEach(o => { if (o !== v && !o.paused && !o.muted) { o._praAutoPause = true; o.pause(); } });
     // Tapping a video to play it closes an open message toolbar (Lee 2026-12-19).
     if (actionBarMessageId || moreMenuMessageId) clearActionSelection();
+    closeReactionPicker();
     v._userPaused = false;
     v.play().catch(() => {});
   } else { v._userPaused = true; v.pause(); }
@@ -9011,6 +9050,7 @@ function vnShowDrawing(v, n) {
       e.stopPropagation();
       const vid = cv.parentElement.querySelector(':scope > video');
       if (actionBarMessageId || moreMenuMessageId) clearActionSelection();
+      closeReactionPicker();
       vnHideDrawing(vid);
       vid.play().catch(() => {});
     });
@@ -9105,6 +9145,42 @@ let vrDirty = false; // something added/removed since the panel opened
 function vnSort(list) { return list.sort((a, b) => (a.time == null) - (b.time == null) || (a.time || 0) - (b.time || 0)); }
 
 // mid = a video message, or a sent notes reply (then its history opens with it).
+// The emojis on the expanded video, bottom left (Lee 2026-12-19). Same as in
+// the chat: tap one to add / take back yours, hold it to see who reacted.
+function vrSyncChips() {
+  const el = document.getElementById('vrChips');
+  const m = videoReplyTargetId && currentThreadMessages.find(x => x.id === videoReplyTargetId);
+  const html = m ? renderReactionChips(m) : '';
+  if (el._html !== html) { el._html = html; el.innerHTML = html; }
+}
+(() => {
+  const el = document.getElementById('vrChips');
+  let timer = null, held = false;
+  const who = (chip) => {
+    const m = currentThreadMessages.find(x => x.id === videoReplyTargetId);
+    if (m) showReactorList(chip, m);
+  };
+  const stop = () => { clearTimeout(timer); timer = null; };
+  el.addEventListener('touchstart', (e) => {
+    const chip = e.target.closest('.reaction-chip');
+    held = false; stop();
+    if (chip) timer = setTimeout(() => { held = true; who(chip); }, 450);
+  }, { passive: true });
+  ['touchmove', 'touchend', 'touchcancel'].forEach(t => el.addEventListener(t, stop, { passive: true }));
+  el.addEventListener('contextmenu', (e) => {
+    const chip = e.target.closest('.reaction-chip');
+    if (!chip) return;
+    e.preventDefault(); e.stopPropagation();
+    who(chip);
+  });
+  el.addEventListener('click', (e) => {
+    const chip = e.target.closest('.reaction-chip');
+    if (!chip) return;
+    if (held) { held = false; return; }
+    hideReactorList();
+    sendReaction(videoReplyTargetId, chip.dataset.emoji);
+  });
+})();
 function startVideoReply(mid) {
   const m = currentThreadMessages.find(x => x.id === mid);
   if (!m) return;
@@ -9139,6 +9215,7 @@ function startVideoReply(mid) {
     const go = () => { try { player.currentTime = resumeAt; } catch {} tryPlay(); };
     if (player.readyState >= 1) go(); else player.addEventListener('loadedmetadata', go, { once: true });
   } else tryPlay();
+  vrSyncChips();
   renderVideoReplyNotes();
   document.getElementById('videoReplyNoteInput').value = '';
   document.getElementById('videoReplyStatus').textContent = '';
@@ -9728,7 +9805,7 @@ function vrAddDrawing(text) {
   const pts = new Map();
   let pinch = null, pan = null, panUntil = 0;
   const local = (e) => { const b = stage.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
-  const isUi = (t) => !!(t.closest && t.closest('.vr-topbar, .vr-drawbar, .vr-picker, .vr-zoom-chip, .vc, .v-sound, canvas.vn-overlay'));
+  const isUi = (t) => !!(t.closest && t.closest('.vr-topbar, .vr-drawbar, .vr-picker, .vr-zoom-chip, .vc, .v-sound, .cell-chips, canvas.vn-overlay'));
   const swallowNextClick = () => { window._vrSwallowClick = true; setTimeout(() => { window._vrSwallowClick = false; }, 400); };
   const moveBrush = (e, x, y) => {
     const show = e.pointerType === 'mouse' && stage.classList.contains('drawing') && !pan && !isUi(e.target) && !spaceHeld;
