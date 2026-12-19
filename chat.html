@@ -8632,6 +8632,8 @@ function toggleTapVideo(v, others) {
   if (v._praAuto) { v._praAuto = false; v.loop = false; }
   if (v.paused) {
     if (others) document.querySelectorAll(others).forEach(o => { if (o !== v && !o.paused) { o._praAutoPause = true; o.pause(); } });
+    // Tapping a video to play it closes an open message toolbar (Lee 2026-12-19).
+    if (actionBarMessageId || moreMenuMessageId) clearActionSelection();
     v._userPaused = false;
     v.play().catch(() => {});
   } else { v._userPaused = true; v.pause(); }
