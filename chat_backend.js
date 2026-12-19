@@ -11284,11 +11284,15 @@ export async function handleChatRequest(req, res, url) {
       const pinnedIds = new Set(user.pinnedConvoIds || []);
       const readState = user.readState || {};
       // Staff's "Newest videos" sort: the last video a student/user sent in each chat.
-      const lastVideoByConvo = new Map();
+      // "Recent katas": the same for videos sent with the Kata Level Test switch on.
+      const lastVideoByConvo = new Map(), lastKataByConvo = new Map();
       if (isStaff(user)) {
         const staffIds = new Set(users.filter(isStaff).map(u => u.id));
         for (const v of MessagesDB.getLastVideoTimes()) {
           if (!staffIds.has(v.senderId) && v.at > (lastVideoByConvo.get(v.conversationId) || "")) lastVideoByConvo.set(v.conversationId, v.at);
+        }
+        for (const v of MessagesDB.getLastTimesOfVideos(Object.keys(readJson(KATAS_FILE, {})))) {
+          if (!staffIds.has(v.senderId) && v.at > (lastKataByConvo.get(v.conversationId) || "")) lastKataByConvo.set(v.conversationId, v.at);
         }
       }
       // Staff only; best-effort (a Sheets hiccup just means no alerts this poll).
@@ -11325,6 +11329,7 @@ export async function handleChatRequest(req, res, url) {
           // your own last message, without a separate round-trip per convo.
           lastMessage: last ? { type: last.type, text: last.text || "", senderId: last.senderId, createdAt: last.createdAt, startISO: last.startISO, durationMinutes: last.durationMinutes, timezone: last.timezone, status: last.senderId === user.id ? computeMessageStatus(last, c, users) : undefined } : null,
           lastVideoAt: lastVideoByConvo.get(c.id) || null,
+          lastKataAt: lastKataByConvo.get(c.id) || null,
           favorite: favoriteIds.has(c.id),
           pinned: pinnedIds.has(c.id),
           unreadCount,
@@ -11713,6 +11718,9 @@ export async function handleChatRequest(req, res, url) {
           ? { ...m, status: computeMessageStatus(m, convo, users), receipts: computeMessageReceipts(m, convo, users) }
           : m);
         msgs = enrichGroupCallMessages(msgs);
+        // Sent with the Kata Level Test switch on -> labeled above the video.
+        const katas = readJson(KATAS_FILE, {});
+        msgs = msgs.map(m => m.type === "video" && katas[m.id] ? { ...m, kata: true } : m);
 
         return sendJson(res, 200, { messages: msgs, typingUserIds: getTypingUserIds(convoId, user.id), activeCall: publicCall(findOpenCall(convoId)) });
       }
@@ -11738,7 +11746,7 @@ export async function handleChatRequest(req, res, url) {
           if (blockedByOther) return sendJson(res, 403, { error: "You can't message this person." });
         }
         const created = [];
-        let isKata = false; // camera upload's "Is this a kata?" toggle
+        let isKata = false; // camera upload's "Kata Level Test" toggle
         const pendingVideoJobs = [];
         const ct = req.headers["content-type"] || "";
         if (ct.startsWith("multipart/form-data")) {

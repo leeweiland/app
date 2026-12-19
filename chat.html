@@ -673,6 +673,7 @@
      whole thread into horizontal scroll. Wrap normally instead, clamped to
      3 lines so one very long quote still can't dominate the bubble. */
   .bubble-reply-quote-text { overflow: hidden; word-break: break-word; overflow-wrap: break-word; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+  .bubble-kata-label { font-size: .78rem; font-weight: 600; color: #fff; padding: 1px 2px 6px; }
   .bubble-forwarded-label { font-size: .68rem; font-style: italic; color: var(--pra-dim); margin-bottom: 3px; }
   .bubble-row.mine .bubble-forwarded-label { color: rgba(255,255,255,0.75); }
   /* Reply-preview strip above the composer — same floating-above pattern as
@@ -1012,6 +1013,13 @@
   .camera-close-btn, .camera-flip-btn { position: absolute; top: max(16px, env(safe-area-inset-top)); width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.3); background: rgba(0,0,0,0.45); color: #fff; font-size: 1.1rem; cursor: pointer; z-index: 2; display: flex; align-items: center; justify-content: center; }
   .camera-close-btn { left: 16px; }
   .camera-flip-btn { right: 16px; }
+  #cameraReviewCloseBtn { left: auto; right: 16px; z-index: 5; }
+  /* Already full screen: the player's expand button would sit on the X. */
+  #cameraScreenReview > .pp-exp { display: none !important; }
+  /* Retake, Cancel and Send in one row: the step text gets its own line. */
+  .camera-review-actions.has-retake { flex-wrap: wrap; }
+  .camera-review-actions.has-retake .camera-callout-step3 { order: -1; flex: 1 0 100%; }
+  .camera-review-actions.has-retake #cameraRetakeBtn { margin-right: auto; }
   /* Matches the SVG line-art + glow convention used by every other icon
      button in the app (.icon-btn svg, chat-header.js's ICON_SVG) instead of
      the previous raw 🔄 emoji, which didn't match anything else visually. */
@@ -1036,7 +1044,7 @@
      the toggle even though pointer-events:none meant taps still reached it
      underneath. Pushed up clear of the toggle's top edge. */
   .camera-callout-step1 { bottom: 200px; left: 50%; transform: translateX(-50%); text-align: center; width: 220px; }
-  .camera-review-actions { position: relative; padding: 18px 20px 26px; display: flex; align-items: center; gap: 14px; background: linear-gradient(0deg, rgba(0,0,0,0.55), transparent); }
+  .camera-review-actions { position: relative; padding: 18px 20px max(26px, calc(env(safe-area-inset-bottom) + 8px)); display: flex; align-items: center; gap: 10px; background: linear-gradient(0deg, rgba(0,0,0,0.55), transparent); }
   /* Fixed 26px bottom padding sat under the home-indicator safe area on
      notched/gesture-nav phones -- the Go Trim/Send row could end up
      partly behind it instead of fully on-screen. */
@@ -1575,11 +1583,12 @@
           <option value="admin">Admins</option>
         </select>
         <!-- Third item (Lee 2026-12-14): what the LAST message was, newest first. -->
-        <button type="button" class="chat-type-btn chat-last-btn" id="chatLastBtn" title="Newest inbound / videos / scheduled" style="display:none"><span id="chatLastLabel">All</span><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button type="button" class="chat-type-btn chat-last-btn" id="chatLastBtn" title="Newest inbound / videos / katas / scheduled" style="display:none"><span id="chatLastLabel">All</span><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         <select class="pra-select" id="chatLastFilter" style="display:none" aria-hidden="true" tabindex="-1" data-native="1">
           <option value="">All</option>
           <option value="inbound">Newest inbound</option>
           <option value="videos">Newest videos</option>
+          <option value="katas">Recent katas</option>
           <option value="scheduled">Newest scheduled</option>
         </select>
       </div>
@@ -2083,7 +2092,7 @@
           </div>
         </div>
         <label class="camera-kata-row" id="cameraKataRow">
-          <span>Is this a kata?</span>
+          <span>Kata Level Test</span>
           <input type="checkbox" class="camera-kata-toggle" id="cameraKataToggle"/>
         </label>
       </div>
@@ -2093,6 +2102,7 @@
         <div class="camera-callout camera-callout-step3">
           <div class="camera-handwritten" id="cameraSendStepLabel">Step 3: Send it</div>
         </div>
+        <button class="pra-btn pra-btn-ghost" id="cameraCancelBtn" type="button">Cancel</button>
         <button class="pra-btn" id="cameraSendBtn" type="button">Send</button>
       </div>
       <!-- Shown instead of the actions above when Send is tapped on a video
@@ -3084,6 +3094,8 @@ function buildDirectory() {
       lastScheduled: c.lastMessage?.type === 'appointment',
       // Newest video a student/user sent here, answered or not ("Newest videos").
       lastVideoAt: c.lastVideoAt || null,
+      // Same, for videos sent with the Kata Level Test switch on ("Recent katas").
+      lastKataAt: c.lastKataAt || null,
     };
   });
   const dmContactIds = new Set(
@@ -3880,6 +3892,7 @@ function renderConvoList() {
   // Newest videos: everyone who has sent one, by when they last did; the row
   // shows that time (Lee 2026-12-19).
   else if (lastF === 'videos') items = items.filter(i => i.lastVideoAt).map(i => ({ ...i, timestamp: i.lastVideoAt }));
+  else if (lastF === 'katas') items = items.filter(i => i.lastKataAt).map(i => ({ ...i, timestamp: i.lastKataAt }));
   else if (lastF === 'scheduled') items = items.filter(i => i.lastScheduled);
   if (typeF) items = items.filter(i => chatTypeMatches(i, typeF));
   // Newest inbound: straight by time, newest first (no pinned/favorite jumps).
@@ -5304,7 +5317,8 @@ function vMediaSrc(m) { return `/api/chat/media/${m.driveFileId}` + (m.posterFil
 // stays its own bubble; a typed caption ends the cluster (shown under it).
 const CLUSTER_GAP_MS = 10 * 60 * 1000;
 function clusterable(m) {
-  return (m.type === 'image' || m.type === 'video') && !m.replyToId && !m.forwarded && !m.videoNotes?.length && (m.type === 'image' || m.driveFileId || !m.text);
+  // A kata level test stands alone too, with its label above it.
+  return (m.type === 'image' || m.type === 'video') && !m.kata && !m.replyToId && !m.forwarded && !m.videoNotes?.length && (m.type === 'image' || m.driveFileId || !m.text);
 }
 function groupMessagesForRender(messages) {
   const groups = [];
@@ -5698,6 +5712,7 @@ function renderBubble(m, convo) {
   const sender = convo?.participants.find(p => p.id === m.senderId);
   const senderLabel = (!mine && convo?.type === 'group' && sender) ? `<div class="bubble-sender">${sender.first}</div>` : '';
   const canReplyForward = m.type !== 'appointment' && m.type !== 'call';
+  const kataLabel = m.kata ? '<div class="bubble-kata-label">Kata Level Test</div>' : '';
   const forwardedLabel = m.forwarded ? `<div class="bubble-forwarded-label">➦ Forwarded</div>` : '';
   const replyQuote = canReplyForward ? replyQuoteHtml(m, convo) : '';
   let content;
@@ -5768,8 +5783,8 @@ function renderBubble(m, convo) {
       ? `<div class="bubble media${m.text ? ' has-caption' : ''}">${senderLabel}${forwardedLabel}<img data-src="/api/chat/media/${m.driveFileId}"/>${mediaCaptionHtml(m, convo)}</div>`
       : `<div class="bubble media${m.text ? ' has-caption' : ''}">${senderLabel}${forwardedLabel}${replyQuote}<img data-src="/api/chat/media/${m.driveFileId}"/>${mediaCaptionHtml(m, convo)}</div>`;
   }
-  else if (m.type === 'video' && !m.driveFileId) content = `<div class="bubble media video-wrap">${senderLabel}${forwardedLabel}${replyQuote}${videoProcessingHtml(m)}${mediaCaptionHtml(m, convo)}</div>`;
-  else if (m.type === 'video') content = `<div class="bubble media video-wrap">${senderLabel}${forwardedLabel}${replyQuote}${videoBoxHtml(m)}${mediaCaptionHtml(m, convo)}</div>`;
+  else if (m.type === 'video' && !m.driveFileId) content = `<div class="bubble media video-wrap">${senderLabel}${forwardedLabel}${replyQuote}${kataLabel}${videoProcessingHtml(m)}${mediaCaptionHtml(m, convo)}</div>`;
+  else if (m.type === 'video') content = `<div class="bubble media video-wrap">${senderLabel}${forwardedLabel}${replyQuote}${kataLabel}${videoBoxHtml(m)}${mediaCaptionHtml(m, convo)}</div>`;
   else if (m.type === 'appointment') content = renderApptBubble(m, senderLabel, sender);
   else if (m.type === 'call') content = renderCallBubble(m, senderLabel);
   else if (m.type === 'groupcall') content = window.renderGroupCallCard ? renderGroupCallCard(m, senderLabel) : '';
@@ -6826,6 +6841,7 @@ let cameraGymLabel = '';
 function setupCameraCapture() {
   document.getElementById('cameraCloseBtn').onclick = closeCameraCapture;
   document.getElementById('cameraReviewCloseBtn').onclick = closeCameraCapture;
+  document.getElementById('cameraCancelBtn').onclick = closeCameraCapture;
   document.getElementById('cameraFlipBtn').onclick = flipCameraFacing;
   document.getElementById('cameraModePhotoBtn').onclick = () => setCameraShootMode('photo');
   document.getElementById('cameraModeVideoBtn').onclick = () => setCameraShootMode('video');
@@ -6947,6 +6963,7 @@ async function openCameraCapture(startMode) {
   }
   document.getElementById('cameraTrimStepLabel').textContent = 'Step 2: Trim Your Clip 👇';
   document.getElementById('cameraRetakeBtn').style.display = '';
+  document.getElementById('cameraReviewActions').classList.add('has-retake');
   await startCameraStream();
 }
 
@@ -6973,6 +6990,7 @@ function openUploadTrimFlow(file) {
   document.getElementById('cameraTrimStepLabel').textContent = 'Step 1: Trim Your Clip 👇';
   document.getElementById('cameraSendStepLabel').textContent = 'Step 2: Send it';
   document.getElementById('cameraRetakeBtn').style.display = 'none';
+  document.getElementById('cameraReviewActions').classList.remove('has-retake');
   cameraCapturedBlob = file;
   cameraCapturedIsVideo = true;
   showCameraReviewVideo(file);

@@ -328,6 +328,15 @@ export function getLastVideoTimes() {
   return lastVideosStmt.all();
 }
 
+// Same for a given set of videos (the ones flagged as kata level tests) --
+// the sidebar's "Recent katas" sort.
+const lastOfVideosStmt = db.prepare(
+  "SELECT conversationId, senderId, MAX(createdAt) AS at FROM messages WHERE id IN (SELECT value FROM json_each(?)) AND driveFileId IS NOT NULL GROUP BY conversationId, senderId"
+);
+export function getLastTimesOfVideos(messageIds) {
+  return messageIds.length ? lastOfVideosStmt.all(JSON.stringify(messageIds)) : [];
+}
+
 // Future Starts: who has posted in these conversations since a time, and
 // when each first did -- [{ senderId, firstAt }].
 export function getFirstMessageBySenderSince(conversationIds, sinceISO) {

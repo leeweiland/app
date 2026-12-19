@@ -76,6 +76,7 @@
       <div>
         <div class="bubble-wrap">
           <div class="bubble media optimistic-bubble">
+            ${isVideo && j.kata ? '<div class="bubble-kata-label">Kata Level Test</div>' : ''}
             ${isVideo ? `<video src="${url}#t=0.1" muted playsinline preload="metadata"></video>` : `<img src="${url}"/>`}
             <div class="optimistic-overlay"><div class="optimistic-pct">Waiting to send…</div></div>
             <button type="button" class="upload-cancel-btn" title="Cancel" aria-label="Cancel this upload">✕</button>
