@@ -170,6 +170,9 @@
     const state = { user, isSelf, me, entries: [], archetype: { title: null, image: null, gender: null } };
     // The Levels page renders hundreds of these at once (opts.preload) -- no kata thumbnails there.
     state.noKatas = !!opts.preload;
+    // Opened from the shield on a chat video: a level-up saved here also puts
+    // that video in the student's Level Tests feed.
+    state.levelTestMessageId = opts.levelTestMessageId || null;
 
     // header
     const av = q('.pp-avatar');
@@ -423,9 +426,11 @@
     const e = state.entries[idx];
     const levels = { ...e.levels };
     if (cat === 'TEAM') e.team = value; else levels[cat] = value;
-    const r = await fetch('/api/chat/levels/update', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ first: e.first || state.user.first, last: e.last || state.user.last, program: e.program, levels, team: e.team }) });
+    const r = await fetch('/api/chat/levels/update', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ first: e.first || state.user.first, last: e.last || state.user.last, program: e.program, levels, team: e.team, levelTestMessageId: state.levelTestMessageId || undefined }) });
     if (!r.ok) { const d = await r.json().catch(() => ({})); root.querySelector('.pp-msg').textContent = d.error || 'Could not save — try again.'; return false; }
     e.levels = levels;
+    const d = await r.json().catch(() => ({}));
+    root.querySelector('.pp-msg').textContent = d.levelTestSaved ? 'Video saved to Level Tests.' : '';
     return true;
   }
   async function editChip(root, state, staff, el) {

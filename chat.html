@@ -1314,6 +1314,10 @@
   .modal-backdrop.media-modal { padding: 2.5vh 2.5vw; padding: 2.5dvh 2.5vw; }
   .media-modal .modal-box { width: 100%; max-width: none; height: 100%; max-height: none; display: flex; flex-direction: column; overflow: hidden; }
   @media (max-width: 640px) { .media-modal .modal-box { padding: 14px; } }
+  .media-modal-head { flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+  .media-modal-x { flex-shrink: 0; width: 40px; height: 40px; padding: 0; border-radius: 50%; border: 1px solid var(--pra-border); background: rgba(255,255,255,.06); color: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+  .media-modal-x:hover { border-color: var(--pra-blue); }
+  .media-modal-x svg { width: 18px; height: 18px; }
   .media-feed { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 14px; }
   .media-feed .empty-hint { margin: auto; }
   .media-feed-item { position: relative; flex-shrink: 0; border-radius: 10px; overflow: hidden; background: #000; border: 1px solid var(--pra-border); }
@@ -1604,7 +1608,7 @@
           </div>
           <div class="thread-head-icons" id="threadHeadIconsRow">
             <!-- One row that scrolls sideways (Lee, 2026-11-25): Video Call, Schedule,
-                 Group, Favorites, Media, Search -- nothing else. Channel is in the
+                 Group, Favorites, Media, Level Tests, Search -- nothing else. Channel is in the
                  sidebar, Details is the name itself. -->
             <div class="thr-scroll" data-no-page-swipe>
               <button type="button" class="thr-chev thr-chev-l" aria-label="Scroll left">&lsaquo;</button>
@@ -1614,6 +1618,7 @@
                 <button class="icon-btn text-btn thr-staff-btn" id="groupInfoBtn" title="Group info" style="display:none">Group</button>
                 <button class="icon-btn text-btn thr-staff-btn" id="favoritesBtn" title="My Favorites" style="display:none">Favorites</button>
                 <button class="icon-btn text-btn" id="mediaGalleryBtn" title="Media">Media</button>
+                <button class="icon-btn text-btn" id="levelTestsBtn" title="Passed level test videos">Level Tests</button>
                 <button class="icon-btn text-btn" id="chatSearchToggleBtn" title="Search in this chat">Search</button>
               </div>
               <button type="button" class="thr-chev thr-chev-r" aria-label="Scroll right">&rsaquo;</button>
@@ -1993,9 +1998,12 @@
   <!-- Media gallery modal -->
   <div class="modal-backdrop media-modal" id="mediaModal">
     <div class="pra-panel modal-box">
-      <div class="pra-h2" style="margin-bottom:14px" id="mediaModalTitle">Shared Media</div>
+      <!-- Stays put while the feed under it scrolls. -->
+      <div class="media-modal-head">
+        <div class="pra-h2" id="mediaModalTitle">Shared Media</div>
+        <button type="button" class="media-modal-x" aria-label="Close" onclick="closeModal('mediaModal')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 5l14 14M19 5 5 19"/></svg></button>
+      </div>
       <div class="media-grid" id="mediaGrid"></div>
-      <button class="pra-btn pra-btn-ghost" style="margin-top:14px;width:100%" onclick="closeModal('mediaModal')">Close</button>
     </div>
   </div>
 
@@ -4121,7 +4129,7 @@ async function openConvo(id, { restoreScrollTop } = {}) {
 
 function isAdminMe() { return !!me && (me.role === 'admin' || me.role === 'admin2'); }
 function isStaffMe() { return !!me && (me.role === 'coach' || isAdminMe()); }
-function maybeOpenLevelsModal() {
+function maybeOpenLevelsModal(opts) {
   const convo = conversations.find(c => c.id === activeConvoId);
   if (!convo) return;
   // DM -> the other person; a student's own group (or your self thread) ->
@@ -4129,9 +4137,9 @@ function maybeOpenLevelsModal() {
   const person = convo.type === 'dm' ? otherParticipant(convo)
     : (convo.autoGroupUserId ? convo.participants.find(p => p.id === convo.autoGroupUserId) : null);
   if (!person) return;
-  openLevelsModal(person);
+  openLevelsModal(person, opts);
 }
-document.getElementById('threadAvatar').addEventListener('click', maybeOpenLevelsModal);
+document.getElementById('threadAvatar').addEventListener('click', () => maybeOpenLevelsModal());
 document.getElementById('threadName').addEventListener('click', (e) => {
   if (e.target.closest('.thread-name-btn')) { if (currentThreadStudent) window.PRADetails.open(currentThreadStudent); return; }
   maybeOpenLevelsModal();
@@ -4729,8 +4737,8 @@ function archetypeUrl(title, gender) {
 }
 
 // Every profile in the app now opens the ONE shared panel (profile-panel.js).
-function openLevelsModal(otherUser) {
-  return PRAProfile.open(otherUser, { onMessage: (u) => startConvo(u.id) });
+function openLevelsModal(otherUser, opts = {}) {
+  return PRAProfile.open(otherUser, { ...opts, onMessage: (u) => startConvo(u.id) });
 }
 async function openLevelsModalLegacy(otherUser) {
   levelsModalUser = otherUser;
@@ -6724,6 +6732,7 @@ function setupComposer() {
   };
 
   document.getElementById('mediaGalleryBtn').onclick = openMediaGallery;
+  document.getElementById('levelTestsBtn').onclick = openLevelTests;
   document.getElementById('favoritesBtn').onclick = openFavoritesGallery;
   document.getElementById('favNameSaveBtn').onclick = submitFavoriteName;
   document.getElementById('favNameInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') submitFavoriteName(); });
@@ -8443,7 +8452,8 @@ document.getElementById('mabStarBtn').onclick = () => {
 let levelTestMessageId = null;
 // Shield on a video (Lee, 2026-12-17): opens the student's profile with their
 // levels, so a passed level test is set right there. (Was: forward the video
-// to the Online Level Tests group.) The student = whoever sent the video; a
+// to the Online Level Tests group.) Leveling them up there saves this video
+// to their Level Tests feed (Lee, 2026-12-19). The student = whoever sent the video; a
 // video staff sent opens the person the thread belongs to.
 document.getElementById('mabLevelTestBtn').onclick = () => {
   const mid = actionBarMessageId;
@@ -8452,9 +8462,9 @@ document.getElementById('mabLevelTestBtn').onclick = () => {
   const m = currentThreadMessages.find(x => x.id === mid);
   const convo = conversations.find(c => c.id === activeConvoId);
   const sender = m && convo ? (convo.participants || []).find(p => p.id === m.senderId) : null;
-  if (sender && !['coach', 'admin', 'admin2'].includes(sender.role)) { openLevelsModal(sender); return; }
-  if (m && m.senderId && m.senderId !== me.id && !sender) { openLevelsModal(m.senderId); return; }
-  maybeOpenLevelsModal();
+  if (sender && !['coach', 'admin', 'admin2'].includes(sender.role)) { openLevelsModal(sender, { levelTestMessageId: mid }); return; }
+  if (m && m.senderId && m.senderId !== me.id && !sender) { openLevelsModal(m.senderId, { levelTestMessageId: mid }); return; }
+  maybeOpenLevelsModal({ levelTestMessageId: mid });
 };
 document.getElementById('levelTestSendBtn').onclick = async () => {
   if (!levelTestMessageId) return;
@@ -10294,6 +10304,26 @@ async function openMediaGallery() {
     .map(m => ({ type: m.type, src: m.type === 'video' ? vMediaSrc(m) : `/api/chat/media/${m.driveFileId}`, fileId: m.driveFileId, mid: m.id, poster: m.posterFileId ? `/api/chat/media/${m.posterFileId}` : '', at: m.createdAt }))
     .sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
   showMediaFeed('mediaGrid', items, '<div class="empty-hint">No media shared yet.</div>');
+  openModal('mediaModal');
+}
+
+// Level Tests (Lee, 2026-12-19): the videos this chat's student passed a
+// level test with -- saved when a coach levels them up from a video's shield.
+async function openLevelTests() {
+  const convoId = activeConvoId;
+  const r = await fetch('/api/chat/conversations/' + convoId + '/level-tests').catch(() => null);
+  if (convoId !== activeConvoId) return;
+  if (!r || !r.ok) { alertDialog('Could not load the level tests. Try again.'); return; }
+  const tests = (await r.json()).tests || [];
+  const manyPeople = new Set(tests.map(t => `${t.first}|${t.last}`.toLowerCase())).size > 1;
+  const day = (iso) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  const items = tests.map(t => ({
+    type: 'video', src: vMediaSrc(t.message), fileId: t.message.driveFileId, mid: t.message.id,
+    poster: t.message.posterFileId ? `/api/chat/media/${t.message.posterFileId}` : '',
+    caption: [manyPeople ? `${t.first} ${t.last}` : '', t.labels.join(', '), day(t.at)].filter(Boolean).join(' · '),
+  }));
+  document.getElementById('mediaModalTitle').textContent = 'Level Tests';
+  showMediaFeed('mediaGrid', items, '<div class="empty-hint">No passed level tests yet.</div>');
   openModal('mediaModal');
 }
 

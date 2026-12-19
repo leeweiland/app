@@ -2028,7 +2028,8 @@ function appUserForName(first, last, people = null) {
 // level is sent at most once, ever (unless the CRM's check found it was put
 // back), so no bug can repeat a send.
 const levelUpKey = (first, last, cat, to) => `${nameKey(first, last)}|${cat}|${to}`;
-async function levelUpsFromSave({ first, last, program, before, after, by, prior = null }) {
+// The categories that went up in this save, as [{ category, from, to }].
+function levelIncreases({ first, last, before, after, prior = null }) {
   // A brand-new row (Lee 2026-12-17: passing a level test from the shield
   // on someone with no row yet) compares against what they already had --
   // their other program's row and any pre-sheet levelsHistory -- so only the
@@ -2041,18 +2042,73 @@ async function levelUpsFromSave({ first, last, program, before, after, by, prior
       if (cat === "FOUNDATION") { if (foundationDone(v)) before[cat] = v; }
       else if ((levelNum(v) ?? -1) > (levelNum(before[cat]) ?? -1)) before[cat] = v;
     }
-    if (!prior) return; // couldn't read the sheet first: don't risk resending old levels
+    if (!prior) return []; // couldn't read the sheet first: don't risk resending old levels
   }
-  const d = readLevelEvents();
-  const sent = new Set(d.events.filter(e => e.still !== false).map(e => levelUpKey(e.first, e.last, e.category, e.to)));
-  const fresh = [];
+  const ups = [];
   for (const cat of LEVELS_CATEGORIES) {
     const a = before[cat], b = after[cat];
     let up = false;
     if (cat === "FOUNDATION") up = !foundationDone(a) && foundationDone(b);
     else { const na = levelNum(a), nb = levelNum(b); up = nb !== null && nb > (na ?? 0) && nb > 0; }
-    if (!up) continue;
-    const to = cat === "FOUNDATION" ? String(b) : levelNum(b);
+    if (up) ups.push({ category: cat, from: a ?? "", to: cat === "FOUNDATION" ? String(b) : levelNum(b) });
+  }
+  return ups;
+}
+// Level test videos (Lee, 2026-12-19): a level-up saved from the shield on a
+// chat video keeps that video in the student's Level Tests feed. Only the
+// message id is stored -- the video itself stays the chat's own file.
+const LEVEL_TESTS_FILE = "chat_level_tests.json"; // [{ id, messageId, conversationId, userId, first, last, program, category, from, to, at, by }]
+function readLevelTests() { const a = readJson(LEVEL_TESTS_FILE, []); return Array.isArray(a) ? a : []; }
+function saveLevelTests({ first, last, program, after, ups, messageId, user, prior }) {
+  const all = readLevelTests();
+  // A level put back down wasn't passed: its video leaves the feed.
+  const kept = all.filter(t => {
+    if (nameKey(t.first, t.last) !== nameKey(first, last) || t.program !== program || !(t.category in after)) return true;
+    const now = after[t.category];
+    return t.category === "FOUNDATION" ? foundationDone(now) : (levelNum(now) ?? 0) >= Number(t.to);
+  });
+  let saved = false;
+  const m = messageId && ups.length ? MessagesDB.getMessageById(String(messageId)) : null;
+  const convo = m && m.type === "video" && m.driveFileId ? readJson(CONVOS_FILE, []).find(c => c.id === m.conversationId) : null;
+  if (convo && convo.participantIds.includes(user.id)) {
+    const owner = appUserForName(first, last, prior);
+    for (const up of ups) {
+      const same = kept.find(t => t.messageId === m.id && t.category === up.category && nameKey(t.first, t.last) === nameKey(first, last));
+      if (same) Object.assign(same, { to: up.to, at: new Date().toISOString(), by: user.id });
+      else kept.push({ id: randomUUID(), messageId: m.id, conversationId: m.conversationId, userId: owner?.id || null, first, last, program, category: up.category, from: up.from, to: up.to, at: new Date().toISOString(), by: user.id });
+    }
+    saved = true;
+  }
+  if (saved || kept.length !== all.length) writeJson(LEVEL_TESTS_FILE, kept);
+  return saved;
+}
+// One chat's feed, newest first: tests filmed in this chat, plus the tests of
+// the student(s) it belongs to from other chats the viewer is also in.
+function levelTestsForConvo(convo, viewer) {
+  const users = readJson(USERS_FILE, []);
+  const owners = new Set(convo.autoGroupUserId ? [convo.autoGroupUserId]
+    : convo.type === "dm" ? convo.participantIds.filter(id => { const u = users.find(x => x.id === id); return u && !isStaff(u); }) : []);
+  const convos = readJson(CONVOS_FILE, []);
+  const byMsg = new Map();
+  for (const t of readLevelTests()) {
+    if (t.conversationId !== convo.id && !(t.userId && owners.has(t.userId))) continue;
+    const key = `${t.messageId}|${nameKey(t.first, t.last)}`;
+    const label = t.category === "FOUNDATION" ? "Foundation" : `${t.category.toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase())} Level ${t.to}`;
+    const had = byMsg.get(key);
+    if (had) { had.labels.push(label); if (t.at > had.at) had.at = t.at; continue; }
+    const message = MessagesDB.getMessageById(t.messageId);
+    if (!message || !message.driveFileId) continue; // deleted from the chat
+    if (!convos.find(c => c.id === message.conversationId)?.participantIds.includes(viewer.id)) continue;
+    byMsg.set(key, { first: t.first, last: t.last, labels: [label], at: t.at, message });
+  }
+  return [...byMsg.values()].sort((a, b) => b.at.localeCompare(a.at));
+}
+async function levelUpsFromSave({ first, last, program, ups, after, by, prior = null }) {
+  const d = readLevelEvents();
+  const sent = new Set(d.events.filter(e => e.still !== false).map(e => levelUpKey(e.first, e.last, e.category, e.to)));
+  const fresh = [];
+  for (const { category: cat, from: a, to } of ups) {
+    const b = after[cat];
     const key = levelUpKey(first, last, cat, to);
     if (sent.has(key)) { console.log(`[level-up] ${first} ${last} ${cat} ${to} already sent -- skipped`); continue; }
     sent.add(key);
@@ -9858,7 +9914,7 @@ export async function handleChatRequest(req, res, url) {
     // sheet yet).
     if (p === "/api/chat/levels/update" && req.method === "POST") {
       if (!isStaff(user)) return sendJson(res, 403, { error: "Coaches only" });
-      const { first, last, program, levels, team } = await readJsonBody(req);
+      const { first, last, program, levels, team, levelTestMessageId } = await readJsonBody(req);
       if (!first || !last) return sendJson(res, 400, { error: "first and last name required" });
       if (!["Gym", "Online"].includes(program)) return sendJson(res, 400, { error: "program must be 'Gym' or 'Online'" });
       try {
@@ -9866,8 +9922,12 @@ export async function handleChatRequest(req, res, url) {
         // against their other rows, and finds a family login's account.
         const prior = await fetchAllLevels().catch(() => null);
         const saved = await updateLevelsRow({ first, last, program, levels: levels || {}, team: !!team });
-        levelUpsFromSave({ first, last, program, before: saved?.before, after: levels || {}, by: user.id, prior }).catch(e => console.error("[level-up] trigger", e.message)); // -> CRM certificate flow
-        return sendJson(res, 200, { ok: true });
+        const ups = levelIncreases({ first, last, before: saved?.before, after: levels || {}, prior });
+        let levelTestSaved = false;
+        try { levelTestSaved = saveLevelTests({ first, last, program, after: levels || {}, ups, messageId: levelTestMessageId, user, prior }); }
+        catch (e) { console.error("[level-tests] save", e.message); }
+        levelUpsFromSave({ first, last, program, ups, after: levels || {}, by: user.id, prior }).catch(e => console.error("[level-up] trigger", e.message)); // -> CRM certificate flow
+        return sendJson(res, 200, { ok: true, levelTestSaved });
       } catch (e) {
         return sendJson(res, 500, { error: e.message });
       }
@@ -9890,6 +9950,9 @@ export async function handleChatRequest(req, res, url) {
       if (!nf || !nl) return sendJson(res, 400, { error: "New first and last name are required" });
       try {
         const sheetsUpdated = await renameLevelsRows({ first, last, newFirst: nf, newLast: nl });
+        // Their level test videos follow the new name.
+        const tests = readLevelTests(), theirs = tests.filter(t => nameKey(t.first, t.last) === nameKey(first, last));
+        if (theirs.length) { theirs.forEach(t => { t.first = nf; t.last = nl; }); writeJson(LEVEL_TESTS_FILE, tests); }
         const users = readJson(USERS_FILE, []);
         const target = userId
           ? users.find(u => u.id === userId)
@@ -12204,6 +12267,9 @@ export async function handleChatRequest(req, res, url) {
       if (sub === "/media" && req.method === "GET") {
         const msgs = MessagesDB.getConversationMedia(convoId);
         return sendJson(res, 200, { media: msgs });
+      }
+      if (sub === "/level-tests" && req.method === "GET") {
+        return sendJson(res, 200, { tests: levelTestsForConvo(convo, user) });
       }
 
       // ── Reactions (emoji tapbacks on any message, incl. images/video) ──

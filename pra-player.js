@@ -437,6 +437,11 @@
   // ── Gestures on the picture: slide-scrub (upgraded videos), hold right
   //    = 2x, double-tap sides = 5s. ──
   let press = null; // { v, id, x0, y0, moved, timer, side, type }
+  // In the chat thread a finger held on a video means (Lee 2026-12-19):
+  // not playing (or only auto-looping, never tapped) = the message toolbar;
+  // tapped and playing = 2x speed (left side = rewind).
+  const inThread = (v) => !!v.closest('#threadBody');
+  const holdIsMenu = (v) => inThread(v) && (v.paused || v.ended || !!v._praAuto);
   const sideOf = (v, x) => { const r = v.getBoundingClientRect(); const f = (x - r.left) / (r.width || 1); return f < 0.34 ? 'left' : f > 0.66 ? 'right' : 'mid'; };
   window.addEventListener('pointerdown', (e) => {
     const v = e.target;
@@ -447,7 +452,12 @@
     const r = v.getBoundingClientRect();
     const f = (e.clientX - r.left) / (r.width || 1);
     press = { v, id: e.pointerId, x0: e.clientX, y0: e.clientY, moved: false, type: e.pointerType, t0: v.currentTime || 0, scrub: false, wasPlaying: !v.paused };
-    if (f > 0.5) press.timer = setTimeout(() => start2x(v), 420);
+    if (e.pointerType !== 'mouse' && holdIsMenu(v)) {
+      // chat.html's own long-press opens the toolbar; the tap that ends the
+      // hold must not start the video underneath it.
+      press.menu = true;
+      press.timer = setTimeout(() => { if (press && press.v === v && !press.moved) { press.menuHeld = true; v._ppSwallow = true; } }, 420);
+    } else if (f > 0.5 || (f >= 0.34 && inThread(v) && !v.paused)) press.timer = setTimeout(() => start2x(v), 420);
     else if (f < 0.34) press.timer = setTimeout(() => startRew(v), 420);
   }, true);
   function start2x(v) {
@@ -521,6 +531,7 @@
     const p = press; press = null;
     clearTimeout(p.timer);
     if (p.v._pp2x) end2x(p.v);
+    if (p.menuHeld) setTimeout(() => { p.v._ppSwallow = false; }, 450);
     if (p.scrub) {
       p.v._ppSwallow = true; setTimeout(() => { p.v._ppSwallow = false; }, 400);
       p.v._pp.bar.classList.remove('dragging');
@@ -535,19 +546,18 @@
   window.addEventListener('touchmove', (e) => { if (press && press.v._pp2x) e.preventDefault(); }, { passive: false, capture: true });
   window.addEventListener('pointerup', endPress, true);
   window.addEventListener('pointercancel', endPress, true);
-  // A long press on the right side is the 2x hold, not the phone's menu or
-  // the chat's message menu.
+  // A hold on a playing video is the 2x hold, not the phone's menu or the
+  // chat's message menu. (A hold on a paused chat video IS the message menu.)
   window.addEventListener('contextmenu', (e) => {
     const v = e.target;
     if (!managed(v)) return;
+    if (press && press.v === v && press.menu) return;
     if (v._pp2x || (press && press.v === v && press.type !== 'mouse')) { e.preventDefault(); e.stopPropagation(); }
   }, true);
   window.addEventListener('touchstart', (e) => {
     const v = e.target;
-    if (!managed(v) || e.touches.length !== 1 || !v.closest('#threadBody')) return;
-    const r = v.getBoundingClientRect();
-    const f = (e.touches[0].clientX - r.left) / (r.width || 1);
-    if (f > 0.5 || f < 0.34) e.stopPropagation(); // keeps the chat's long-press menu off the 2x (right) and rewind (left) holds
+    if (!managed(v) || e.touches.length !== 1 || !inThread(v)) return;
+    if (!holdIsMenu(v)) e.stopPropagation(); // playing: the hold is 2x / rewind, never the chat's long-press menu
   }, { capture: true, passive: true });
 
   // Taps: middle = play/pause right away; sides wait a moment for a second
