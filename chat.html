@@ -9010,6 +9010,7 @@ function vnShowDrawing(v, n) {
     cv.addEventListener('click', (e) => {
       e.stopPropagation();
       const vid = cv.parentElement.querySelector(':scope > video');
+      if (actionBarMessageId || moreMenuMessageId) clearActionSelection();
       vnHideDrawing(vid);
       vid.play().catch(() => {});
     });

@@ -437,14 +437,20 @@
   // ── Gestures on the picture: slide-scrub (upgraded videos), hold right
   //    = 2x, double-tap sides = 5s. ──
   let press = null; // { v, id, x0, y0, moved, timer, side, type }
-  // In the chat thread a finger held on a video means (Lee 2026-12-19):
+  // In the chat thread and its expanded view a finger held on a video means (Lee 2026-12-19):
   // paused = the message toolbar;
   // playing, autoplay included = 2x speed (left side = rewind).
   const inThread = (v) => !!v.closest('#threadBody');
-  const holdIsMenu = (v) => inThread(v) && (v.paused || v.ended);
+  const inExpanded = (v) => v.id === 'videoReplyPlayer';
+  const holdIsMenu = (v) => (inThread(v) || inExpanded(v)) && (v.paused || v.ended);
+  // A paused video can have a drawing laid over it; a hold there counts too.
+  const underDrawing = (t) => t && t.classList && t.classList.contains('vn-overlay') ? t.parentElement.querySelector(':scope > video') : null;
   const sideOf = (v, x) => { const r = v.getBoundingClientRect(); const f = (x - r.left) / (r.width || 1); return f < 0.34 ? 'left' : f > 0.66 ? 'right' : 'mid'; };
   window.addEventListener('pointerdown', (e) => {
-    const v = e.target;
+    if (press) clearTimeout(press.timer); // a second finger (pinch) ends the hold
+    const under = underDrawing(e.target);
+    if (under && (e.pointerType === 'mouse' || !holdIsMenu(under))) return;
+    const v = under || e.target;
     if (!managed(v) || (e.pointerType === 'mouse' && e.button !== 0)) return;
     const stage = v.closest('.vr-stage');
     if (stage && stage.classList.contains('drawing')) return;
@@ -456,8 +462,16 @@
       // chat.html's own long-press opens the toolbar; the tap that ends the
       // hold must not start the video underneath it.
       press.menu = true;
-      press.timer = setTimeout(() => { if (press && press.v === v && !press.moved) { press.menuHeld = true; v._ppSwallow = true; } }, 420);
-    } else if (f > 0.5 || (f >= 0.34 && inThread(v) && !v.paused)) press.timer = setTimeout(() => start2x(v), 420);
+      if (!e.isPrimary) return;
+      const el = e.target, x = e.clientX, y = e.clientY;
+      press.timer = setTimeout(() => {
+        if (!press || press.v !== v || press.moved) return;
+        press.menuHeld = true; v._ppSwallow = true;
+        // The expanded view opens its toolbar from a contextmenu event, which
+        // an iPhone never sends on a long press.
+        if (inExpanded(v)) el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x, clientY: y }));
+      }, 420);
+    } else if (f > 0.5 || (f >= 0.34 && (inThread(v) || inExpanded(v)) && !v.paused)) press.timer = setTimeout(() => start2x(v), 420);
     else if (f < 0.34) press.timer = setTimeout(() => startRew(v), 420);
   }, true);
   function start2x(v) {
@@ -563,7 +577,8 @@
   // Taps: middle = play/pause right away; sides wait a moment for a second
   // tap (= 5s back / forward; keep tapping to keep skipping).
   window.addEventListener('click', (e) => {
-    const v = e.target;
+    const v = e.target, held = underDrawing(v);
+    if (held && held._ppSwallow) { held._ppSwallow = false; e.preventDefault(); e.stopImmediatePropagation(); return; }
     if (!managed(v) || e._ppPass) return;
     if (v._ppSwallow) { v._ppSwallow = false; e.preventDefault(); e.stopImmediatePropagation(); return; }
     if (lastUp && lastUp.v === v && lastUp.moved && Date.now() - lastUp.t < 500) return; // a slide, not a tap
