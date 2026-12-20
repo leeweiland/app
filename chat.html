@@ -274,10 +274,11 @@
   #vrPeekNext { translate: 0 calc(100% + 8px); }
   .vr-peek-frame { flex: 1 1 auto; min-height: 0; border-radius: 10px; background: #000 center / contain no-repeat; }
   .vr-feed-who { flex: 1; min-width: 0; }
-  /* Their name is the way into their chat (Lee 2026-12-20): a blue pill. */
-  .vr-feed-name { display: inline-block; max-width: 100%; font: inherit; font-weight: 800; font-size: .95rem; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    background: var(--pra-blue); border: none; border-radius: 999px; padding: 6px 14px; cursor: pointer; box-shadow: 0 0 12px rgba(0,155,255,.35); }
-  .vr-feed-name:hover { background: #0c8ae0; }
+  /* Their name is the way into their chat (Lee 2026-12-20): the same
+     glowing blue name button as the chat header (.thread-name-btn). */
+  .vr-feed-name { display: inline-block; max-width: calc(100% - 12px); margin: 3px 0 0 3px; font-family: var(--font-secondary); font-weight: 400; font-size: .95rem; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    padding: 4px 12px; border: 1.5px solid #009bff; border-radius: 10px; background: rgba(0,155,255,.14); box-shadow: 0 0 10px 1px rgba(0,155,255,.55); cursor: pointer; text-align: left; transition: box-shadow .15s, background .15s; }
+  .vr-feed-name:hover, .vr-feed-name:focus-visible { background: rgba(0,155,255,.24); box-shadow: 0 0 16px 3px rgba(0,155,255,.75); outline: none; }
   .vr-feed-name:active { transform: scale(.97); }
   .vr-feed-meta { margin-top: 4px !important; }
   .vr-feed-meta { font-size: .74rem; line-height: 1.3; color: var(--pra-dim, #8a8a96); margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
