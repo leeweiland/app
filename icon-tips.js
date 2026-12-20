@@ -81,5 +81,23 @@
   }, true);
   window.addEventListener('scroll', hide, { capture: true, passive: true });
 
+  // Mouse: [data-tip] labels (profile badges, etc.) show right away on hover
+  // -- they have no title, so the browser shows nothing of its own.
+  let hoverEl = null;
+  document.addEventListener('pointerover', (e) => {
+    if (e.pointerType !== 'mouse') return;
+    const el = e.target && e.target.closest && e.target.closest('[data-tip]');
+    if (el === hoverEl) return;
+    if (hoverEl && shownFor === hoverEl) hide();
+    hoverEl = el;
+    if (el) show(el, { ms: 60000 });
+  }, true);
+  document.addEventListener('pointerout', (e) => {
+    if (e.pointerType !== 'mouse' || !hoverEl) return;
+    if (e.relatedTarget && hoverEl.contains(e.relatedTarget)) return;
+    if (shownFor === hoverEl) hide();
+    hoverEl = null;
+  }, true);
+
   window.PRAIconTip = { show, hide };
 })();

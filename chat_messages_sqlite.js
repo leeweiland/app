@@ -429,6 +429,13 @@ export function getTopReactions(userId, limit = 6) {
   return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, limit).map(([emoji]) => emoji);
 }
 
+// Lee 2026-12-20: the gold number on a student's video panel -- their Nth
+// video ever (every chat, oldest first; videos that failed to upload don't count).
+export function getVideoOrdinals(senderId) {
+  const out = new Map();
+  db.prepare("SELECT id FROM messages WHERE type = 'video' AND senderId = ? AND (driveFileId IS NOT NULL OR text IS NULL) ORDER BY seq").all(senderId).forEach((r, i) => out.set(r.id, i + 1));
+  return out;
+}
 export function getVideosBySender(senderId) {
   return db.prepare("SELECT * FROM messages WHERE type = 'video' AND senderId = ? AND driveFileId IS NOT NULL ORDER BY createdAt DESC").all(senderId).map(rowToMessage);
 }

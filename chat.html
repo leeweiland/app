@@ -557,6 +557,8 @@
      is resolved to a real src (chatMediaLazyObserver removes the attr). */
   .bubble.media img[data-src] { width: 180px; height: 180px; background: rgba(255,255,255,0.04); }
   .bubble.media { padding: 5px; position: relative; }
+  .bubble.media.has-vno { padding-bottom: 21px; }
+  .vid-no { position: absolute; right: 10px; bottom: 2px; color: #d4af37; font: 800 .74rem/18px var(--font-secondary, inherit); letter-spacing: .02em; text-shadow: 0 0 6px rgba(212,175,55,.45); white-space: nowrap; }
   .optimistic-bubble { opacity: .92; }
   .optimistic-overlay { position: absolute; inset: 5px; border-radius: 10px; background: rgba(0,0,0,0.45); display: flex; align-items: center; justify-content: center; }
   .optimistic-pct { color: #fff; font-size: .8rem; font-weight: 700; text-shadow: 0 1px 3px rgba(0,0,0,0.6); padding: 0 12px; text-align: center; }
@@ -1501,6 +1503,7 @@
   <script src="/chat-app/voice-note.js"></script>
 <script src="/chat-app/voice-player.js"></script>
 <script src="/chat-app/chat-header.js"></script>
+<script src="/chat-app/upload-celebrate.js"></script>
 <script src="/chat-app/upload-queue.js"></script>
   <script src="/chat-app/vendor/daily-0.92.2.js"></script>
 
@@ -5309,6 +5312,12 @@ function mediaCaptionHtml(m, convo) {
   if (!m.text) return '';
   return `<div class="media-caption" data-text="${escapeHtml(m.text)}">${linkifyUrls(linkifyMentions(escapeHtml(m.text), convo))}</div>`;
 }
+// Lee 2026-12-20: a student's video panel shows, bottom right in gold, how
+// many videos they've uploaded so far (server's videoNo = their Nth video
+// ever; a multi-video panel shows its last one's number).
+function videoNoHtml(n) {
+  return n ? `<div class="vid-no" data-tip="Video #${n} uploaded">${n}</div>` : '';
+}
 function vMediaSrc(m) { return `/api/chat/media/${m.driveFileId}` + (m.posterFileId ? `?p=${encodeURIComponent(m.posterFileId)}` : ''); }
 // Lee 2026-12-12: photos/videos one person sends back to back show as one
 // cluster that fills the panel width (2 across on a phone, up to 4 on wider
@@ -5783,8 +5792,8 @@ function renderBubble(m, convo) {
       ? `<div class="bubble media${m.text ? ' has-caption' : ''}">${senderLabel}${forwardedLabel}<img data-src="/api/chat/media/${m.driveFileId}"/>${mediaCaptionHtml(m, convo)}</div>`
       : `<div class="bubble media${m.text ? ' has-caption' : ''}">${senderLabel}${forwardedLabel}${replyQuote}<img data-src="/api/chat/media/${m.driveFileId}"/>${mediaCaptionHtml(m, convo)}</div>`;
   }
-  else if (m.type === 'video' && !m.driveFileId) content = `<div class="bubble media video-wrap">${senderLabel}${forwardedLabel}${replyQuote}${kataLabel}${videoProcessingHtml(m)}${mediaCaptionHtml(m, convo)}</div>`;
-  else if (m.type === 'video') content = `<div class="bubble media video-wrap">${senderLabel}${forwardedLabel}${replyQuote}${kataLabel}${videoBoxHtml(m)}${mediaCaptionHtml(m, convo)}</div>`;
+  else if (m.type === 'video' && !m.driveFileId) content = `<div class="bubble media video-wrap${m.videoNo ? ' has-vno' : ''}">${senderLabel}${forwardedLabel}${replyQuote}${kataLabel}${videoProcessingHtml(m)}${mediaCaptionHtml(m, convo)}${videoNoHtml(m.videoNo)}</div>`;
+  else if (m.type === 'video') content = `<div class="bubble media video-wrap${m.videoNo ? ' has-vno' : ''}">${senderLabel}${forwardedLabel}${replyQuote}${kataLabel}${videoBoxHtml(m)}${mediaCaptionHtml(m, convo)}${videoNoHtml(m.videoNo)}</div>`;
   else if (m.type === 'appointment') content = renderApptBubble(m, senderLabel, sender);
   else if (m.type === 'call') content = renderCallBubble(m, senderLabel);
   else if (m.type === 'groupcall') content = window.renderGroupCallCard ? renderGroupCallCard(m, senderLabel) : '';
@@ -5838,9 +5847,10 @@ function renderGridBubble(group, convo) {
     : msgGridCellHtml(m, 0)).replace(/<\/div>$/, () => cellChipsHtml(m) + '</div>')).join('');
   const time = bubbleTimeStr(last.createdAt);
   const n = '';
+  const vno = Math.max(0, ...group.map(m => m.videoNo || 0));
   return `<div class="bubble-row cluster-row ${mine ? 'mine' : ''}" data-mid="cl:${first.id}">
     <div>
-      <div class="bubble-wrap"><div class="bubble media cluster">${senderLabel}<div class="msg-grid msg-cluster ${n}" data-group-ids="${group.map(m => m.id).join(',')}">${cellsHtml}</div>${mediaCaptionHtml(last, convo)}</div></div>
+      <div class="bubble-wrap"><div class="bubble media cluster${vno ? ' has-vno' : ''}">${senderLabel}<div class="msg-grid msg-cluster ${n}" data-group-ids="${group.map(m => m.id).join(',')}">${cellsHtml}</div>${mediaCaptionHtml(last, convo)}${videoNoHtml(vno)}</div></div>
       <div class="bubble-time" style="text-align:${mine ? 'right' : 'left'}">${time}${readReceiptTicksHtml(last, mine)}</div>
     </div>
   </div>`;

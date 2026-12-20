@@ -11721,6 +11721,17 @@ export async function handleChatRequest(req, res, url) {
         // Sent with the Kata Level Test switch on -> labeled above the video.
         const katas = readJson(KATAS_FILE, {});
         msgs = msgs.map(m => m.type === "video" && katas[m.id] ? { ...m, kata: true } : m);
+        // A student's Nth video ever -> gold number on the video panel.
+        const usersById = new Map(users.map(u => [u.id, u]));
+        const ordinals = new Map();
+        msgs = msgs.map(m => {
+          if (m.type !== "video") return m;
+          const sender = usersById.get(m.senderId);
+          if (!sender || isStaff(sender)) return m;
+          if (!ordinals.has(m.senderId)) ordinals.set(m.senderId, MessagesDB.getVideoOrdinals(m.senderId));
+          const n = ordinals.get(m.senderId).get(m.id);
+          return n ? { ...m, videoNo: n } : m;
+        });
 
         return sendJson(res, 200, { messages: msgs, typingUserIds: getTypingUserIds(convoId, user.id), activeCall: publicCall(findOpenCall(convoId)) });
       }

@@ -31,10 +31,14 @@
   };
   const CATS = ['fuel', 'photos', 'moves', 'katas', 'steps', 'hearts'];
   const ARIA = { fuel: 'Fuel days', photos: 'Physique photos', moves: 'Moves', katas: 'Katas', steps: 'Steps', hearts: 'Hearts' };
+  // What each badge is -- shown on hover (computer) / long-press (phone) by
+  // icon-tips.js (Lee 2026-12-20). Counts restart on the 1st of the month.
+  const TIP = { fuel: 'Days of food logged', photos: 'Physique photos', moves: 'Move videos uploaded', katas: 'Kata level tests', steps: 'Steps', hearts: 'Hearts received' };
+  const PLACE = { 1: '1st', 2: '2nd', 3: '3rd' };
 
   const css = `
   .prab-row { display: flex; gap: 4px 12px; flex-wrap: wrap; justify-content: center; margin: 8px 0 4px; }
-  .prab { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 18px; }
+  .prab { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 18px; cursor: default; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   .prab-icon { width: 16px; height: 16px; filter: drop-shadow(0 0 4px rgba(0,155,255,0.3)); }
   .prab-icon svg { width: 100%; height: 100%; display: block; }
   .prab-num { font-family: var(--font-secondary, inherit); font-weight: 700; font-size: .7rem; line-height: 1; }
@@ -122,7 +126,8 @@
     return CATS.map(cat => {
       const c = b[cat] || { n: 0, rank: null };
       const color = cat === 'hearts' ? BLUE : (RANK_COLORS[c.rank] || BLUE);
-      return `<div class="prab" aria-label="${ARIA[cat]}: ${c.n}" style="color:${color}"><div class="prab-icon">${ICONS[cat]}</div><div class="prab-num">${fmt(c.n)}</div></div>`;
+      const tip = `${TIP[cat]} this month: ${Number(c.n || 0).toLocaleString()}` + (cat !== 'hearts' && PLACE[c.rank] ? ` (${PLACE[c.rank]} place)` : '');
+      return `<div class="prab" aria-label="${ARIA[cat]}: ${c.n}" data-tip="${esc(tip)}" style="color:${color}"><div class="prab-icon">${ICONS[cat]}</div><div class="prab-num">${fmt(c.n)}</div></div>`;
     }).join('');
   }
   // Re-draws every badge row on the page for this user (after a heart).
