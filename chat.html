@@ -260,8 +260,23 @@
   #videoReplyModal.feed-mode.modal-backdrop { padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
   #videoReplyModal.feed-mode .modal-box.video-reply-box { max-width: 100%; border-radius: 0; border: none; padding: 10px 12px max(12px, env(safe-area-inset-bottom)); gap: 8px; }
   #videoReplyModal.feed-mode #videoReplyCancelBtn { display: none; }
+  /* Swipe / arrow keys move through the feed; no chevron buttons (Lee 2026-12-20). */
+  #vrFeedPrevBtn, #vrFeedNextBtn, #vrFeedChatBtn { display: none !important; }
+  /* Feed card (Lee 2026-12-20): the name/X bar + the video slide together
+     like a phone feed; the next / previous card (its name bar + first frame)
+     waits right below / above. The note box and buttons stay put. */
+  .vr-slide { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: inherit; overflow: hidden; }
+  .vr-peek-card { position: absolute; inset: 0; display: none; flex-direction: column; gap: inherit; pointer-events: none; }
+  #videoReplyModal.feed-mode .vr-peek-card.has { display: flex; }
+  .vr-peek-card .vr-feed-head { display: flex; }
+  .vr-peek-frame { flex: 1 1 auto; min-height: 0; border-radius: 10px; background: #000 center / contain no-repeat; }
   .vr-feed-who { flex: 1; min-width: 0; }
-  .vr-feed-name { font-weight: 800; font-size: 1rem; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* Their name is the way into their chat (Lee 2026-12-20): a blue pill. */
+  .vr-feed-name { display: inline-block; max-width: 100%; font: inherit; font-weight: 800; font-size: .95rem; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    background: var(--pra-blue); border: none; border-radius: 999px; padding: 6px 14px; cursor: pointer; box-shadow: 0 0 12px rgba(0,155,255,.35); }
+  .vr-feed-name:hover { background: #0c8ae0; }
+  .vr-feed-name:active { transform: scale(.97); }
+  .vr-feed-meta { margin-top: 4px !important; }
   .vr-feed-meta { font-size: .74rem; line-height: 1.3; color: var(--pra-dim, #8a8a96); margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   @media (max-width: 480px) { .vr-feed-btn { width: 34px; height: 34px; } .vr-feed-head { gap: 5px; } }
   .vr-feed-meta .vr-feed-coached { color: #3ddc84; font-weight: 700; }
@@ -677,6 +692,7 @@
      positioned via positionPickerNear next to whichever bubble it's for. */
   .msg-action-bar { display: none; position: fixed; z-index: 30; background: var(--pra-panel-2); border: 1px solid var(--pra-border); border-radius: 14px; padding: 8px; box-shadow: 0 6px 24px rgba(0,0,0,0.5); }
   .msg-action-bar.show { display: block; }
+  .msg-action-bar.emoji-only .mab-actions-row { display: none !important; }
   .msg-action-bar.over-modal, .msg-more-menu.over-modal, .picker-panel.over-modal, .reactor-list-popup.over-modal { z-index: 650; }
   .mab-row { display: flex; align-items: center; gap: 6px; }
   .mab-emoji-row { padding-bottom: 8px; margin-bottom: 8px; border-bottom: 1px solid var(--pra-border); }
@@ -1962,7 +1978,7 @@
            when, which one of how many; up/down to the next student's video,
            open their chat, X closes. -->
       <div class="vr-feed-head" id="vrFeedHead">
-        <div class="vr-feed-who"><div class="vr-feed-name" id="vrFeedName"></div><div class="vr-feed-meta" id="vrFeedMeta"></div></div>
+        <div class="vr-feed-who"><button type="button" class="vr-feed-name" id="vrFeedName" title="Open their chat"></button><div class="vr-feed-meta" id="vrFeedMeta"></div></div>
         <button type="button" class="vr-feed-btn" id="vrFeedChatBtn" title="Open their chat"><svg viewBox="0 0 24 24" fill="none"><path d="M4 5.5h16a1 1 0 0 1 1 1V15a1 1 0 0 1-1 1H9l-4 3.5V16H4a1 1 0 0 1-1-1V6.5a1 1 0 0 1 1-1z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg></button>
         <button type="button" class="vr-feed-btn" id="vrFeedPrevBtn" title="Newer video (↑)"><svg viewBox="0 0 24 24" fill="none"><path d="M6 15l6-6 6 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         <button type="button" class="vr-feed-btn" id="vrFeedNextBtn" title="Older video (↓)"><svg viewBox="0 0 24 24" fill="none"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
@@ -8278,6 +8294,8 @@ async function submitNewTemplate() {
 }
 
 async function sendReaction(messageId, emoji, panel) {
+  // The video open in the coach feed: its reaction goes to its own chat.
+  if (vrFeed && messageId && messageId === videoReplyTargetId && !panel) return vrReact(emoji);
   if (!activeConvoId || !messageId) return;
   await fetch(`/api/chat/conversations/${activeConvoId}/messages/${messageId}/react`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(panel ? { emoji, panel: true } : { emoji })
@@ -8486,8 +8504,13 @@ function threadRowForMessage(mid) {
   return body.querySelector(`.bubble-row[data-mid="${mid}"]`) || body.querySelector(`.msg-grid-item[data-mid="${mid}"]`)?.closest('.bubble-row') || null;
 }
 function openMsgActionBar(anchorEl, mid, positionEl, overModal) {
-  const m = currentThreadMessages.find(x => x.id === mid);
+  // In the coach feed the video is usually from another chat: the bar then
+  // holds just the emoji (they go to that video's own chat via vrReact).
+  let m = currentThreadMessages.find(x => x.id === mid);
+  const feedOnly = !m && overModal && !!vrFeed;
+  if (feedOnly) m = vrMessages().find(x => x.id === mid);
   if (!m) return;
+  document.getElementById('msgActionBar').classList.toggle('emoji-only', feedOnly);
   actionBarPanel = !!(positionEl && positionEl.classList && positionEl.classList.contains('msg-grid'));
   clearActionSelection();
   actionBarMessageId = mid;
@@ -8536,6 +8559,11 @@ function openMsgActionBar(anchorEl, mid, positionEl, overModal) {
   positionMessagePopupNear(bar, positionEl || anchorEl, moreMenuReserve);
   bar.classList.add('show');
 }
+let vrHoldOpenedAt = 0;
+function vrOpenBarAt(x, y) {
+  const point = { getBoundingClientRect: () => ({ left: x, right: x, top: y, bottom: y, width: 0, height: 0 }) };
+  openMsgActionBar(threadRowForMessage(videoReplyTargetId), videoReplyTargetId, point, true);
+}
 // Press and hold (or right-click) on the expanded video opens the same action
 // bar, on top of it. Whatever a button opens sits on top too, so finishing or
 // cancelling it lands back on the expanded video (Lee 2026-12-19). Only
@@ -8557,10 +8585,32 @@ function openMsgActionBar(anchorEl, mid, positionEl, overModal) {
     // bar have their own press-and-hold -- never the message menu.
     if (e.target.closest('.vr-stage-btn, .vr-picker, .vr-drawbar, .vr-zoom-chip, #videoReplyDraw, .vc')) { e.preventDefault(); return; }
     e.preventDefault();
-    const x = e.clientX, y = e.clientY;
-    const point = { getBoundingClientRect: () => ({ left: x, right: x, top: y, bottom: y, width: 0, height: 0 }) };
-    openMsgActionBar(threadRowForMessage(videoReplyTargetId), videoReplyTargetId, point, true);
+    if (Date.now() - vrHoldOpenedAt < 900) return; // the touch hold below already opened it
+    vrOpenBarAt(e.clientX, e.clientY);
   });
+  // Press and hold on the video with a finger (iPhones never send the
+  // right-click event; Lee 2026-12-20). Not while drawing, zoomed or
+  // swiping, and not on the play bar or the tool buttons.
+  const stage = document.getElementById('videoReplyStage');
+  let holdTimer = null, hx = 0, hy = 0, held = false;
+  const stopHold = () => { clearTimeout(holdTimer); holdTimer = null; };
+  stage.addEventListener('touchstart', (e) => {
+    stopHold(); held = false;
+    if (e.touches.length !== 1 || !videoReplyTargetId || stage.classList.contains('drawing') || stage.classList.contains('zoomed')) return;
+    if (e.target.closest('.vr-stage-btn, .vr-picker, .vr-drawbar, .vr-zoom-chip, .vc, .cell-chips, .v-sound')) return;
+    hx = e.touches[0].clientX; hy = e.touches[0].clientY;
+    holdTimer = setTimeout(() => {
+      holdTimer = null; held = true; vrHoldOpenedAt = Date.now();
+      try { navigator.vibrate && navigator.vibrate(10); } catch {}
+      vrOpenBarAt(hx, hy);
+    }, 450);
+  }, { passive: true });
+  stage.addEventListener('touchmove', (e) => {
+    const t = e.touches[0];
+    if (holdTimer && (e.touches.length > 1 || Math.hypot(t.clientX - hx, t.clientY - hy) > 10)) stopHold();
+  }, { passive: true });
+  stage.addEventListener('touchend', (e) => { stopHold(); if (held) { held = false; e.preventDefault(); } }); // no tap-to-play after a hold
+  stage.addEventListener('touchcancel', stopHold, { passive: true });
   // Right-clicked while playing (computer): it waits while a tool is open.
   const pauseFirst = (e) => {
     if (bar.classList.contains('over-modal') && e.target.closest('button:not(.mab-emoji)')) document.getElementById('videoReplyPlayer').pause();
@@ -9509,35 +9559,80 @@ function vrFeedRenderHead() {
   const it = vrFeed.items[vrFeed.idx];
   const name = it ? `${it.sender.first} ${it.sender.last}`.trim() : '';
   document.getElementById('vrFeedName').textContent = name || 'Student videos';
-  const meta = [];
-  if (it) {
-    const d = new Date(it.message.createdAt);
-    const sameDay = d.toDateString() === new Date().toDateString();
-    meta.push(escapeHtml(sameDay ? d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ', ' + d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })));
-    if (it.message.kata) meta.push('<span class="vr-feed-kata">Kata Level Test</span>');
-    if (it.coached) meta.push('<span class="vr-feed-coached">Coached</span>');
-    meta.push(`${vrFeed.idx + 1} of ${vrFeed.items.length}${vrFeed.nextBefore !== null ? '+' : ''}`);
-  }
-  document.getElementById('vrFeedMeta').innerHTML = meta.join(' · ');
+  document.getElementById('vrFeedMeta').innerHTML = vrFeedMetaHtml(it, vrFeed.idx);
   document.getElementById('vrFeedPrevBtn').disabled = vrFeed.idx <= 0;
   document.getElementById('vrFeedNextBtn').disabled = vrFeed.idx >= vrFeed.items.length - 1 && vrFeed.nextBefore === null;
+}
+function vrPosterUrl(m) {
+  if (!m) return '';
+  return m.posterFileId ? `/api/chat/media/${m.posterFileId}` : (m.driveFileId ? `/api/chat/media/${m.driveFileId}?thumb=1` : '');
+}
+// Wraps the name bar + video in one sliding card (made once).
+function vrPeeks() {
+  const st = document.getElementById('videoReplyStage');
+  const head = document.getElementById('vrFeedHead');
+  let slide = document.getElementById('vrSlide');
+  if (!slide) {
+    slide = document.createElement('div'); slide.id = 'vrSlide'; slide.className = 'vr-slide';
+    head.before(slide);
+    slide.append(head, st);
+    const card = (id) => { const c = document.createElement('div'); c.id = id; c.className = 'vr-peek-card'; c.innerHTML = '<div class="vr-feed-head"></div><div class="vr-peek-frame"></div>'; slide.appendChild(c); return c; };
+    card('vrPeekPrev'); card('vrPeekNext');
+  }
+  return { st, head, prev: document.getElementById('vrPeekPrev'), next: document.getElementById('vrPeekNext') };
+}
+function vrFeedMetaHtml(it, idx) {
+  if (!it) return '';
+  const meta = [];
+  const d = new Date(it.message.createdAt);
+  const sameDay = d.toDateString() === new Date().toDateString();
+  meta.push(escapeHtml(sameDay ? d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ', ' + d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })));
+  if (it.message.kata) meta.push('<span class="vr-feed-kata">Kata Level Test</span>');
+  if (it.coached) meta.push('<span class="vr-feed-coached">Coached</span>');
+  meta.push(`${idx + 1} of ${vrFeed.items.length}${vrFeed.nextBefore !== null ? '+' : ''}`);
+  return meta.join(' · ');
+}
+function vrFeedSetPeeks() {
+  if (!vrFeed) return;
+  const { prev, next } = vrPeeks();
+  const x = document.getElementById('vrFeedCloseBtn').outerHTML.replace(/ id="[^"]*"/, '');
+  const set = (el, i) => {
+    const it = vrFeed.items[i];
+    el.classList.toggle('has', !!it);
+    if (!it) return;
+    const name = `${it.sender.first} ${it.sender.last}`.trim();
+    el.firstElementChild.innerHTML = `<div class="vr-feed-who"><span class="vr-feed-name">${escapeHtml(name)}</span><div class="vr-feed-meta">${vrFeedMetaHtml(it, i)}</div></div>${x}`;
+    const u = vrPosterUrl(it.message);
+    el.lastElementChild.style.backgroundImage = u ? `url("${u}")` : 'none';
+  };
+  set(prev, vrFeed.idx - 1);
+  set(next, vrFeed.idx + 1);
 }
 function vrFeedShow(idx) {
   if (!vrFeed || !vrFeed.items[idx]) return;
   vrFeed.idx = idx;
   startVideoReply(vrFeed.items[idx].message.id);
+  // Its first frame right away (no black flash while the clip loads).
+  const player = document.getElementById('videoReplyPlayer');
+  if (!player.poster) player.poster = vrPosterUrl(vrFeed.items[idx].message);
   vrFeedRenderHead();
+  vrFeedSetPeeks();
   if (vrFeed.items.length - idx <= 4) vrFeedLoadMore();
-  // Warm up the next clip's preview frame.
-  const nx = vrFeed.items[idx + 1];
-  if (nx && nx.message.posterFileId) { const im = new Image(); im.src = `/api/chat/media/${nx.message.posterFileId}`; }
 }
-// Slides the video panel (Lee 2026-12-20: smooth, like a feed). y: a CSS
-// length or 0; ms: 0 = jump.
+// Moves the playing video and the waiting next / previous frames together
+// (Lee 2026-12-20: smooth, like a phone feed). y: px number, or 'next' /
+// 'prev' = slide all the way to that video; ms: 0 = jump.
+const VR_GAP = 8;
 function vrStageSlide(y, ms) {
-  const st = document.getElementById('videoReplyStage');
-  st.style.transition = ms ? `transform ${ms}ms cubic-bezier(.22,.8,.25,1)` : 'none';
-  st.style.transform = y ? `translateY(${y})` : '';
+  const { st, head, prev, next } = vrPeeks();
+  const slide = document.getElementById('vrSlide');
+  const H = slide.clientHeight + VR_GAP;
+  const off = y === 'next' ? -H : y === 'prev' ? H : (y || 0);
+  const tr = ms ? `translate ${ms}ms cubic-bezier(.22,.8,.25,1)` : 'none';
+  [[head, ''], [st, ''], [prev, `-100% - ${VR_GAP}px`], [next, `100% + ${VR_GAP}px`]].forEach(([el, base]) => {
+    el.style.transition = tr;
+    el.style.translate = base ? `0 calc(${base} + ${off}px)` : (off ? `0 ${off}px` : '');
+  });
 }
 async function vrFeedGo(delta) {
   if (!vrFeed || vrFeed.nav) return;
@@ -9547,16 +9642,14 @@ async function vrFeedGo(delta) {
   try {
     if (!(await vrFeedLeaveOk())) { vrStageSlide(0, 220); return; }
     if (to >= vrFeed.items.length) { await vrFeedLoadMore(); if (to >= vrFeed.items.length) { vrStageSlide(0, 220); vrHint('No more videos'); return; } }
-    // Out the way it was pushed, the next one in from the other side.
+    // The waiting frame slides up (or down) into place, then the clip
+    // itself takes over under it.
     document.getElementById('videoReplyPlayer').pause();
-    vrStageSlide(delta > 0 ? '-105%' : '105%', 200);
-    await new Promise(r => setTimeout(r, 200));
+    vrStageSlide(delta > 0 ? 'next' : 'prev', 300);
+    await new Promise(r => setTimeout(r, 300));
     if (!vrFeed) return;
-    vrStageSlide(delta > 0 ? '105%' : '-105%', 0);
     vrFeedShow(to);
-    void document.getElementById('videoReplyStage').offsetHeight;
-    vrStageSlide(0, 280);
-    await new Promise(r => setTimeout(r, 280));
+    vrStageSlide(0, 0);
   } finally { if (vrFeed) vrFeed.nav = false; }
 }
 function vrFeedMarkSent() {
@@ -9603,7 +9696,7 @@ document.getElementById('vrFeedCloseBtn').onclick = async () => {
   vrFeedEnd();
   if (to) openConvo(to);
 };
-document.getElementById('vrFeedChatBtn').onclick = async () => {
+document.getElementById('vrFeedName').onclick = document.getElementById('vrFeedChatBtn').onclick = async () => {
   const it = vrFeed && vrFeed.items[vrFeed.idx];
   if (!it || !(await vrFeedLeaveOk())) return;
   vrFeedEnd();
@@ -9642,7 +9735,7 @@ document.addEventListener('keydown', (e) => {
     vel = (t.clientY - lastY) / Math.max(1, now - lastT); lastY = t.clientY; lastT = now;
     // Resist past the first / last video.
     const atEdge = (dy > 0 && vrFeed.idx <= 0) || (dy < 0 && vrFeed.idx >= vrFeed.items.length - 1 && vrFeed.nextBefore === null);
-    vrStageSlide((atEdge ? dy * 0.3 : dy) + 'px', 0);
+    vrStageSlide(atEdge ? dy * 0.3 : dy, 0);
   }, { passive: true });
   const end = (e) => {
     if (!ok) return;
