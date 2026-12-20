@@ -14,10 +14,14 @@
   // a different one each time.
   const FIGURES = ['handstand', 'cflip', 'hoop_georgia', 'humanflag', 'flip', 'silks_alexis', 'airflare', 'frontflip', 'hoop_sedona', 'press'];
   const FIG_SRC = (n) => `/chat-app/assets/quickstart/${n}.webp?v=7`;
-  const FIG_KEY = 'praUploadFig.v1';
+  const FIG_KEY = 'praUploadFig.v2';
+  // Random each time (Lee 2026-12-20), never the same move twice in a row.
   function nextFigure() {
-    let i = 0;
-    try { i = (Number(localStorage.getItem(FIG_KEY)) || 0) % FIGURES.length; localStorage.setItem(FIG_KEY, String(i + 1)); } catch {}
+    let last = -1;
+    try { last = Number(localStorage.getItem(FIG_KEY)); } catch {}
+    let i = Math.floor(Math.random() * FIGURES.length);
+    if (i === last) i = (i + 1 + Math.floor(Math.random() * (FIGURES.length - 1))) % FIGURES.length;
+    try { localStorage.setItem(FIG_KEY, String(i)); } catch {}
     return FIGURES[i];
   }
 
