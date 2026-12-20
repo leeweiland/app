@@ -9273,7 +9273,9 @@ function vnHighlight(c, idx) {
   if (idx === c.list._vnIdx) return;
   c.list._vnIdx = idx;
   const el = c.list.querySelector(`.vn-item[data-i="${idx}"]`);
-  if (el) c.list.scrollTo({ top: Math.max(0, el.offsetTop - 2), behavior: 'smooth' });
+  // Measured against the list itself (offsetTop counted from the whole
+  // panel, so the coaching list scrolled to the wrong row).
+  if (el) c.list.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top - c.list.getBoundingClientRect().top + c.list.scrollTop - 2), behavior: 'smooth' });
 }
 function vnJump(v, n) {
   if (!v.src && v.dataset.src) v.src = v.dataset.src;
@@ -9301,7 +9303,19 @@ document.addEventListener('timeupdate', (e) => {
   c.notes.forEach((n, i) => { if (n.time != null && n.time <= t + 0.05) idx = i; });
   vnHighlight(c, idx);
 }, true);
-document.addEventListener('seeking', (e) => { if (e.target.tagName === 'VIDEO') e.target._vnPrev = null; }, true);
+// Scrubbing moves the list too (Lee 2026-12-20): every seek lights up and
+// scrolls to the last note at or before where the scrub is.
+document.addEventListener('seeking', (e) => {
+  const v = e.target;
+  if (v.tagName !== 'VIDEO') return;
+  v._vnPrev = null;
+  const c = vnCtxFor(v);
+  if (!c) return;
+  const t = v.currentTime;
+  let idx = -1;
+  c.notes.forEach((n, i) => { if (n.time != null && n.time <= t + 0.05) idx = i; });
+  vnHighlight(c, idx);
+}, true);
 document.addEventListener('seeked', (e) => { if (e.target.tagName === 'VIDEO') e.target._vnPrev = e.target.currentTime; }, true);
 document.addEventListener('play', (e) => {
   const v = e.target;
