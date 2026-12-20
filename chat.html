@@ -269,6 +269,9 @@
   .vr-peek-card { position: absolute; inset: 0; display: none; flex-direction: column; gap: inherit; pointer-events: none; }
   #videoReplyModal.feed-mode .vr-peek-card.has { display: flex; }
   .vr-peek-card .vr-feed-head { display: flex; }
+  /* Parked off-screen until a swipe brings one in. */
+  #vrPeekPrev { translate: 0 calc(-100% - 8px); }
+  #vrPeekNext { translate: 0 calc(100% + 8px); }
   .vr-peek-frame { flex: 1 1 auto; min-height: 0; border-radius: 10px; background: #000 center / contain no-repeat; }
   .vr-feed-who { flex: 1; min-width: 0; }
   /* Their name is the way into their chat (Lee 2026-12-20): a blue pill. */
@@ -9619,6 +9622,7 @@ function vrFeedSetPeeks() {
   };
   set(prev, vrFeed.idx - 1);
   set(next, vrFeed.idx + 1);
+  vrStageSlide(0, 0);
 }
 function vrFeedShow(idx) {
   if (!vrFeed || !vrFeed.items[idx]) return;
