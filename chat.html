@@ -9429,7 +9429,16 @@ function startVideoReply(mid) {
   // times to accidental closes). The phone's back button / edge swipe just
   // stays put.
   document.getElementById('videoReplyModal').classList.add('show');
-  const keepOpen = () => { PRABack.push('modal:videoReplyModal', keepOpen); vrHint(vrFeed ? 'Tap X to close' : 'Tap Cancel to close'); };
+  // In the coach feed Back leaves the feed, back to where you were (Lee
+  // 2026-12-20) -- after the same "notes not sent" check as X.
+  const keepOpen = async () => {
+    if (vrFeed) {
+      if (await vrFeedLeaveOk()) { vrFeedEnd(true); return; }
+      if (vrFeed) PRABack.push('modal:videoReplyModal', keepOpen);
+      return;
+    }
+    PRABack.push('modal:videoReplyModal', keepOpen); vrHint('Tap Cancel to close');
+  };
   PRABack.push('modal:videoReplyModal', keepOpen);
 }
 
@@ -9662,13 +9671,13 @@ function vrFeedMarkSent() {
   btn.disabled = false;
   vrSyncSendBtn();
 }
-function vrFeedEnd() {
+function vrFeedEnd(fromBack) {
   vrStageSlide(0, 0);
   stopVideoMarkup();
   const player = document.getElementById('videoReplyPlayer');
   player.pause();
   vnHideDrawing(player);
-  closeModal('videoReplyModal');
+  closeModal('videoReplyModal', fromBack === true);
   document.getElementById('videoReplyModal').classList.remove('feed-mode');
   vrFeed = null;
 }
