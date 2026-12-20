@@ -410,7 +410,9 @@
     tip.style.left = f * 100 + '%';
     if (dur) seekTo(v, f * dur);
   };
-  function seekTo(v, t) { v._ppSeek = t; if (!v.seeking) v.currentTime = t; }
+  // pp-scrub: where the finger is right now (the picture catches up seek by
+  // seek), so anything tied to the time -- the notes list -- can follow live.
+  function seekTo(v, t) { v._ppSeek = t; if (!v.seeking) v.currentTime = t; try { v.dispatchEvent(new CustomEvent('pp-scrub', { detail: t, bubbles: true })); } catch {} }
   document.addEventListener('seeked', (e) => {
     const v = e.target;
     if (!v || v._ppSeek == null) return;

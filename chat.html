@@ -9003,6 +9003,7 @@ function vsbHide(v) { const el = v && v.parentElement && v.parentElement.querySe
 // that frame is on screen.
 function vcScrubTo(v, t) {
   clearTimeout(v._sbRest);
+  vnFollow(v, t); // the notes list follows the finger, not the seeks
   if (!vsbShow(v, t)) { v._sbT = null; vcSeek(v, t); return; }
   v._sbT = t;
   v._sbRest = setTimeout(() => vcSettle(v), 200);
@@ -9305,18 +9306,40 @@ document.addEventListener('timeupdate', (e) => {
   c.notes.forEach((n, i) => { if (n.time != null && n.time <= t + 0.05) idx = i; });
   vnHighlight(c, idx);
 }, true);
-// Scrubbing moves the list too (Lee 2026-12-20): every seek lights up and
-// scrolls to the last note at or before where the scrub is.
+// Scrubbing moves the list with the finger (Lee 2026-12-20): the list's
+// scroll is tied to the scrub time, gliding between rows -- between two
+// notes it sits proportionally between them -- and the last note at or
+// before that time lights up. No smooth-scroll animation to lag behind.
+function vnFollow(v, t) {
+  const c = vnCtxFor(v);
+  if (!c || !c.list) return;
+  const list = c.list, lt = list.getBoundingClientRect().top - list.scrollTop;
+  const pts = [];
+  c.notes.forEach((n, i) => {
+    if (n.time == null) return;
+    const el = list.querySelector(`.vn-item[data-i="${i}"]`);
+    if (el) pts.push({ t: n.time, y: el.getBoundingClientRect().top - lt - 2, i });
+  });
+  if (!pts.length) return;
+  pts.sort((a, b) => a.t - b.t);
+  let y = 0, idx = -1;
+  if (t >= pts[0].t - 0.05) {
+    let k = 0;
+    while (k + 1 < pts.length && pts[k + 1].t <= t + 0.05) k++;
+    idx = pts[k].i;
+    const a = pts[k], b = pts[k + 1];
+    y = b && b.t > a.t ? a.y + (b.y - a.y) * Math.min(1, Math.max(0, (t - a.t) / (b.t - a.t))) : a.y;
+  }
+  list.scrollTop = Math.max(0, Math.min(list.scrollHeight - list.clientHeight, y));
+  list.querySelectorAll('.vn-item').forEach(el => el.classList.toggle('active', Number(el.dataset.i) === idx));
+  list._vnIdx = idx;
+}
+document.addEventListener('pp-scrub', (e) => { if (e.target.tagName === 'VIDEO') vnFollow(e.target, e.detail); }, true);
 document.addEventListener('seeking', (e) => {
   const v = e.target;
   if (v.tagName !== 'VIDEO') return;
   v._vnPrev = null;
-  const c = vnCtxFor(v);
-  if (!c) return;
-  const t = v.currentTime;
-  let idx = -1;
-  c.notes.forEach((n, i) => { if (n.time != null && n.time <= t + 0.05) idx = i; });
-  vnHighlight(c, idx);
+  vnFollow(v, v._seekTo != null ? v._seekTo : v._ppSeek != null ? v._ppSeek : v.currentTime);
 }, true);
 document.addEventListener('seeked', (e) => { if (e.target.tagName === 'VIDEO') e.target._vnPrev = e.target.currentTime; }, true);
 document.addEventListener('play', (e) => {
