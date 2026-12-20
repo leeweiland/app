@@ -333,10 +333,9 @@
     keepAlive('Sending…');
     run();
     // One celebration per send -- a single clip or a multi-video pick (Lee
-    // 2026-12-20). Students only; photos and drawings don't trigger it.
+    // 2026-12-20). Everyone, staff included; photos and drawings don't trigger it.
     const vids = Array.from(files).filter(f => typeOf(f).startsWith('video/'));
-    const staff = typeof isStaffMe === 'function' && isStaffMe();
-    if (vids.length && !staff && window.PRAUploadCelebrate) { try { window.PRAUploadCelebrate.show(vids); } catch (e) { console.warn('[uploads] celebration', e); } }
+    if (vids.length && window.PRAUploadCelebrate) { try { window.PRAUploadCelebrate.show(vids); } catch (e) { console.warn('[uploads] celebration', e); } }
   }
 
   // Anything left from last time (app closed mid-send) carries on.
