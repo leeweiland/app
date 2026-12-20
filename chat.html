@@ -557,8 +557,16 @@
      is resolved to a real src (chatMediaLazyObserver removes the attr). */
   .bubble.media img[data-src] { width: 180px; height: 180px; background: rgba(255,255,255,0.04); }
   .bubble.media { padding: 5px; position: relative; }
-  .bubble.media.has-vno { padding-bottom: 21px; }
-  .vid-no { position: absolute; right: 10px; bottom: 2px; color: #d4af37; font: 800 .74rem/18px var(--font-secondary, inherit); letter-spacing: .02em; text-shadow: 0 0 6px rgba(212,175,55,.45); white-space: nowrap; }
+  .bubble.media.has-vno { padding-bottom: 3px; }
+  .vpanel-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 20px; padding: 3px 5px 0; }
+  .bubble-row:not(.mine) .vpanel-foot { flex-direction: row-reverse; }
+  .vpanel-chips { min-width: 0; }
+  .vpanel-chips .reaction-chips { margin-top: 0; }
+  .bubble-row:not(.mine) .vpanel-chips .reaction-chips { justify-content: flex-end; }
+  .vid-no { flex-shrink: 0; color: #d4af37; font: 800 .74rem/18px var(--font-secondary, inherit); letter-spacing: .02em; text-shadow: 0 0 6px rgba(212,175,55,.45); white-space: nowrap; }
+  /* Reactions on one video in a multi panel: bottom left of that video on
+     your own panel, bottom right on someone else's. */
+  .bubble-row:not(.mine) .msg-grid-item .cell-chips .reaction-chips { justify-content: flex-end; }
   .optimistic-bubble { opacity: .92; }
   .optimistic-overlay { position: absolute; inset: 5px; border-radius: 10px; background: rgba(0,0,0,0.45); display: flex; align-items: center; justify-content: center; }
   .optimistic-pct { color: #fff; font-size: .8rem; font-weight: 700; text-shadow: 0 1px 3px rgba(0,0,0,0.6); padding: 0 12px; text-align: center; }
@@ -1018,10 +1026,11 @@
   #cameraReviewCloseBtn { left: auto; right: 16px; z-index: 5; }
   /* Already full screen: the player's expand button would sit on the X. */
   #cameraScreenReview > .pp-exp { display: none !important; }
-  /* Retake, Cancel and Send in one row: the step text gets its own line. */
-  .camera-review-actions.has-retake { flex-wrap: wrap; }
-  .camera-review-actions.has-retake .camera-callout-step3 { order: -1; flex: 1 0 100%; }
-  .camera-review-actions.has-retake #cameraRetakeBtn { margin-right: auto; }
+  /* Clean layout (Lee 2026-12-20): every step label centered on its own
+     line, the buttons in one even, centered row under it. */
+  .camera-review-actions { flex-wrap: wrap; justify-content: center; }
+  .camera-review-actions .camera-callout-step3 { order: -1; flex: 1 0 100%; text-align: center; }
+  .camera-review-actions .pra-btn, .camera-untrimmed-actions .pra-btn { flex: 1 1 0; max-width: 200px; padding: 11px 16px; }
   /* Matches the SVG line-art + glow convention used by every other icon
      button in the app (.icon-btn svg, chat-header.js's ICON_SVG) instead of
      the previous raw 🔄 emoji, which didn't match anything else visually. */
@@ -1051,12 +1060,9 @@
      notched/gesture-nav phones -- the Go Trim/Send row could end up
      partly behind it instead of fully on-screen. */
   .camera-untrimmed-confirm { position: relative; padding: 16px 20px max(26px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; background: linear-gradient(0deg, rgba(0,0,0,0.55), transparent); }
-  .camera-untrimmed-actions { display: flex; gap: 12px; width: 100%; }
-  /* Lee 2026-12-07: one short line + Yes, Send beside it; the trim bar stays up top, ready. */
-  #cameraUntrimmedConfirm { flex-direction: row; text-align: left; gap: 14px; padding-top: 10px; }
-  #cameraUntrimmedConfirm .camera-handwritten { flex: 1; }
-  #cameraSendAnywayBtn { flex: 0 0 auto; padding: 10px 20px; }
-  .camera-untrimmed-actions .pra-btn { flex: 1; }
+  .camera-untrimmed-actions { display: flex; justify-content: center; gap: 10px; width: 100%; }
+  /* The trim bar stays up top, ready; label centered, Cancel + Yes, Send under it. */
+  #cameraUntrimmedConfirm { padding-top: 10px; gap: 12px; }
   /* Permanent outer glow (not just on :hover like .pra-btn) so it reads at
      a glance next to Go Trim's now-solid fill. */
   .camera-glow-btn { box-shadow: 0 0 14px rgba(0,155,255,.65); }
@@ -1068,7 +1074,7 @@
   .camera-kata-toggle::before { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform .15s; }
   .camera-kata-toggle:checked { background: var(--pra-blue); }
   .camera-kata-toggle:checked::before { transform: translateX(16px); }
-  .camera-callout-step2 { position: static; margin-bottom: 4px; }
+  .camera-callout-step2 { position: static; margin-bottom: 8px; text-align: center; }
   /* Pinch-to-zoom widens the track's own content (via --trim-zoom, a plain
      scale multiplier on width) inside a horizontally-scrolling clip region
      — the handles/playhead position themselves as percentages of the
@@ -2115,7 +2121,10 @@
            sending the full untrimmed clip. -->
       <div class="camera-untrimmed-confirm" id="cameraUntrimmedConfirm" style="display:none">
         <div class="camera-handwritten">Sure you don't want to trim?</div>
-        <button class="pra-btn camera-glow-btn" id="cameraSendAnywayBtn" type="button">Yes, Send</button>
+        <div class="camera-untrimmed-actions">
+          <button class="pra-btn pra-btn-ghost" id="cameraUntrimmedCancelBtn" type="button">Cancel</button>
+          <button class="pra-btn camera-glow-btn" id="cameraSendAnywayBtn" type="button">Yes, Send</button>
+        </div>
       </div>
       <!-- Gym capture only (coach/admin, opened from the header camera icon --
            not tied to an open conversation) -- Send leads here instead of
@@ -5264,8 +5273,11 @@ function patchVolatileBubbleParts(row, m) {
   const timeEl = inner.querySelector(':scope > .bubble-time');
 
   const newChipsHtml = renderReactionChips(m);
-  const chipsEl = inner.querySelector(':scope > .reaction-chips');
-  if (newChipsHtml) {
+  const footChips = inner.querySelector('.vpanel-chips');
+  if (footChips) { if (footChips.innerHTML !== newChipsHtml) footChips.innerHTML = newChipsHtml; }
+  const chipsEl = footChips ? null : inner.querySelector(':scope > .reaction-chips');
+  if (footChips) { /* done above */ }
+  else if (newChipsHtml) {
     const temp = document.createElement('div');
     temp.innerHTML = newChipsHtml;
     if (chipsEl) chipsEl.replaceWith(temp.firstElementChild);
@@ -5315,8 +5327,11 @@ function mediaCaptionHtml(m, convo) {
 // Lee 2026-12-20: a student's video panel shows, bottom right in gold, how
 // many videos they've uploaded so far (server's videoNo = their Nth video
 // ever; a multi-video panel shows its last one's number).
-function videoNoHtml(n) {
-  return n ? `<div class="vid-no" data-tip="Video #${n} uploaded">${n}</div>` : '';
+// The panel's footer row: reactions on the whole panel + the gold number.
+// Your own panel: reactions left, number right; someone else's: mirrored.
+function videoFootHtml(n, m) {
+  if (!n) return '';
+  return `<div class="vpanel-foot"><div class="vpanel-chips">${m ? renderReactionChips(m) : ''}</div><div class="vid-no" data-tip="Video #${n} uploaded">${n}</div></div>`;
 }
 function vMediaSrc(m) { return `/api/chat/media/${m.driveFileId}` + (m.posterFileId ? `?p=${encodeURIComponent(m.posterFileId)}` : ''); }
 // Lee 2026-12-12: photos/videos one person sends back to back show as one
@@ -5339,6 +5354,9 @@ function groupMessagesForRender(messages) {
       while (j < messages.length) {
         const n = messages[j], prev = messages[j - 1];
         if (!clusterable(n) || n.senderId !== m.senderId || new Date(n.createdAt) - new Date(prev.createdAt) > CLUSTER_GAP_MS) break;
+        // Sends now carry a batch id (feedGroupId): only files picked together
+        // share a panel -- a video sent on its own is its own panel (Lee 2026-12-20).
+        if ((n.feedGroupId || prev.feedGroupId) && n.feedGroupId !== prev.feedGroupId) break;
         j++;
         if (n.text) break; // caption closes the cluster
       }
@@ -5792,8 +5810,8 @@ function renderBubble(m, convo) {
       ? `<div class="bubble media${m.text ? ' has-caption' : ''}">${senderLabel}${forwardedLabel}<img data-src="/api/chat/media/${m.driveFileId}"/>${mediaCaptionHtml(m, convo)}</div>`
       : `<div class="bubble media${m.text ? ' has-caption' : ''}">${senderLabel}${forwardedLabel}${replyQuote}<img data-src="/api/chat/media/${m.driveFileId}"/>${mediaCaptionHtml(m, convo)}</div>`;
   }
-  else if (m.type === 'video' && !m.driveFileId) content = `<div class="bubble media video-wrap${m.videoNo ? ' has-vno' : ''}">${senderLabel}${forwardedLabel}${replyQuote}${kataLabel}${videoProcessingHtml(m)}${mediaCaptionHtml(m, convo)}${videoNoHtml(m.videoNo)}</div>`;
-  else if (m.type === 'video') content = `<div class="bubble media video-wrap${m.videoNo ? ' has-vno' : ''}">${senderLabel}${forwardedLabel}${replyQuote}${kataLabel}${videoBoxHtml(m)}${mediaCaptionHtml(m, convo)}${videoNoHtml(m.videoNo)}</div>`;
+  else if (m.type === 'video' && !m.driveFileId) content = `<div class="bubble media video-wrap${m.videoNo ? ' has-vno' : ''}">${senderLabel}${forwardedLabel}${replyQuote}${kataLabel}${videoProcessingHtml(m)}${mediaCaptionHtml(m, convo)}${videoFootHtml(m.videoNo, m)}</div>`;
+  else if (m.type === 'video') content = `<div class="bubble media video-wrap${m.videoNo ? ' has-vno' : ''}">${senderLabel}${forwardedLabel}${replyQuote}${kataLabel}${videoBoxHtml(m)}${mediaCaptionHtml(m, convo)}${videoFootHtml(m.videoNo, m)}</div>`;
   else if (m.type === 'appointment') content = renderApptBubble(m, senderLabel, sender);
   else if (m.type === 'call') content = renderCallBubble(m, senderLabel);
   else if (m.type === 'groupcall') content = window.renderGroupCallCard ? renderGroupCallCard(m, senderLabel) : '';
@@ -5802,7 +5820,7 @@ function renderBubble(m, convo) {
   return `<div class="bubble-row ${mine ? 'mine' : ''}" data-mid="${m.id}">
     <div>
       <div class="bubble-wrap">${content}</div>
-      ${renderReactionChips(m)}
+      ${m.type === 'video' && m.videoNo ? '' : renderReactionChips(m)}
       <div class="bubble-time" style="text-align:${mine ? 'right' : 'left'}">${time}${readReceiptTicksHtml(m, mine)}</div>
     </div>
   </div>`;
@@ -5850,7 +5868,7 @@ function renderGridBubble(group, convo) {
   const vno = Math.max(0, ...group.map(m => m.videoNo || 0));
   return `<div class="bubble-row cluster-row ${mine ? 'mine' : ''}" data-mid="cl:${first.id}">
     <div>
-      <div class="bubble-wrap"><div class="bubble media cluster${vno ? ' has-vno' : ''}">${senderLabel}<div class="msg-grid msg-cluster ${n}" data-group-ids="${group.map(m => m.id).join(',')}">${cellsHtml}</div>${mediaCaptionHtml(last, convo)}${videoNoHtml(vno)}</div></div>
+      <div class="bubble-wrap"><div class="bubble media cluster${vno ? ' has-vno' : ''}">${senderLabel}<div class="msg-grid msg-cluster ${n}" data-group-ids="${group.map(m => m.id).join(',')}">${cellsHtml}</div>${mediaCaptionHtml(last, convo)}${videoFootHtml(vno)}</div></div>
       <div class="bubble-time" style="text-align:${mine ? 'right' : 'left'}">${time}${readReceiptTicksHtml(last, mine)}</div>
     </div>
   </div>`;
@@ -6859,6 +6877,8 @@ function setupCameraCapture() {
   document.getElementById('cameraRetakeBtn').onclick = retakeCameraCapture;
   document.getElementById('cameraSendBtn').onclick = onCameraSendClick;
   document.getElementById('cameraSendAnywayBtn').onclick = () => { showUntrimmedConfirm(false); onCameraTrimConfirmed(); };
+  // Cancel = back to trimming (Lee 2026-12-20).
+  document.getElementById('cameraUntrimmedCancelBtn').onclick = () => showUntrimmedConfirm(false);
   document.getElementById('cameraGymLabelBackBtn').onclick = () => showGymLabelStep(false);
   document.getElementById('cameraGymLabelNextBtn').onclick = () => {
     cameraGymLabel = document.getElementById('cameraGymLabelInput').value.trim();
