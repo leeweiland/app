@@ -9321,8 +9321,8 @@ async function vrReact(emoji) {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ emoji }),
   }).catch(() => null);
   if (!r || !r.ok) return;
+  { const it = vrFeed.items[vrFeed.idx]; if (it) { it.actedHere = true; vrFeed.lastActed = it.conversationId; } }
   const list = m.reactions || [];
-  const i = list.findIndex(x => x.userId === me.id && x.emoji === emoji);
   const j = list.findIndex(x => x.userId === me.id && x.emoji === emoji && !x.panel);
   m.reactions = j >= 0 ? list.filter((_, k) => k !== j) : [...list, { userId: me.id, emoji }];
   vrSyncChips();
@@ -9562,7 +9562,7 @@ async function vrFeedGo(delta) {
 function vrFeedMarkSent() {
   if (!vrFeed) return;
   const it = vrFeed.items[vrFeed.idx];
-  if (it) it.coached = true;
+  if (it) { it.coached = true; it.actedHere = true; vrFeed.lastActed = it.conversationId; }
   vrFeedRenderHead();
   vrHint('Sent to ' + (it ? it.sender.first : 'them') + ' ✓');
   const btn = document.getElementById('videoReplySendBtn');
@@ -9593,7 +9593,16 @@ async function openCoachFeed() {
 document.getElementById('coachFeedBtn').onclick = openCoachFeed;
 document.getElementById('vrFeedPrevBtn').onclick = () => vrFeedGo(-1);
 document.getElementById('vrFeedNextBtn').onclick = () => vrFeedGo(1);
-document.getElementById('vrFeedCloseBtn').onclick = async () => { if (await vrFeedLeaveOk()) vrFeedEnd(); };
+// X after sending a note/drawing/timestamp/emoji in the feed lands in that
+// student's chat (Lee 2026-12-20): the one on screen if you acted on it,
+// else the last one you did.
+document.getElementById('vrFeedCloseBtn').onclick = async () => {
+  if (!vrFeed || !(await vrFeedLeaveOk())) return;
+  const cur = vrFeed.items[vrFeed.idx];
+  const to = cur && cur.actedHere ? cur.conversationId : vrFeed.lastActed;
+  vrFeedEnd();
+  if (to) openConvo(to);
+};
 document.getElementById('vrFeedChatBtn').onclick = async () => {
   const it = vrFeed && vrFeed.items[vrFeed.idx];
   if (!it || !(await vrFeedLeaveOk())) return;
