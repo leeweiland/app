@@ -9272,6 +9272,8 @@ function vnHighlight(c, idx) {
   c.list.querySelectorAll('.vn-item').forEach(el => el.classList.toggle('active', Number(el.dataset.i) === idx));
   if (idx === c.list._vnIdx) return;
   c.list._vnIdx = idx;
+  // Before the first note: back to the top of the list.
+  if (idx < 0) { c.list.scrollTo({ top: 0, behavior: 'smooth' }); return; }
   const el = c.list.querySelector(`.vn-item[data-i="${idx}"]`);
   // Measured against the list itself (offsetTop counted from the whole
   // panel, so the coaching list scrolled to the wrong row).
