@@ -8562,7 +8562,7 @@ function openMsgActionBar(anchorEl, mid, positionEl, overModal) {
   positionMessagePopupNear(bar, positionEl || anchorEl, moreMenuReserve);
   bar.classList.add('show');
 }
-let vrHoldOpenedAt = 0;
+let vrLastTouchAt = 0;
 function vrOpenBarAt(x, y) {
   const point = { getBoundingClientRect: () => ({ left: x, right: x, top: y, bottom: y, width: 0, height: 0 }) };
   openMsgActionBar(threadRowForMessage(videoReplyTargetId), videoReplyTargetId, point, true);
@@ -8600,32 +8600,16 @@ function vrOpenBarAt(x, y) {
     // bar have their own press-and-hold -- never the message menu.
     if (e.target.closest('.vr-stage-btn, .vr-picker, .vr-drawbar, .vr-zoom-chip, #videoReplyDraw, .vc')) { e.preventDefault(); return; }
     e.preventDefault();
-    if (Date.now() - vrHoldOpenedAt < 900) return; // the touch hold below already opened it
+    // A finger hold is pra-player's call (paused = this toolbar, sent as its
+    // own contextmenu; playing = 2x / rewind, which pauses the picture). The
+    // phone's own long-press contextmenu is ignored so a rewind hold never
+    // opens it (Lee 2026-12-20). A mouse right-click works anytime.
+    if (Date.now() - vrLastTouchAt < 1500 && e.isTrusted) return;
+    const pv = document.getElementById('videoReplyPlayer');
+    if (pv._pp2x) return;
     vrOpenBarAt(e.clientX, e.clientY);
   });
-  // Press and hold on the video with a finger (iPhones never send the
-  // right-click event; Lee 2026-12-20). Not while drawing, zoomed or
-  // swiping, and not on the play bar or the tool buttons.
-  const stage = document.getElementById('videoReplyStage');
-  let holdTimer = null, hx = 0, hy = 0, held = false;
-  const stopHold = () => { clearTimeout(holdTimer); holdTimer = null; };
-  stage.addEventListener('touchstart', (e) => {
-    stopHold(); held = false;
-    if (e.touches.length !== 1 || !videoReplyTargetId || stage.classList.contains('drawing') || stage.classList.contains('zoomed')) return;
-    if (e.target.closest('.vr-stage-btn, .vr-picker, .vr-drawbar, .vr-zoom-chip, .vc, .cell-chips, .v-sound')) return;
-    hx = e.touches[0].clientX; hy = e.touches[0].clientY;
-    holdTimer = setTimeout(() => {
-      holdTimer = null; held = true; vrHoldOpenedAt = Date.now();
-      try { navigator.vibrate && navigator.vibrate(10); } catch {}
-      vrOpenBarAt(hx, hy);
-    }, 450);
-  }, { passive: true });
-  stage.addEventListener('touchmove', (e) => {
-    const t = e.touches[0];
-    if (holdTimer && (e.touches.length > 1 || Math.hypot(t.clientX - hx, t.clientY - hy) > 10)) stopHold();
-  }, { passive: true });
-  stage.addEventListener('touchend', (e) => { stopHold(); if (held) { held = false; e.preventDefault(); } }); // no tap-to-play after a hold
-  stage.addEventListener('touchcancel', stopHold, { passive: true });
+  document.getElementById('videoReplyStage').addEventListener('touchstart', () => { vrLastTouchAt = Date.now(); }, { passive: true, capture: true });
   // Right-clicked while playing (computer): it waits while a tool is open.
   const pauseFirst = (e) => {
     if (bar.classList.contains('over-modal') && e.target.closest('button:not(.mab-emoji)')) document.getElementById('videoReplyPlayer').pause();
