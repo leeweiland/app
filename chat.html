@@ -2704,6 +2704,7 @@ function toggleEmojiPanel(anchorEl, reactMid, preferAbove) {
   if (mkWhich) closeMediaKb(false); // the composer's emoji/GIF keyboard gives way to the reaction picker
   panel.classList.remove('mk');
   reactingMessageId = targetMid;
+  reactingPanel = targetMid ? actionBarPanel : false;
   positionPickerNear(panel, anchorEl, preferAbove);
   panel.classList.add('show');
 }
@@ -5275,12 +5276,19 @@ function chatAutoplay(v) {
 // A cluster's reaction chips (each on its own tile) and the read ticks of
 // its last message.
 function cellChipsHtml(m) {
-  const c = renderReactionChips(m);
+  const c = renderReactionChips(m, 'video');
   return c ? `<div class="cell-chips" data-chip-mid="${m.id}">${c}</div>` : '';
 }
 function patchClusterVolatileParts(row, group) {
   const inner = row.firstElementChild;
   if (!inner) return;
+  // The whole panel's own reactions, in its footer row.
+  const panelChips = renderReactionChips(group[0], 'panel');
+  let foot = inner.querySelector('.vpanel-chips');
+  if (!foot && panelChips) {
+    const bubble = inner.querySelector('.bubble.media.cluster');
+    if (bubble) { const tmp = document.createElement('div'); tmp.innerHTML = videoFootHtml(0, panelChips, group[0].id); bubble.appendChild(tmp.firstElementChild); foot = null; }
+  } else if (foot && foot.innerHTML !== panelChips) foot.innerHTML = panelChips;
   const timeEl = inner.querySelector(':scope > .bubble-time');
   for (const m of group) {
     const cell = inner.querySelector(`.msg-grid-item[data-mid="${m.id}"]`);
@@ -5362,9 +5370,9 @@ function mediaCaptionHtml(m, convo) {
 // ever; a multi-video panel shows its last one's number).
 // The panel's footer row: reactions on the whole panel + the gold number.
 // Your own panel: reactions left, number right; someone else's: mirrored.
-function videoFootHtml(n, m) {
-  if (!n) return '';
-  return `<div class="vpanel-foot"><div class="vpanel-chips">${m ? renderReactionChips(m) : ''}</div><div class="vid-no" data-tip="Video #${n} uploaded">${n}</div></div>`;
+function videoFootHtml(n, chipsHtml, chipMid) {
+  if (!n && !chipsHtml) return '';
+  return `<div class="vpanel-foot"><div class="vpanel-chips"${chipMid ? ` data-chip-mid="${chipMid}"` : ''}>${chipsHtml || ''}</div>${n ? `<div class="vid-no" data-tip="Video #${n} uploaded">${n}</div>` : ''}</div>`;
 }
 function vMediaSrc(m) { return `/api/chat/media/${m.driveFileId}` + (m.posterFileId ? `?p=${encodeURIComponent(m.posterFileId)}` : ''); }
 // Lee 2026-12-12: photos/videos one person sends back to back show as one
@@ -5843,8 +5851,8 @@ function renderBubble(m, convo) {
       ? `<div class="bubble media${m.text ? ' has-caption' : ''}">${senderLabel}${forwardedLabel}<img data-src="/api/chat/media/${m.driveFileId}"/>${mediaCaptionHtml(m, convo)}</div>`
       : `<div class="bubble media${m.text ? ' has-caption' : ''}">${senderLabel}${forwardedLabel}${replyQuote}<img data-src="/api/chat/media/${m.driveFileId}"/>${mediaCaptionHtml(m, convo)}</div>`;
   }
-  else if (m.type === 'video' && !m.driveFileId) content = `<div class="bubble media video-wrap${m.videoNo ? ' has-vno' : ''}">${senderLabel}${forwardedLabel}${replyQuote}${kataLabel}${videoProcessingHtml(m)}${mediaCaptionHtml(m, convo)}${videoFootHtml(m.videoNo, m)}</div>`;
-  else if (m.type === 'video') content = `<div class="bubble media video-wrap${m.videoNo ? ' has-vno' : ''}">${senderLabel}${forwardedLabel}${replyQuote}${kataLabel}${videoBoxHtml(m)}${mediaCaptionHtml(m, convo)}${videoFootHtml(m.videoNo, m)}</div>`;
+  else if (m.type === 'video' && !m.driveFileId) content = `<div class="bubble media video-wrap${m.videoNo ? ' has-vno' : ''}">${senderLabel}${forwardedLabel}${replyQuote}${kataLabel}${videoProcessingHtml(m)}${mediaCaptionHtml(m, convo)}${m.videoNo ? videoFootHtml(m.videoNo, renderReactionChips(m)) : ''}</div>`;
+  else if (m.type === 'video') content = `<div class="bubble media video-wrap${m.videoNo ? ' has-vno' : ''}">${senderLabel}${forwardedLabel}${replyQuote}${kataLabel}${videoBoxHtml(m)}${mediaCaptionHtml(m, convo)}${m.videoNo ? videoFootHtml(m.videoNo, renderReactionChips(m)) : ''}</div>`;
   else if (m.type === 'appointment') content = renderApptBubble(m, senderLabel, sender);
   else if (m.type === 'call') content = renderCallBubble(m, senderLabel);
   else if (m.type === 'groupcall') content = window.renderGroupCallCard ? renderGroupCallCard(m, senderLabel) : '';
@@ -5901,7 +5909,7 @@ function renderGridBubble(group, convo) {
   const vno = Math.max(0, ...group.map(m => m.videoNo || 0));
   return `<div class="bubble-row cluster-row ${mine ? 'mine' : ''}" data-mid="cl:${first.id}">
     <div>
-      <div class="bubble-wrap"><div class="bubble media cluster${vno ? ' has-vno' : ''}">${senderLabel}<div class="msg-grid msg-cluster ${n}" data-group-ids="${group.map(m => m.id).join(',')}">${cellsHtml}</div>${mediaCaptionHtml(last, convo)}${videoFootHtml(vno)}</div></div>
+      <div class="bubble-wrap"><div class="bubble media cluster${vno ? ' has-vno' : ''}">${senderLabel}<div class="msg-grid msg-cluster ${n}" data-group-ids="${group.map(m => m.id).join(',')}">${cellsHtml}</div>${mediaCaptionHtml(last, convo)}${videoFootHtml(vno, renderReactionChips(first, 'panel'), first.id)}</div></div>
       <div class="bubble-time" style="text-align:${mine ? 'right' : 'left'}">${time}${readReceiptTicksHtml(last, mine)}</div>
     </div>
   </div>`;
@@ -5975,12 +5983,16 @@ function renderCallBubble(m, senderLabel) {
   </div>`;
 }
 
-function renderReactionChips(m) {
-  if (!m.reactions || !m.reactions.length) return '';
+// mode: undefined = every reaction; 'video' = on that one video; 'panel' =
+// on the whole multi-video panel (Lee 2026-12-20, kept on its first message).
+function renderReactionChips(m, mode) {
+  const list = (m.reactions || []).filter(r => !mode || (mode === 'panel' ? r.panel : !r.panel));
+  if (!list.length) return '';
   const groups = {};
-  m.reactions.forEach(r => { (groups[r.emoji] = groups[r.emoji] || []).push(r.userId); });
+  list.forEach(r => { (groups[r.emoji] = groups[r.emoji] || []).push(r.userId); });
+  const pAttr = mode ? ` data-panel="${mode === 'panel' ? 1 : 0}"` : '';
   return '<div class="reaction-chips">' + Object.entries(groups).map(([emoji, uids]) =>
-    `<span class="reaction-chip${uids.includes(me.id) ? ' mine' : ''}" data-emoji="${emoji}">${emoji} ${uids.length}</span>`
+    `<span class="reaction-chip${uids.includes(me.id) ? ' mine' : ''}" data-emoji="${emoji}"${pAttr}>${emoji} ${uids.length}</span>`
   ).join('') + '</div>';
 }
 
@@ -5992,7 +6004,8 @@ function showReactorList(chipEl, m) {
   const emoji = chipEl.dataset.emoji;
   const convo = conversations.find(c => c.id === activeConvoId);
   const nameById = new Map((convo?.participants || []).map(p => [p.id, p.id === me.id ? 'You' : `${p.first} ${p.last}`]));
-  const names = (m.reactions || []).filter(r => r.emoji === emoji).map(r => nameById.get(r.userId) || 'Someone');
+  const pm = chipEl.dataset.panel;
+  const names = (m.reactions || []).filter(r => r.emoji === emoji && (pm == null || !!r.panel === (pm === '1'))).map(r => nameById.get(r.userId) || 'Someone');
   if (!names.length) return;
   const popup = document.getElementById('reactorListPopup');
   popup.innerHTML = `<div class="reactor-list-emoji">${emoji}</div>` +
@@ -6306,7 +6319,7 @@ function linkifyUrls(escapedText) {
       // list; toggling the reaction on top of it would be an unintended
       // side effect of what was meant as a "show me who" press.
       if (suppressNextChipClick) { suppressNextChipClick = false; return; }
-      sendReaction(chipMessageId(chip), chip.dataset.emoji);
+      sendReaction(chipMessageId(chip), chip.dataset.emoji, chip.dataset.panel === '1');
       return;
     }
     const deleteBtn = e.target.closest('.delete-btn, .appt-delete-btn');
@@ -6560,7 +6573,8 @@ function setupComposer() {
   // the paperclip's own "Take Photo" option, pending a rebuild, but
   // there's no reason to hide the entry point in the meantime.
   const isTouchDevice = window.matchMedia('(pointer: coarse)').matches;
-  if (isTouchDevice) cameraCaptureBtn.style.display = '';
+  // Desktop too (Lee 2026-12-20): webcam photo/video + upload, same menu as phones.
+  cameraCaptureBtn.style.display = '';
   // Camera -> Photo / Video / Upload pill.
   const cameraMenu = document.getElementById('cameraMenu');
   cameraCaptureBtn.onclick = (e) => { e.stopPropagation(); if (mkWhich) closeMediaKb(false); cameraMenu.classList.toggle('show'); };
@@ -6584,7 +6598,7 @@ function setupComposer() {
       reactingMessageId = null;
       emojiPanel.classList.remove('show');
       clearActionSelection(); // drops the row highlight the "+" left in place
-      sendReaction(mid, emoji);
+      sendReaction(mid, emoji, reactingPanel);
     } else {
       // At the cursor; on a phone with the emoji keyboard up the message box
       // stays unfocused so the phone keyboard doesn't pop over it.
@@ -8252,10 +8266,10 @@ async function submitNewTemplate() {
   loadTemplates(document.getElementById('templateSearchInput').value || '');
 }
 
-async function sendReaction(messageId, emoji) {
+async function sendReaction(messageId, emoji, panel) {
   if (!activeConvoId || !messageId) return;
   await fetch(`/api/chat/conversations/${activeConvoId}/messages/${messageId}/react`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ emoji })
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(panel ? { emoji, panel: true } : { emoji })
   });
   refreshThread(false);
 }
@@ -8278,6 +8292,8 @@ let moreMenuMessageId = null;
 // action bar (or the "⋯" submenu it hands off to) is for.
 let actionSelectedRow = null;
 let actionBarMessageId = null;
+let actionBarPanel = false; // opened on a multi-video panel itself, not one of its videos
+let reactingPanel = false;
 
 // "⋯" submenu — Report (anyone else's message) / Edit (your own text,
 // staff) / Delete (any non-appointment message, staff — moderating a
@@ -8461,6 +8477,7 @@ function threadRowForMessage(mid) {
 function openMsgActionBar(anchorEl, mid, positionEl, overModal) {
   const m = currentThreadMessages.find(x => x.id === mid);
   if (!m) return;
+  actionBarPanel = !!(positionEl && positionEl.classList && positionEl.classList.contains('msg-grid'));
   clearActionSelection();
   actionBarMessageId = mid;
   setActionSelectedRow(anchorEl);
@@ -8543,9 +8560,9 @@ function openMsgActionBar(anchorEl, mid, positionEl, overModal) {
 document.getElementById('mabEmojiRow').addEventListener('click', (e) => {
   const btn = e.target.closest('.mab-emoji');
   if (!btn) return;
-  const mid = actionBarMessageId;
+  const mid = actionBarMessageId, panel = actionBarPanel;
   clearActionSelection();
-  if (mid) { sendReaction(mid, btn.dataset.emoji); setTimeout(loadTopReactions, 1500); }
+  if (mid) { sendReaction(mid, btn.dataset.emoji, panel); setTimeout(loadTopReactions, 1500); }
 });
 // The quick-reaction bar shows the emoji THIS person uses most (Lee
 // 2026-12-12), most-used first; new accounts get the standard six.
@@ -9252,7 +9269,7 @@ function vnSort(list) { return list.sort((a, b) => (a.time == null) - (b.time ==
 function vrSyncChips() {
   const el = document.getElementById('vrChips');
   const m = videoReplyTargetId && vrMessages().find(x => x.id === videoReplyTargetId);
-  const html = m ? renderReactionChips(m) : '';
+  const html = m ? renderReactionChips(m, 'video') : '';
   if (el._html !== html) { el._html = html; el.innerHTML = html; }
 }
 (() => {
@@ -9295,7 +9312,8 @@ async function vrReact(emoji) {
   if (!r || !r.ok) return;
   const list = m.reactions || [];
   const i = list.findIndex(x => x.userId === me.id && x.emoji === emoji);
-  m.reactions = i >= 0 ? list.filter((_, k) => k !== i) : [...list.filter(x => x.userId !== me.id), { userId: me.id, emoji }];
+  const j = list.findIndex(x => x.userId === me.id && x.emoji === emoji && !x.panel);
+  m.reactions = j >= 0 ? list.filter((_, k) => k !== j) : [...list, { userId: me.id, emoji }];
   vrSyncChips();
   if (convoId === activeConvoId) refreshThread(false);
 }

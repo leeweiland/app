@@ -12347,15 +12347,18 @@ export async function handleChatRequest(req, res, url) {
       const reactMatch = sub.match(/^\/messages\/([^/]+)\/react$/);
       if (reactMatch && req.method === "POST") {
         const messageId = reactMatch[1];
-        const { emoji } = await readJsonBody(req);
+        const { emoji, panel: panelRaw } = await readJsonBody(req);
         if (!emoji) return sendJson(res, 400, { error: "emoji required" });
+        // panel: a reaction on a whole multi-video panel (Lee 2026-12-20) --
+        // kept on its first message, apart from that video's own reactions.
+        const panel = panelRaw === true;
         const msg = MessagesDB.getMessageById(messageId);
         if (!msg || msg.conversationId !== convoId) return sendJson(res, 404, { error: "Message not found" });
         msg.reactions = msg.reactions || [];
-        const idx = msg.reactions.findIndex(r => r.userId === user.id && r.emoji === emoji);
+        const idx = msg.reactions.findIndex(r => r.userId === user.id && r.emoji === emoji && !!r.panel === panel);
         const removing = idx >= 0;
         if (removing) msg.reactions.splice(idx, 1);
-        else msg.reactions.push({ userId: user.id, emoji });
+        else msg.reactions.push(panel ? { userId: user.id, emoji, panel: true } : { userId: user.id, emoji });
         MessagesDB.updateMessageFields(messageId, { reactions: msg.reactions });
         if (!removing) logActivity(user.id, "reaction_added", `Reacted ${emoji} to a message`, { conversationId: convoId, messageId });
         return sendJson(res, 200, { reactions: msg.reactions });

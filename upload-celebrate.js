@@ -145,7 +145,7 @@
     plus.style.left = (x + 96) + 'px'; plus.style.top = (figY - 24) + 'px';
     fx.appendChild(plus);
     document.body.appendChild(fx);
-    coinSound();
+    // No sound (Lee 2026-12-20: "turn off casino sound").
     coinBurst(fx, x, figY + 30, 14);
     const done = () => { clearTimeout(timer); fx.remove(); if (url) URL.revokeObjectURL(url); if (current === done) current = null; };
     const timer = setTimeout(done, 3000);
