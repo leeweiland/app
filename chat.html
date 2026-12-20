@@ -8563,6 +8563,18 @@ let vrHoldOpenedAt = 0;
 function vrOpenBarAt(x, y) {
   const point = { getBoundingClientRect: () => ({ left: x, right: x, top: y, bottom: y, width: 0, height: 0 }) };
   openMsgActionBar(threadRowForMessage(videoReplyTargetId), videoReplyTargetId, point, true);
+  // Sits at the bottom of the video, just above the play bar, centered on
+  // it (Lee 2026-12-20) -- not wherever the chat behind would put it.
+  const bar = document.getElementById('msgActionBar');
+  if (!bar.classList.contains('show')) return;
+  const st = document.getElementById('videoReplyStage').getBoundingClientRect();
+  const vc = document.querySelector('#videoReplyStage > .vc');
+  const vr = vc && vc.offsetParent ? vc.getBoundingClientRect() : null;
+  const floor = vr && vr.height ? vr.top : st.bottom - 8;
+  const w = bar.offsetWidth, h = bar.offsetHeight;
+  bar.style.maxHeight = '';
+  bar.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, st.left + (st.width - w) / 2)) + 'px';
+  bar.style.top = Math.max(8, floor - h - 8) + 'px';
 }
 // Press and hold (or right-click) on the expanded video opens the same action
 // bar, on top of it. Whatever a button opens sits on top too, so finishing or
