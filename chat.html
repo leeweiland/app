@@ -254,6 +254,27 @@
   .video-reply-box .pra-label { margin-bottom: 4px; }
   .video-reply-box .pra-btn { font-size: .74rem; padding: 6px 12px; }
   .vr-actions { display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
+  /* Coach feed (Lee 2026-12-20): the same panel edge to edge, a header on top. */
+  .vr-feed-head { display: none; align-items: center; gap: 6px; flex-shrink: 0; }
+  #videoReplyModal.feed-mode .vr-feed-head { display: flex; }
+  #videoReplyModal.feed-mode.modal-backdrop { padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+  #videoReplyModal.feed-mode .modal-box.video-reply-box { max-width: 100%; border-radius: 0; border: none; padding: 10px 12px max(12px, env(safe-area-inset-bottom)); gap: 8px; }
+  #videoReplyModal.feed-mode #videoReplyCancelBtn { display: none; }
+  .vr-feed-who { flex: 1; min-width: 0; }
+  .vr-feed-name { font-weight: 800; font-size: 1rem; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .vr-feed-meta { font-size: .74rem; line-height: 1.3; color: var(--pra-dim, #8a8a96); margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  @media (max-width: 480px) { .vr-feed-btn { width: 34px; height: 34px; } .vr-feed-head { gap: 5px; } }
+  .vr-feed-meta .vr-feed-coached { color: #3ddc84; font-weight: 700; }
+  .vr-feed-meta .vr-feed-kata { color: #d4af37; font-weight: 700; }
+  .vr-feed-btn { width: 38px; height: 38px; flex-shrink: 0; border-radius: 50%; border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.06); color: #fff; display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; }
+  .vr-feed-btn svg { width: 19px; height: 19px; display: block; }
+  .vr-feed-btn:hover:not(:disabled) { background: rgba(0,155,255,.25); border-color: #009bff; }
+  .vr-feed-btn:disabled { opacity: .3; cursor: default; }
+  .vr-feed-x { margin-left: 4px; }
+  @media (min-width: 900px) {
+    #videoReplyModal.feed-mode .modal-box.video-reply-box { padding: 14px 22px 18px; }
+    .vr-feed-name { font-size: 1.1rem; }
+  }
   /* Drawings added to this reply (Lee, 2026-11-26): listed under Cancel/
      Send like the timestamp notes; tall enough to see the first one whole,
      scroll for the rest. Sent with the reply on Send. */
@@ -1560,6 +1581,7 @@
             </button>
           </div>
           <div class="sidebar-actions">
+            <button class="icon-btn" id="coachFeedBtn" title="Student videos feed" style="display:none"><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="3" y="4.5" width="18" height="15" rx="3" stroke="#fff" stroke-width="1.6"/><path d="M10 9v6l5-3z" fill="#009bff" stroke="#009bff" stroke-width="1.2" stroke-linejoin="round"/></svg></button>
             <button class="icon-btn" id="bulkSelectBtn" title="Select chats/groups to message at once" style="display:none"><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="3.5" y="3.5" width="8" height="8" rx="1.5" stroke="#fff" stroke-width="1.6"/><path d="M5.5 7.5l1.5 1.5 2.5-3" stroke="#009bff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><rect x="12.5" y="12.5" width="8" height="8" rx="1.5" stroke="#fff" stroke-width="1.6"/><path d="M14.5 16.5l1.5 1.5 2.5-3" stroke="#009bff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
             <button class="icon-btn" id="newGroupBtn" title="New group" style="display:none"><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="9" cy="8" r="3" stroke="#fff" stroke-width="1.6"/><circle cx="16.5" cy="9.5" r="2.4" stroke="#009bff" stroke-width="1.5"/><path d="M3.5 19c.9-3.3 3-5 5.5-5s4.6 1.7 5.5 5" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/><path d="M14.5 14.3c2 .2 3.6 1.7 4.3 4.4" stroke="#009bff" stroke-width="1.5" stroke-linecap="round"/></svg></button>
           </div>
@@ -1931,6 +1953,16 @@
        renderBubble's m.videoNotes branch. -->
   <div class="modal-backdrop" id="videoReplyModal">
     <div class="pra-panel modal-box video-reply-box" style="text-align:left">
+      <!-- Coach feed header (Lee 2026-12-20): only in feed mode. Whose video,
+           when, which one of how many; up/down to the next student's video,
+           open their chat, X closes. -->
+      <div class="vr-feed-head" id="vrFeedHead">
+        <div class="vr-feed-who"><div class="vr-feed-name" id="vrFeedName"></div><div class="vr-feed-meta" id="vrFeedMeta"></div></div>
+        <button type="button" class="vr-feed-btn" id="vrFeedChatBtn" title="Open their chat"><svg viewBox="0 0 24 24" fill="none"><path d="M4 5.5h16a1 1 0 0 1 1 1V15a1 1 0 0 1-1 1H9l-4 3.5V16H4a1 1 0 0 1-1-1V6.5a1 1 0 0 1 1-1z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg></button>
+        <button type="button" class="vr-feed-btn" id="vrFeedPrevBtn" title="Newer video (↑)"><svg viewBox="0 0 24 24" fill="none"><path d="M6 15l6-6 6 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button type="button" class="vr-feed-btn" id="vrFeedNextBtn" title="Older video (↓)"><svg viewBox="0 0 24 24" fill="none"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button type="button" class="vr-feed-btn vr-feed-x" id="vrFeedCloseBtn" title="Close"><svg viewBox="0 0 24 24" fill="none"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+      </div>
       <!-- max-height (not just width:100%) matters specifically for a
            vertical/portrait clip — uncapped, a 9:16 video scaled to this
            modal's ~580px width renders 1000px+ tall, pushing the note
@@ -2937,6 +2969,7 @@ async function init() {
 
   if (isStaffMe()) {
     document.getElementById('bulkSelectBtn').style.display = '';
+    document.getElementById('coachFeedBtn').style.display = '';
     document.getElementById('newGroupBtn').style.display = '';
     document.getElementById('favoritesBtn').style.display = '';
     document.getElementById('mkPanel').classList.add('staff');
@@ -9200,6 +9233,12 @@ document.addEventListener('play', (e) => {
 }, true);
 
 let videoReplyTargetId = null;
+// Coach feed (Lee 2026-12-20): this same panel, full screen, stepping
+// through students' videos from every chat (newest first). While it's open
+// the panel works on the showing video's own chat, not the open thread.
+let vrFeed = null; // { items: [{ message, conversationId, convoName, sender, coached }], idx, nextBefore, loading }
+function vrConvoId() { return vrFeed ? (vrFeed.items[vrFeed.idx] || {}).conversationId : activeConvoId; }
+function vrMessages() { return vrFeed ? vrFeed.items.map(x => x.message) : currentThreadMessages; }
 // The running list in the expanded panel: timestamped notes and drawings
 // ({ time, text, strokes?, thumb?, ar? }), sorted by time, untimed last.
 let vrItems = [];
@@ -9212,7 +9251,7 @@ function vnSort(list) { return list.sort((a, b) => (a.time == null) - (b.time ==
 // the chat: tap one to add / take back yours, hold it to see who reacted.
 function vrSyncChips() {
   const el = document.getElementById('vrChips');
-  const m = videoReplyTargetId && currentThreadMessages.find(x => x.id === videoReplyTargetId);
+  const m = videoReplyTargetId && vrMessages().find(x => x.id === videoReplyTargetId);
   const html = m ? renderReactionChips(m) : '';
   if (el._html !== html) { el._html = html; el.innerHTML = html; }
 }
@@ -9220,7 +9259,7 @@ function vrSyncChips() {
   const el = document.getElementById('vrChips');
   let timer = null, held = false;
   const who = (chip) => {
-    const m = currentThreadMessages.find(x => x.id === videoReplyTargetId);
+    const m = vrMessages().find(x => x.id === videoReplyTargetId);
     if (m) showReactorList(chip, m);
   };
   const stop = () => { clearTimeout(timer); timer = null; };
@@ -9241,15 +9280,32 @@ function vrSyncChips() {
     if (!chip) return;
     if (held) { held = false; return; }
     hideReactorList();
-    sendReaction(videoReplyTargetId, chip.dataset.emoji);
+    vrReact(chip.dataset.emoji);
   });
 })();
+// A reaction from the panel: in the feed it goes to that video's own chat.
+async function vrReact(emoji) {
+  if (!vrFeed) return sendReaction(videoReplyTargetId, emoji);
+  const m = vrMessages().find(x => x.id === videoReplyTargetId);
+  const convoId = vrConvoId();
+  if (!m || !convoId) return;
+  const r = await fetch(`/api/chat/conversations/${convoId}/messages/${m.id}/react`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ emoji }),
+  }).catch(() => null);
+  if (!r || !r.ok) return;
+  const list = m.reactions || [];
+  const i = list.findIndex(x => x.userId === me.id && x.emoji === emoji);
+  m.reactions = i >= 0 ? list.filter((_, k) => k !== i) : [...list.filter(x => x.userId !== me.id), { userId: me.id, emoji }];
+  vrSyncChips();
+  if (convoId === activeConvoId) refreshThread(false);
+}
 function startVideoReply(mid) {
-  const m = currentThreadMessages.find(x => x.id === mid);
+  const msgs = vrMessages();
+  const m = msgs.find(x => x.id === mid);
   if (!m) return;
   const notesMsg = m.videoNotes?.length ? m : null;
   // A notes unit or a plain reply opens the video it replied to.
-  const target = m.type === 'video' && !notesMsg ? m : (m.replyToId ? currentThreadMessages.find(x => x.id === m.replyToId) : null);
+  const target = m.type === 'video' && !notesMsg ? m : (m.replyToId ? msgs.find(x => x.id === m.replyToId) : null);
   if (!target || target.type !== 'video') return;
   videoReplyTargetId = target.id;
   vrItems = notesMsg ? vnSort(notesMsg.videoNotes.map(n => ({ ...n }))) : [];
@@ -9260,7 +9316,7 @@ function startVideoReply(mid) {
   vnHideDrawing(player);
   // Pick up where the inline bubble was, and silence every other video on
   // the page (it kept playing behind the panel).
-  const inline = document.querySelector(`#threadBody .bubble-row[data-mid="${CSS.escape(mid)}"] video`);
+  const inline = vrFeed ? null : document.querySelector(`#threadBody .bubble-row[data-mid="${CSS.escape(mid)}"] video`);
   const resumeAt = inline && inline.currentTime > 0.6 ? inline.currentTime : 0;
   document.querySelectorAll('video').forEach(v => { if (v !== player) { try { v.pause(); } catch {} } });
   // Poster = the clip's own preview frame (when the server made one), so
@@ -9295,7 +9351,7 @@ function startVideoReply(mid) {
   // times to accidental closes). The phone's back button / edge swipe just
   // stays put.
   document.getElementById('videoReplyModal').classList.add('show');
-  const keepOpen = () => { PRABack.push('modal:videoReplyModal', keepOpen); vrHint('Tap Cancel to close'); };
+  const keepOpen = () => { PRABack.push('modal:videoReplyModal', keepOpen); vrHint(vrFeed ? 'Tap X to close' : 'Tap Cancel to close'); };
   PRABack.push('modal:videoReplyModal', keepOpen);
 }
 
@@ -9348,7 +9404,7 @@ function addVideoReplyNote() {
 
 document.getElementById('videoReplyAddBtn').onclick = addVideoReplyNote;
 document.getElementById('videoReplyStarBtn').onclick = () => {
-  const m = currentThreadMessages.find(x => x.id === videoReplyTargetId);
+  const m = vrMessages().find(x => x.id === videoReplyTargetId);
   if (!m) return;
   if (vrInkGuard()) return;
   stopVideoMarkup();
@@ -9391,6 +9447,139 @@ document.getElementById('videoReplyCancelBtn').onclick = () => {
 };
 // Clicking outside the box no longer closes it -- only Cancel does
 // (Lee 2026-12-10).
+
+// ── Coach feed (Lee 2026-12-20) ─────────────────────────────────────────
+// The play button by multi-select: students' videos from every chat,
+// newest first, in this panel full screen -- note, timestamp, draw, send,
+// then up/down (buttons, arrow keys, or a swipe on the video) to the next
+// student's video without leaving. X closes. Sending keeps you on the video.
+function vrUnsent() {
+  return vrDirty && vrItems.length > 0 || !!document.getElementById('videoReplyNoteInput').value.trim() || vrHasInk();
+}
+async function vrFeedLeaveOk() {
+  if (!vrUnsent()) return true;
+  return !!(await confirmDialog('Your notes on this video haven\'t been sent. Leave it anyway?', 'Leave'));
+}
+async function vrFeedLoadMore() {
+  if (!vrFeed || vrFeed.loading || vrFeed.nextBefore === null) return;
+  vrFeed.loading = true;
+  try {
+    const q = vrFeed.nextBefore ? '&before=' + encodeURIComponent(vrFeed.nextBefore) : '';
+    const r = await fetch('/api/chat/coach-feed?limit=20' + q, { cache: 'no-store' });
+    const d = r.ok ? await r.json() : null;
+    if (d && vrFeed) {
+      const have = new Set(vrFeed.items.map(x => x.message.id));
+      vrFeed.items.push(...(d.items || []).filter(x => !have.has(x.message.id)));
+      vrFeed.nextBefore = d.nextBefore || null;
+    }
+  } catch {} finally { if (vrFeed) vrFeed.loading = false; }
+  vrFeedRenderHead();
+}
+function vrFeedRenderHead() {
+  if (!vrFeed) return;
+  const it = vrFeed.items[vrFeed.idx];
+  const name = it ? `${it.sender.first} ${it.sender.last}`.trim() : '';
+  document.getElementById('vrFeedName').textContent = name || 'Student videos';
+  const meta = [];
+  if (it) {
+    const d = new Date(it.message.createdAt);
+    const sameDay = d.toDateString() === new Date().toDateString();
+    meta.push(escapeHtml(sameDay ? d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ', ' + d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })));
+    if (it.message.kata) meta.push('<span class="vr-feed-kata">Kata Level Test</span>');
+    if (it.coached) meta.push('<span class="vr-feed-coached">Coached</span>');
+    meta.push(`${vrFeed.idx + 1} of ${vrFeed.items.length}${vrFeed.nextBefore !== null ? '+' : ''}`);
+  }
+  document.getElementById('vrFeedMeta').innerHTML = meta.join(' · ');
+  document.getElementById('vrFeedPrevBtn').disabled = vrFeed.idx <= 0;
+  document.getElementById('vrFeedNextBtn').disabled = vrFeed.idx >= vrFeed.items.length - 1 && vrFeed.nextBefore === null;
+}
+function vrFeedShow(idx) {
+  if (!vrFeed || !vrFeed.items[idx]) return;
+  vrFeed.idx = idx;
+  startVideoReply(vrFeed.items[idx].message.id);
+  vrFeedRenderHead();
+  if (vrFeed.items.length - idx <= 4) vrFeedLoadMore();
+  // Warm up the next clip's preview frame.
+  const nx = vrFeed.items[idx + 1];
+  if (nx && nx.message.posterFileId) { const im = new Image(); im.src = `/api/chat/media/${nx.message.posterFileId}`; }
+}
+async function vrFeedGo(delta) {
+  if (!vrFeed || vrFeed.nav) return;
+  const to = vrFeed.idx + delta;
+  if (to < 0) return;
+  vrFeed.nav = true;
+  try {
+    if (!(await vrFeedLeaveOk())) return;
+    if (to >= vrFeed.items.length) { await vrFeedLoadMore(); if (to >= vrFeed.items.length) { vrHint('No more videos'); return; } }
+    vrFeedShow(to);
+  } finally { if (vrFeed) vrFeed.nav = false; }
+}
+function vrFeedMarkSent() {
+  if (!vrFeed) return;
+  const it = vrFeed.items[vrFeed.idx];
+  if (it) it.coached = true;
+  vrFeedRenderHead();
+  vrHint('Sent to ' + (it ? it.sender.first : 'them') + ' ✓');
+  const btn = document.getElementById('videoReplySendBtn');
+  btn.disabled = false;
+  vrSyncSendBtn();
+}
+function vrFeedEnd() {
+  stopVideoMarkup();
+  const player = document.getElementById('videoReplyPlayer');
+  player.pause();
+  vnHideDrawing(player);
+  closeModal('videoReplyModal');
+  document.getElementById('videoReplyModal').classList.remove('feed-mode');
+  vrFeed = null;
+}
+async function openCoachFeed() {
+  if (!isStaffMe()) return;
+  if (videoReplyOpen()) return;
+  vrFeed = { items: [], idx: 0, nextBefore: undefined, loading: false };
+  const modal = document.getElementById('videoReplyModal');
+  modal.classList.add('feed-mode');
+  await vrFeedLoadMore();
+  if (!vrFeed) return;
+  if (!vrFeed.items.length) { modal.classList.remove('feed-mode'); vrFeed = null; alertDialog('No student videos yet.'); return; }
+  vrFeedShow(0);
+}
+document.getElementById('coachFeedBtn').onclick = openCoachFeed;
+document.getElementById('vrFeedPrevBtn').onclick = () => vrFeedGo(-1);
+document.getElementById('vrFeedNextBtn').onclick = () => vrFeedGo(1);
+document.getElementById('vrFeedCloseBtn').onclick = async () => { if (await vrFeedLeaveOk()) vrFeedEnd(); };
+document.getElementById('vrFeedChatBtn').onclick = async () => {
+  const it = vrFeed && vrFeed.items[vrFeed.idx];
+  if (!it || !(await vrFeedLeaveOk())) return;
+  vrFeedEnd();
+  openConvo(it.conversationId);
+};
+// Arrow keys / j k step through the feed (not while typing a note).
+document.addEventListener('keydown', (e) => {
+  if (!vrFeed || !videoReplyOpen() || e.metaKey || e.ctrlKey || e.altKey) return;
+  const t = e.target;
+  if (t && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' || t.isContentEditable)) return;
+  if (document.querySelector('.modal-backdrop.show:not(#videoReplyModal)')) return;
+  if (e.key === 'ArrowDown' || e.key === 'j') { e.preventDefault(); vrFeedGo(1); }
+  else if (e.key === 'ArrowUp' || e.key === 'k') { e.preventDefault(); vrFeedGo(-1); }
+});
+// A quick one-finger swipe up/down on the video (not drawing or zoomed in).
+(() => {
+  const stage = document.getElementById('videoReplyStage');
+  let sx = 0, sy = 0, st = 0, ok = false;
+  stage.addEventListener('touchstart', (e) => {
+    ok = !!vrFeed && e.touches.length === 1 && !stage.classList.contains('drawing') && !stage.classList.contains('zoomed') && !e.target.closest('.vc, .vr-topbar, .vr-drawbar, .cell-chips, .v-sound');
+    if (!ok) return;
+    sx = e.touches[0].clientX; sy = e.touches[0].clientY; st = Date.now();
+  }, { passive: true });
+  stage.addEventListener('touchmove', (e) => { if (ok && e.touches.length > 1) ok = false; }, { passive: true });
+  stage.addEventListener('touchend', (e) => {
+    if (!ok) return;
+    ok = false;
+    const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+    if (Date.now() - st < 700 && Math.abs(dy) > 70 && Math.abs(dy) > Math.abs(dx) * 2) vrFeedGo(dy < 0 ? 1 : -1);
+  }, { passive: true });
+})();
 
 // ── Coaching marks on a video frame (Lee, 2026-11-26; tools 2026-12-10) ──
 // Pen -> the video pauses and a canvas covers the player; drag to draw.
@@ -9854,11 +10043,12 @@ function vrAddDrawing(text) {
     if (!(stage.classList.contains('drawing') && vrHasInk())) { await vrSendAll(); return; }
     const snap = vrSnapshot();
     const b = snap && await snap.blob;
-    if (!b || !window.PRAUploads || !activeConvoId) { vrHint('Could not make the picture, try again'); return; }
+    if (!b || !window.PRAUploads || !vrConvoId()) { vrHint('Could not make the picture, try again'); return; }
     const input = document.getElementById('videoReplyNoteInput');
     const caption = input.value.trim();
     input.value = '';
-    window.PRAUploads.enqueue(activeConvoId, [vrDrawingFile(b, snap.item.time)], { caption, replyToId: videoReplyTargetId });
+    window.PRAUploads.enqueue(vrConvoId(), [vrDrawingFile(b, snap.item.time)], { caption, replyToId: videoReplyTargetId });
+    vrFeedMarkSent();
     vrSyncSendBtn();
     vrHint('Sent · keep drawing');
   };
@@ -9988,7 +10178,7 @@ async function vrSendAll() {
       const snap = vrSnapshot();
       const b = snap && await Promise.race([snap.blob, new Promise(r => setTimeout(() => r(null), 4000))]);
       if (b) {
-        window.PRAUploads.enqueue(activeConvoId, [vrDrawingFile(b, snap.item.time)], { caption: text, replyToId: videoReplyTargetId });
+        window.PRAUploads.enqueue(vrConvoId(), [vrDrawingFile(b, snap.item.time)], { caption: text, replyToId: videoReplyTargetId });
         input.value = '';
         vrItems = []; vrDirty = false;
         renderVideoReplyNotes();
@@ -9996,7 +10186,7 @@ async function vrSendAll() {
         const pl = vrPlayerEl();
         pl.pause();
         vnHideDrawing(pl);
-        closeModal('videoReplyModal');
+        if (vrFeed) { vrFeedMarkSent(); vrSyncSendBtn(); } else closeModal('videoReplyModal');
         return;
       }
     }
@@ -10029,7 +10219,8 @@ async function sendVideoReply() {
     const pl = document.getElementById('videoReplyPlayer');
     pl.pause();
     vnHideDrawing(pl);
-    closeModal('videoReplyModal');
+    // In the feed the panel stays open on this video (next one is a tap away).
+    if (vrFeed) vrFeedMarkSent(); else closeModal('videoReplyModal');
   };
   const plainReply = !draws.length && texts.every(n => n.time == null);
   btn.disabled = true;
@@ -10037,14 +10228,15 @@ async function sendVideoReply() {
   // Plain-text version for push notifications, the sidebar and search.
   const text = plainReply ? texts.map(n => n.text).join('\n')
     : notes.map(n => n.strokes ? `[${formatVideoTime(n.time)}] Drawing${n.text ? ': ' + n.text : ''}` : n.time == null ? n.text : `[${formatVideoTime(n.time)}] ${n.text}`).join('\n');
-  const r = await fetch('/api/chat/conversations/' + activeConvoId + '/messages', {
+  const sentTo = vrConvoId();
+  const r = await fetch('/api/chat/conversations/' + sentTo + '/messages', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(plainReply ? { text, replyToId: videoReplyTargetId } : { text, replyToId: videoReplyTargetId, videoNotes: notes }),
   }).catch(() => null);
   if (!r || !r.ok) { status.textContent = 'Could not send — try again.'; btn.disabled = false; return; }
   status.textContent = '';
   done();
-  refreshThread(true);
+  if (sentTo === activeConvoId) refreshThread(true);
 }
 
 let forwardMessageId = null;

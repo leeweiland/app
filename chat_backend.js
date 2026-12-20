@@ -11097,6 +11097,43 @@ export async function handleChatRequest(req, res, url) {
     // across everyone: distinct days Fuel was tracked, physique photos,
     // moves (videos uploaded), steps logged, hearts, katas.
     // Rank 1/2/3 = gold/silver/bronze on the client. Cached 5 minutes.
+    // Coach feed (Lee 2026-12-20): students' videos from every chat this
+    // coach is in, newest first, for coaching one after another in the
+    // full-screen video panel. coached = a coach already replied to it.
+    if (p === "/api/chat/coach-feed" && req.method === "GET") {
+      if (!isStaff(user)) return sendJson(res, 403, { error: "Staff only" });
+      const limit = Math.min(50, Math.max(1, Number(url.searchParams.get("limit")) || 20));
+      let before = url.searchParams.get("before") || new Date(Date.now() + 60000).toISOString();
+      const users = readJson(USERS_FILE, []);
+      const usersById = new Map(users.map(u => [u.id, u]));
+      const convosById = new Map(readJson(CONVOS_FILE, []).filter(c => (c.participantIds || []).includes(user.id)).map(c => [c.id, c]));
+      const katas = readJson(KATAS_FILE, {});
+      const out = [];
+      let scanned = 0, done = false;
+      while (out.length < limit && scanned < 3000) {
+        const batch = MessagesDB.getRecentVideos(before, 200);
+        if (!batch.length) { done = true; break; }
+        scanned += batch.length;
+        before = batch[batch.length - 1].createdAt;
+        for (const m of batch) {
+          const sender = usersById.get(m.senderId), convo = convosById.get(m.conversationId);
+          if (!sender || !convo || isStaff(sender) || m.videoNotes?.length) continue;
+          out.push({ m, sender, convo });
+          if (out.length >= limit) { before = m.createdAt; break; }
+        }
+        if (batch.length < 200 && out.length < limit) { done = true; break; }
+      }
+      const replies = MessagesDB.getRepliesTo(out.map(x => x.m.id));
+      const coached = new Set(replies.filter(r => { const u = usersById.get(r.senderId); return u && isStaff(u); }).map(r => r.replyToId));
+      const items = out.map(({ m, sender, convo }) => ({
+        message: katas[m.id] ? { ...m, kata: true } : m,
+        conversationId: convo.id,
+        convoName: convo.name || "",
+        sender: { id: sender.id, first: sender.first || "", last: sender.last || "", role: sender.role || "" },
+        coached: coached.has(m.id),
+      }));
+      return sendJson(res, 200, { items, nextBefore: done && out.length < limit ? null : before });
+    }
     if (p === "/api/chat/badges" && req.method === "GET") {
       if (!badgesCache || Date.now() - badgesCache.at > 5 * 60 * 1000) badgesCache = { at: Date.now(), data: computeBadges() };
       return sendJson(res, 200, rankBadgesFor(user, badgesCache.data));

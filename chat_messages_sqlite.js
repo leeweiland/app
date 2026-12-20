@@ -431,6 +431,16 @@ export function getTopReactions(userId, limit = 6) {
 
 // Lee 2026-12-20: the gold number on a student's video panel -- their Nth
 // video ever (every chat, oldest first; videos that failed to upload don't count).
+// Coach feed (Lee 2026-12-20): finished videos, newest first, before a time.
+db.exec("CREATE INDEX IF NOT EXISTS idx_messages_type_created ON messages(type, createdAt)");
+export function getRecentVideos(beforeISO, limit) {
+  return db.prepare("SELECT * FROM messages WHERE type = 'video' AND driveFileId IS NOT NULL AND createdAt < ? ORDER BY createdAt DESC LIMIT ?").all(beforeISO, limit).map(rowToMessage);
+}
+// Who replied to which of these messages: [{ replyToId, senderId }].
+export function getRepliesTo(ids) {
+  if (!ids.length) return [];
+  return db.prepare(`SELECT replyToId, senderId FROM messages WHERE replyToId IN (${ids.map(() => "?").join(",")})`).all(...ids);
+}
 export function getVideoOrdinals(senderId) {
   const out = new Map();
   db.prepare("SELECT id FROM messages WHERE type = 'video' AND senderId = ? AND (driveFileId IS NOT NULL OR text IS NULL) ORDER BY seq").all(senderId).forEach((r, i) => out.set(r.id, i + 1));
