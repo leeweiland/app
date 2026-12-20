@@ -320,6 +320,7 @@
     const now = Date.now();
     const newId = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
     const batchId = newId(); // this send's files show together as one panel
+    const ids = [];
     Array.from(files).forEach((f, i) => {
       const j = {
         id: (crypto.randomUUID ? crypto.randomUUID() : String(now) + Math.random().toString(16).slice(2)),
@@ -329,6 +330,7 @@
         caption: i === files.length - 1 ? (opts.caption || undefined) : undefined, createdAt: now + i,
       };
       jobs.set(j.id, j);
+      ids.push(j.id);
       save(j);
     });
     reattach();
@@ -337,7 +339,14 @@
     // One celebration per send -- a single clip or a multi-video pick (Lee
     // 2026-12-20). Everyone, staff included; photos and drawings don't trigger it.
     const vids = Array.from(files).filter(f => typeOf(f).startsWith('video/'));
-    if (vids.length && window.PRAUploadCelebrate) { try { window.PRAUploadCelebrate.show(vids); } catch (e) { console.warn('[uploads] celebration', e); } }
+    // Played right on the "Sending…" bubble at the bottom of the chat (Lee
+    // 2026-12-20), once the thread has scrolled down to it.
+    if (vids.length && window.PRAUploadCelebrate) {
+      setTimeout(() => {
+        const row = ids.map(id => rows.get(id)).filter(r => r && r.isConnected).pop();
+        try { window.PRAUploadCelebrate.show(vids, row && row.querySelector('.bubble')); } catch (e) { console.warn('[uploads] celebration', e); }
+      }, 120);
+    }
   }
 
   // Anything left from last time (app closed mid-send) carries on.

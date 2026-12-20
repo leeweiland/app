@@ -119,18 +119,38 @@
   }
 
   let current = null;
-  // files: the videos just sent (File/Blob). The first one's first frame is shown.
-  function show(files) {
+  // files: the videos just sent (File/Blob). anchor: the "Sending…" bubble in
+  // the chat -- the move and coins play right on it (Lee 2026-12-20). Without
+  // one (chat not on screen) a panel with the first frame shows mid-screen.
+  function show(files, anchor) {
     const vids = Array.from(files || []).filter(Boolean);
     if (!vids.length) return;
     if (current) current();
     const W = window.innerWidth, H = window.innerHeight;
-    const x = W / 2, y = H * 0.5;
+    const vidCount = vids.length;
     const fx = document.createElement('div'); fx.className = 'puc-fx';
+    const ar = anchor && anchor.isConnected ? anchor.getBoundingClientRect() : null;
+    if (ar && ar.width && ar.bottom > 0 && ar.top < H) {
+      const x = Math.min(W - 80, Math.max(80, ar.left + ar.width / 2));
+      const y = Math.min(H - 80, Math.max(90, ar.top + Math.min(ar.height, 260) / 2));
+      const fig = document.createElement('div'); fig.className = 'puc-fig';
+      fig.style.left = x + 'px'; fig.style.top = y + 'px';
+      fig.innerHTML = `<img src="${FIG_SRC(nextFigure())}&t=${Date.now()}" alt="">`;
+      fx.appendChild(fig);
+      const plus = document.createElement('div'); plus.className = 'puc-plus'; plus.textContent = '+' + vidCount;
+      plus.style.left = Math.min(W - 30, x + 80) + 'px'; plus.style.top = Math.max(10, y - 90) + 'px';
+      fx.appendChild(plus);
+      document.body.appendChild(fx);
+      coinBurst(fx, x, y, 14);
+      const done = () => { clearTimeout(timer); fx.remove(); if (current === done) current = null; };
+      const timer = setTimeout(done, 3000);
+      current = done;
+      return;
+    }
+    const x = W / 2, y = H * 0.5;
     const card = document.createElement('div'); card.className = 'puc-card';
     card.style.top = (y + 40) + 'px';
     const url = vids[0] instanceof Blob ? URL.createObjectURL(vids[0]) : null;
-    const vidCount = vids.length;
     card.innerHTML = `<div class="puc-thumb">${url ? `<video src="${url}#t=0.1" muted playsinline preload="auto"></video>` : ''}<div class="puc-spin"></div>${vidCount > 1 ? `<div class="puc-count">${vidCount} videos</div>` : ''}</div>`;
     const v = card.querySelector('video');
     if (v) { v.muted = true; v.addEventListener('loadeddata', () => { try { v.pause(); } catch {} }); v.addEventListener('error', () => v.remove()); }
@@ -153,7 +173,7 @@
   }
 
   // Console preview: a gray placeholder panel (no file needed).
-  function preview(n = 1) { show(Array.from({ length: n }, () => ({}))); }
+  function preview(n = 1, anchor) { show(Array.from({ length: n }, () => ({})), anchor); }
 
   window.PRAUploadCelebrate = { show, preview };
 })();
