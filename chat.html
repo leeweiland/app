@@ -958,6 +958,15 @@
   #bulkLinkPreview:empty { display: none; }
   #bulkLinkPreview { margin-bottom: 8px; }
   #bulkLinkPreview .link-card { margin-top: 0; }
+  /* Message box: a slim one-line strip, not the full card, so it never eats
+     the typing box (Lee, 2026-12-21). Sent bubbles keep the full card. */
+  .composer-link-preview .link-card, #bulkLinkPreview .link-card { display: flex; align-items: center; width: 100%; max-width: 420px; height: 44px; }
+  .composer-link-preview .link-card-img, #bulkLinkPreview .link-card-img { flex: 0 0 78px; width: 78px; height: 44px; aspect-ratio: auto; }
+  .composer-link-preview .yt-card-play, #bulkLinkPreview .yt-card-play { transform: translate(-50%, -50%) scale(.55); }
+  .composer-link-preview .link-card-meta, #bulkLinkPreview .link-card-meta { min-width: 0; flex: 1; padding: 0 10px; }
+  .composer-link-preview .link-card-site, #bulkLinkPreview .link-card-site { margin-bottom: 1px; }
+  .composer-link-preview .link-card-title, #bulkLinkPreview .link-card-title { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .8rem; }
+  .composer-link-preview .link-card-desc, #bulkLinkPreview .link-card-desc { display: none; }
   .yt-card { position: relative; display: block; margin-top: 8px; width: 260px; max-width: 100%; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; background: #000; }
   .yt-card img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .yt-card-play { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 52px; height: 36px; border-radius: 10px; background: rgba(255,0,0,.9); display: flex; align-items: center; justify-content: center; }
