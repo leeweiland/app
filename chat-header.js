@@ -16,6 +16,36 @@
   (document.head || document.documentElement).appendChild(s);
 })();
 
+// ── Quiz / homework links open IN the app (Lee, 2026-12-21) ──────────────
+// A saved protocol page (10 move quizzes, week-1 homework...) linked from a
+// chat bubble, link card, protocol text or button opens as a protocol on the
+// Protocol page (training-protocol.html?page=<slug>), not the phone's browser.
+// Covers go.pacificrimathletics.com/quiz|quiz2|homework|homework2|homework3,
+// any CRM /p/<slug>, and the website's /online-enrolled?s=<slug>.
+window.PRASavedPageSlug = function (href) {
+  let u; try { u = new URL(String(href || '').replace(/&amp;/g, '&'), location.href); } catch { return null; }
+  const host = u.hostname.toLowerCase(), path = u.pathname.toLowerCase().replace(/\/+$/, '');
+  const SHORT = { '/quiz': '10-move-quiz', '/quiz2': '10-move-quiz-2', '/homework': 'week-1-homework', '/homework2': 'week-1-homework-level-2', '/homework3': 'week-1-homework-level-3' };
+  if (/^go\.pacificrimathletics\.com$/.test(host) && SHORT[path]) return SHORT[path];
+  const p = /^\/p\/([a-z0-9-]{1,80})$/.exec(path);
+  if (p && (/(^|\.)pacificrimathletics\.com$/.test(host) || /^crm-app-production[\w-]*\.up\.railway\.app$/.test(host))) return p[1];
+  if (/^(www\.)?pacificrimathletics\.com$/.test(host) && path === '/online-enrolled') {
+    const s = String(u.searchParams.get('s') || '').toLowerCase();
+    if (/^[a-z0-9-]{1,80}$/.test(s)) return s;
+  }
+  return null;
+};
+document.addEventListener('click', (e) => {
+  if (e.defaultPrevented || e.button > 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
+  const a = e.target && e.target.closest && e.target.closest('a[href]');
+  if (!a || a.closest('[contenteditable="true"]')) return;
+  const slug = window.PRASavedPageSlug(a.getAttribute('href'));
+  if (!slug) return;
+  e.preventDefault();
+  e.stopPropagation();
+  location.href = '/chat-app/training-protocol.html?page=' + encodeURIComponent(slug);
+}, true);
+
 // ── Back button (Android hardware/gesture back) ──────────────────────────
 // The native app's back button walks the WebView's history and exits the app
 // when there's none -- so popups/threads that only toggled a class never gave

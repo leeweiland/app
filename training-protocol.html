@@ -808,7 +808,10 @@
 
 <script>
 const params = new URLSearchParams(location.search);
-const targetUserId = params.get('userId');
+// ?page=<slug>: a quiz / homework link tapped inside the app (chat-header.js)
+// opens here, on the person's own Protocol page, as a protocol.
+const pageSlug = (params.get('page') || '').trim().toLowerCase();
+let targetUserId = params.get('userId');
 const sourceConvoId = params.get('convo');
 let me = null, canEdit = false, steps = [], protocolName = '';
 // Which saved template (if any) this protocol was saved-as/loaded-from --
@@ -1097,7 +1100,9 @@ async function showProgramView(opt = {}) {
   const previewId = opt.templateId || (programPreviewTemplateId && canEdit ? programPreviewTemplateId : null);
   const preview = !!previewId;
   const wanted = params.get('program') || enrolledPrograms[0]?.templateId || '';
-  const url = preview
+  const url = opt.page
+    ? '/api/chat/protocol-program/page/' + encodeURIComponent(opt.page)
+    : preview
     ? '/api/chat/protocol-program/template/' + encodeURIComponent(previewId)
     : '/api/chat/protocol-program/' + encodeURIComponent(targetUserId) + (wanted ? '?templateId=' + encodeURIComponent(wanted) : '');
   const useDraft = preview && tplDirty && builderMode === 'tpl' && editingTemplate?.id === previewId;
@@ -1108,12 +1113,13 @@ async function showProgramView(opt = {}) {
   if (!r || !r.ok) { box.innerHTML = `<div class="pra-muted" style="text-align:center;padding:40px 0">${escapeHtml(data.error || 'Could not load this program.')}</div>`; return; }
   if (viewMode !== 'program') return;
   const pr = data.program;
+  if (opt.page) { const b = document.getElementById('programViewBtn'); b.textContent = String((pr.settings && pr.settings.displayTitle) || pr.name || 'Protocol').replace(/^Powerbatics\s+/i, ''); }
   programSteps = [...pr.sections.flatMap(x => x.steps), ...pr.days.flatMap(x => x.steps)];
   currentProgramTemplateId = pr.templateId;
   const isSelf = me && me.id === targetUserId;
   PRAProgram.render(box, data, {
     preview,
-    canAsk: isSelf && !canEdit,
+    canAsk: isSelf && !canEdit && !opt.page,
     observeVideo: (v) => { stepVideoLazyObserver.observe(v); reportVideoError(v); },
     onAsk: (id) => openAskQuestionModal(id),
     onOpenChat: isSelf && !preview ? openGroupChat : null,
@@ -1168,6 +1174,7 @@ async function init() {
   const meRes = await fetch('/api/auth/me');
   if (!meRes.ok) { location.href = '/chat-app/login.html?next=' + encodeURIComponent(location.pathname + location.search); return; }
   me = (await meRes.json()).user;
+  if (!targetUserId && pageSlug) targetUserId = me.id;
 
   if (!targetUserId) { document.getElementById('clientName').textContent = 'No client specified.'; return; }
 
@@ -1250,7 +1257,12 @@ async function init() {
     b.style.display = '';
     b.textContent = String(enrolledPrograms[0].name || 'Program').replace(/^Powerbatics\s+/i, '');
     b.onclick = () => showProgramView();
-    if (params.get('program') || params.get('view') === 'program' || !steps.length || me.role === 'trainee') await showProgramView();
+    if (!pageSlug && (params.get('program') || params.get('view') === 'program' || !steps.length || me.role === 'trainee')) await showProgramView();
+  }
+  if (pageSlug) {
+    const b = document.getElementById('programViewBtn');
+    b.style.display = ''; b.textContent = 'Protocol'; b.onclick = () => showProgramView({ page: pageSlug });
+    await showProgramView({ page: pageSlug });
   }
   if (me.role === 'trainee') document.getElementById('backBtn').textContent = 'Group Chat';
   // Coach/admin on a student's protocol, flow or katas: "Chat With <Name>".

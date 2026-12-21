@@ -8647,7 +8647,7 @@ export async function handleChatRequest(req, res, url) {
       const allowed = p === "/api/chat/conversations" || p.startsWith("/api/chat/conversations/")
         || p === "/api/chat/contacts" || p.startsWith("/api/chat/me/") || p.startsWith("/api/chat/quickstart")
         || p === `/api/chat/training-protocol/${own}` || p === "/api/chat/training-protocol/video-error"
-        || p === `/api/chat/protocol-program/${own}`
+        || p === `/api/chat/protocol-program/${own}` || p.startsWith("/api/chat/protocol-program/page/")
         || p.startsWith("/api/chat/profile/")
         || ["/api/chat/push-subscribe", "/api/chat/push-subscribe-native", "/api/chat/push-voip", "/api/chat/vapid-public-key", "/api/chat/active-conversation",
           "/api/chat/block", "/api/chat/unblock", "/api/chat/blocked", "/api/chat/report", "/api/chat/gifs"].includes(p);
@@ -10031,6 +10031,17 @@ export async function handleChatRequest(req, res, url) {
       const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
       const view = { ...template, settings, steps: Array.isArray(draft.steps) && draft.steps.length ? draft.steps : template.steps, goal: typeof draft.goal === "string" ? draft.goal : template.goal, bumps: isObj(draft.bumps) ? draft.bumps : template.bumps };
       return sendJson(res, 200, { program: buildProgramView(view, null, { staffView: true, ownedBumps: [] }) });
+    }
+    // A saved protocol page (quiz / homework, settings.publicSlug) opened from
+    // a link inside the app (chat-header.js): any signed-in person sees it as
+    // a protocol, every day open -- same view the website page shows.
+    const programPageMatch = p.match(/^\/api\/chat\/protocol-program\/page\/([^/]+)$/);
+    if (programPageMatch && req.method === "GET") {
+      const slug = decodeURIComponent(programPageMatch[1]).trim().toLowerCase();
+      if (!PUBLIC_SLUG_RE.test(slug)) return sendJson(res, 400, { error: "Bad link" });
+      const st = findTemplateByPublicSlug(readJson(PROTOCOL_TEMPLATES_FILE, []), slug);
+      if (!st || !Array.isArray(st.steps)) return sendJson(res, 404, { error: "This page isn't available." });
+      return sendJson(res, 200, { program: buildProgramView({ ...st, settings: { ...pageSettingsOf(st), dripEnabled: false } }, null, { staffView: false, ownedBumps: [] }) });
     }
     const programMatch = p.match(/^\/api\/chat\/protocol-program\/([^/]+)$/);
     if (programMatch && req.method === "GET") {
