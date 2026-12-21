@@ -18,16 +18,16 @@
   // Moving thumbnails (Lee, 2026-12-18): the video's first 5 seconds, silent, looping over its
   // own thumbnail until it's tapped. One file per video in previews/<id>.mp4
   // (854x480, no sound track); a video not listed here just shows its thumbnail.
-  const PREVIEWS = new Set('-nIXzksUbuI QgTy4ilXgoY eJspY4HTTPQ 1fSjbJfmJoI 2RSZVA7WS5c 3MQZ3lzQk68 94Rb--dth78 B08rESchOkc BoHLTo-NeZw IyeLQEt22Xo K4dWLJI_E4Q La21zP0yTPo MmRMOo3GONI Rg574hdRxLw UWVdHHfEgT8 Wq9A94ZQyYg XxJfg8R11fc gCSzCzeZnmY i9a4PwQwYpk i9zA9UEyFvM ej_3QmYkT-k kwRS6oKHTTo nS4kjBXhliQ nmhd6MNmNF0 oBDYbuuGezg u19LeEPoU5U uBamsYmju_M uHxv42c02w8 xjgPQ41AMHA'.split(' '));
+  const PREVIEWS = new Set('-nIXzksUbuI c80_JJQv8R4 QgTy4ilXgoY eJspY4HTTPQ 1fSjbJfmJoI 2RSZVA7WS5c 3MQZ3lzQk68 94Rb--dth78 B08rESchOkc BoHLTo-NeZw IyeLQEt22Xo K4dWLJI_E4Q La21zP0yTPo MmRMOo3GONI Rg574hdRxLw UWVdHHfEgT8 Wq9A94ZQyYg XxJfg8R11fc gCSzCzeZnmY i9a4PwQwYpk i9zA9UEyFvM ej_3QmYkT-k kwRS6oKHTTo nS4kjBXhliQ nmhd6MNmNF0 oBDYbuuGezg u19LeEPoU5U uBamsYmju_M uHxv42c02w8 xjgPQ41AMHA'.split(' '));
   const PREVIEW_DIR = new URL('previews/', (document.currentScript && document.currentScript.src) || location.origin + '/chat-app/').href;
   // ONLY the top video of the pages Lee listed moves (2026-12-18); every other video shows its
   // regular thumbnail. Page -> its top video. The protocol pages pass opts.preview for theirs.
   const TOP_VIDEO = {
     '/reviews': 'uBamsYmju_M', '/price': 'uBamsYmju_M', '/retreats': '94Rb--dth78', '/levels': 'La21zP0yTPo', '/team': 'xjgPQ41AMHA',
     '/gym': 'B08rESchOkc', '/gym-master-session': 'B08rESchOkc', '/gym-master-session-welcome': 'B08rESchOkc', '/gym-master-session-booking': 'B08rESchOkc', '/gym-thank-you': 'uHxv42c02w8',
-    '/online': 'kwRS6oKHTTo', '/online-foundation': 'QgTy4ilXgoY', '/online-foundation-welcome': 'B08rESchOkc', '/online-thank-you': 'i9zA9UEyFvM',
-    '/handstand-challenge': 'QgTy4ilXgoY', '/handstand-challenge-welcome': 'B08rESchOkc',
-    '/fast-track-call': 'BoHLTo-NeZw', '/handstand-challenge-fast-track-call': 'BoHLTo-NeZw', '/online-foundation-fast-track-call': 'BoHLTo-NeZw',
+    '/online': 'kwRS6oKHTTo', '/online-foundation': 'QgTy4ilXgoY', '/online-foundation-welcome': 'c80_JJQv8R4', '/online-thank-you': 'i9zA9UEyFvM',
+    '/handstand-challenge': 'QgTy4ilXgoY', '/handstand-challenge-welcome': 'c80_JJQv8R4',
+    '/fast-track-call': 'c80_JJQv8R4', '/handstand-challenge-fast-track-call': 'c80_JJQv8R4', '/online-foundation-fast-track-call': 'c80_JJQv8R4',
   };
   const isTopVideo = (id) => TOP_VIDEO[location.pathname.replace(/\/+$/, '')] === id;
   const RATES = [0.25, 0.5, 1, 1.5, 2];
