@@ -5418,7 +5418,7 @@ const PROGRAM_SETTINGS_DEFAULTS = { dripEnabled: true, waitAmount: 1, waitUnit: 
 const PROGRAM_APP_BUTTONS_DEFAULTS = {
   enabled: true, heading: "Get the app",
   iosLabel: "iPhone", iosUrl: "https://apps.apple.com/us/app/pacific-rim-athletics-app/id6799860403",
-  androidLabel: "Android", androidUrl: "https://groups.google.com/g/pra-app-android",
+  androidLabel: "Android", androidUrl: "https://play.google.com/store/apps/details?id=com.pacificrimathleticsapp.app",
   desktopLabel: "Desktop", desktopUrl: "https://www.pacificrimathletics.com/chat",
 };
 const DRIP_UNIT_MS = { minutes: 60000, hours: 3600000, days: 86400000 };
