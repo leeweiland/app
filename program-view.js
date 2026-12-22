@@ -482,7 +482,7 @@
   }
   // Only the top video moves (its first 5 seconds); the rest show their regular thumbnail (Lee, 2026-12-18).
   // Exception: the protocol videos (Day 1, Body Mastery Call, VSL) always move, wherever they sit (Lee, 2026-12-21).
-  const ALWAYS_MOVE = new Set(['eJspY4HTTPQ', 'c80_JJQv8R4', 'QgTy4ilXgoY']);
+  const ALWAYS_MOVE = new Set(['ZVtzp2-fDvM', 'eJspY4HTTPQ', 'c80_JJQv8R4', 'GlqTotL1eMY', 'QgTy4ilXgoY']);
   function wireAutoYoutube(container) {
     const boxes = [...container.querySelectorAll('[data-yt]')];
     if (!boxes.length) return;
