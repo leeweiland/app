@@ -30,7 +30,10 @@
     '/fast-track-call': 'BoHLTo-NeZw', '/handstand-challenge-fast-track-call': 'c80_JJQv8R4', '/online-foundation-fast-track-call': 'c80_JJQv8R4',
     '/online-coaching': 'kE4aZbmHgO0', '/online-training-blocks': 'kE4aZbmHgO0', '/online-training-call': 'c80_JJQv8R4', '/online-training-call-thank-you': 'LL1_iMs4uIM',
   };
-  const isTopVideo = (id) => TOP_VIDEO[location.pathname.replace(/\/+$/, '')] === id;
+  const PAGE = location.pathname.replace(/\/+$/, '');
+  // Framer's editor preview isn't on the live site's paths: there the highest video on the page moves (Lee, 2026-12-22).
+  const PREVIEWING = !/pacificrimathletics\.com$/.test(location.hostname) && !(PAGE in TOP_VIDEO);
+  const isTopVideo = (id) => PREVIEWING || TOP_VIDEO[PAGE] === id;
   const RATES = [0.25, 0.5, 1, 1.5, 2];
   const label = (r) => `${r}x`.replace(/^0\./, '.');
   const fmt = (s) => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
@@ -135,9 +138,10 @@
     let clip = null, clipIo = null, clipSeen = false;
     // The same video can sit further down its page too (/reviews, /price): only the highest one moves.
     const higherTwin = () => { const y = root.getBoundingClientRect().top; return [...players].some(o => o.root !== root && o.id === id && o.root.isConnected && o.root.offsetWidth && o.root.getBoundingClientRect().top < y - 1); };
+    const higherAny = () => { const y = root.getBoundingClientRect().top + scrollY; return [...players].some(o => o.root !== root && o.root.isConnected && o.root.offsetWidth && o.root.getBoundingClientRect().top + scrollY < y - 1); };
     const clipRun = () => {
       if (!clip) return;
-      if (opts.preview === undefined && higherTwin()) { clip.pause(); clip.classList.remove('on'); return; }
+      if (opts.preview === undefined && (higherTwin() || (PREVIEWING && higherAny()))) { clip.pause(); clip.classList.remove('on'); return; }
       // The moving thumbnail never runs while any video on the page plays (Lee, 2026-12-22).
       if (clipSeen && !document.hidden && !root.classList.contains('live') && ![...players].some(o => o.wanting())) { if (!clip.src) clip.src = PREVIEW_DIR + id + '.mp4?v=4'; const r = clip.play(); if (r) r.catch(() => {}); } else clip.pause();
     };
