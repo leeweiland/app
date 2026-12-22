@@ -18,7 +18,7 @@
   // Moving thumbnails (Lee, 2026-12-18): the video's first 5 seconds, silent, looping over its
   // own thumbnail until it's tapped. One file per video in previews/<id>.mp4
   // (854x480, no sound track); a video not listed here just shows its thumbnail.
-  const PREVIEWS = new Set('GlqTotL1eMY ZVtzp2-fDvM kE4aZbmHgO0 LL1_iMs4uIM -nIXzksUbuI c80_JJQv8R4 QgTy4ilXgoY eJspY4HTTPQ 1fSjbJfmJoI 2RSZVA7WS5c 3MQZ3lzQk68 94Rb--dth78 B08rESchOkc BoHLTo-NeZw IyeLQEt22Xo K4dWLJI_E4Q La21zP0yTPo MmRMOo3GONI Rg574hdRxLw UWVdHHfEgT8 Wq9A94ZQyYg XxJfg8R11fc gCSzCzeZnmY i9a4PwQwYpk i9zA9UEyFvM ej_3QmYkT-k kwRS6oKHTTo nS4kjBXhliQ nmhd6MNmNF0 oBDYbuuGezg u19LeEPoU5U uBamsYmju_M uHxv42c02w8 xjgPQ41AMHA'.split(' '));
+  const PREVIEWS = new Set('KXN0dCVWuYA GlqTotL1eMY ZVtzp2-fDvM kE4aZbmHgO0 LL1_iMs4uIM -nIXzksUbuI c80_JJQv8R4 QgTy4ilXgoY eJspY4HTTPQ 1fSjbJfmJoI 2RSZVA7WS5c 3MQZ3lzQk68 94Rb--dth78 B08rESchOkc BoHLTo-NeZw IyeLQEt22Xo K4dWLJI_E4Q La21zP0yTPo MmRMOo3GONI Rg574hdRxLw UWVdHHfEgT8 Wq9A94ZQyYg XxJfg8R11fc gCSzCzeZnmY i9a4PwQwYpk i9zA9UEyFvM ej_3QmYkT-k kwRS6oKHTTo nS4kjBXhliQ nmhd6MNmNF0 oBDYbuuGezg u19LeEPoU5U uBamsYmju_M uHxv42c02w8 xjgPQ41AMHA'.split(' '));
   const PREVIEW_DIR = new URL('previews/', (document.currentScript && document.currentScript.src) || location.origin + '/chat-app/').href;
   // ONLY the top video of the pages Lee listed moves (2026-12-18); every other video shows its
   // regular thumbnail. Page -> its top video. The protocol pages pass opts.preview for theirs.
@@ -28,7 +28,7 @@
     '/online': 'kwRS6oKHTTo', '/online-foundation': 'GlqTotL1eMY', '/online-foundation-welcome': 'c80_JJQv8R4', '/online-thank-you': 'i9zA9UEyFvM',
     '/handstand-challenge': 'GlqTotL1eMY', '/handstand-challenge-welcome': 'c80_JJQv8R4',
     '/fast-track-call': 'BoHLTo-NeZw', '/handstand-challenge-fast-track-call': 'c80_JJQv8R4', '/online-foundation-fast-track-call': 'c80_JJQv8R4',
-    '/online-coaching': 'kE4aZbmHgO0', '/online-training-blocks': 'kE4aZbmHgO0', '/online-training-call': 'c80_JJQv8R4', '/online-training-call-thank-you': 'LL1_iMs4uIM',
+    '/gym-reg': 'KXN0dCVWuYA', '/online-coaching': 'kE4aZbmHgO0', '/online-training-blocks': 'kE4aZbmHgO0', '/online-training-call': 'c80_JJQv8R4', '/online-training-call-thank-you': 'LL1_iMs4uIM',
   };
   const PAGE = location.pathname.replace(/\/+$/, '');
   // Framer's editor preview isn't on the live site's paths: there the highest video on the page moves (Lee, 2026-12-22).
