@@ -79,12 +79,11 @@
   .pv-big-title { font-family: var(--font-secondary); font-weight: 400; font-size: 1.6rem; line-height: 1.15; letter-spacing: .04em; text-transform: uppercase; color: #fff; }
   .pv-ask { background: none; border: 1px solid var(--pra-border); color: var(--pra-dim); border-radius: 999px; padding: 4px 10px; font: inherit; font-size: .7rem; cursor: pointer; white-space: nowrap; }
   .pv-ask:hover { color: var(--pra-blue); border-color: var(--pra-blue); }
-  .pv-log { display: flex; flex-direction: column; gap: 6px; padding-top: 12px; border-top: 1px solid var(--pra-border); }
-  .pv-log-head { display: flex; justify-content: space-between; align-items: center; }
-  .pv-log-saved { color: var(--pra-dim); font-size: .7rem; }
-  .pv-log textarea { width: 100%; box-sizing: border-box; min-height: 76px; resize: vertical; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--pra-border); background: rgba(0,0,0,0.25); color: #fff; font: inherit; font-size: 16px; line-height: 1.45; }
-  .pv-log textarea:focus { outline: none; border-color: var(--pra-blue); }
-  .pv-log-read { white-space: pre-wrap; color: #fff; font-size: .9rem; line-height: 1.45; }
+  .pv-log { position: relative; margin: 4px 0 12px; }
+  .pv-log input { width: 100%; box-sizing: border-box; height: 38px; padding: 0 64px 0 12px; border-radius: 10px; border: 1px solid var(--pra-border); background: rgba(0,0,0,0.25); color: #fff; font: inherit; font-size: 16px; }
+  .pv-log input:focus { outline: none; border-color: var(--pra-blue); }
+  .pv-log input:disabled { opacity: 1; cursor: default; }
+  .pv-log-saved { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--pra-dim); font-size: .7rem; pointer-events: none; }
   .pv-text { font-size: .93rem; font-weight: 400; line-height: 1.6; color: #e9e9ee; }
   .pv-text p { margin: 0 0 10px; }
   .pv-text p:last-child { margin-bottom: 0; }
@@ -243,7 +242,7 @@
         : bullets
         ? '<ul>' + lines.map(l => `<li>${link(esc(l.replace(/^\s*[•\-]\s+/, '')))}</li>`).join('') + '</ul>'
         : `<p>${lines.map(l => link(esc(l))).join('<br>')}</p>`;
-      return (label ? `<span class="pv-label">${esc(label)}</span>` : '') + body;
+      return (label ? `<span class="pv-label">${esc(label)}</span>` : '') + body + (/^DOSE$/i.test(label.trim()) ? '<!--pv-log-->' : '');
     }).join('');
     return `<div class="pv-text">${title ? `<div class="pv-text-title">${esc(title)}</div>` : ''}${out}</div>`;
   }
@@ -371,10 +370,13 @@
         isToday ? '<span class="pv-chip today">Today</span>' : '',
         staff && !opts.preview ? (d.unlocked ? '<span class="pv-chip on">Unlocked</span>' : `<span class="pv-chip off">Opens ${esc(fmtWhen(d.unlocksAt))}</span>`) : ''].join('');
       const logEntry = (data.logs || {})[String(d.dayNumber)];
+      // One-line "Record your notes" box right under DOSE (Lee, 2026-12-22).
+      // The student types in it; coaches see it read-only (their notes, or empty).
       const logHtml = opts.onSaveLog
-        ? `<div class="pv-log"><div class="pv-log-head"><span class="pv-label">My times &amp; notes</span><span class="pv-log-saved" data-log-saved></span></div><textarea data-log-day="${esc(d.dayNumber)}" placeholder="Your times, reps and how it felt...">${esc(logEntry ? logEntry.text : '')}</textarea></div>`
-        : staff && !opts.preview && logEntry ? `<div class="pv-log"><div class="pv-log-head"><span class="pv-label">Student's times &amp; notes</span><span class="pv-log-saved">${esc(fmtWhen(logEntry.updatedAt))}</span></div><div class="pv-log-read">${esc(logEntry.text)}</div></div>` : '';
-      const body = d.steps.map(s => programStepHtml(s, { ...ctxBase, dayNumber: d.dayNumber })).join('') + logHtml;
+        ? `<div class="pv-log"><input type="text" data-log-day="${esc(d.dayNumber)}" placeholder="Record your notes" value="${esc(logEntry ? logEntry.text : '')}" maxlength="4000" autocomplete="off"><span class="pv-log-saved" data-log-saved></span></div>`
+        : staff ? `<div class="pv-log"><input type="text" disabled placeholder="Record your notes" value="${esc(logEntry ? logEntry.text : '')}"></div>` : '';
+      let body = d.steps.map(s => programStepHtml(s, { ...ctxBase, dayNumber: d.dayNumber })).join('');
+      body = body.includes('<!--pv-log-->') ? body.replace('<!--pv-log-->', logHtml).split('<!--pv-log-->').join('') : body + logHtml;
       return `<details class="pv-block${isToday ? ' pv-today-block' : ''}${d.bonus ? ' pv-bonus-block' : ''}" id="pv-day-${d.dayNumber}">
         <summary class="pv-head">${d.bonus ? numBox(d.bonusIndex || 1, d.chip || 'BONUS') : numBox(d.dayNumber)}<div class="pv-head-text"><div class="pv-head-title" data-edit="title">${esc(d.title || L + ' ' + d.dayNumber)}</div><div class="pv-chips">${chips}</div></div><span class="pv-caret">▾</span></summary>
         <div class="pv-body" data-day="${esc(d.dayNumber)}">${body}</div></details>`;
@@ -470,8 +472,10 @@
     container.querySelectorAll('video[data-src]').forEach(v => (opts.observeVideo ? opts.observeVideo(v) : (v.src = v.dataset.src)));
     container.querySelectorAll('video:not([data-sound])').forEach(v => { v.muted = true; }); // starts muted; the player's sound button turns it on
     container.querySelectorAll('[data-ask]').forEach(b => { b.onclick = () => opts.onAsk && opts.onAsk(b.dataset.ask); });
-    container.querySelectorAll('textarea[data-log-day]').forEach(t => {
+    container.querySelectorAll('input[data-log-day]').forEach(t => {
       const day = t.dataset.logDay, status = t.closest('.pv-log').querySelector('[data-log-saved]');
+      t.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); t.blur(); } });
+      t.addEventListener('click', e => e.stopPropagation());
       let timer = null, last = t.value;
       const save = async () => {
         clearTimeout(timer); timer = null;
