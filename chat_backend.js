@@ -2342,7 +2342,22 @@ function findLevelsEntries(people, first, last) {
   const f = String(first || "").trim().toLowerCase();
   const l = String(last || "").trim().toLowerCase();
   if (!f || !l) return [];
-  return people.filter(p => p.first.trim().toLowerCase() === f && p.last.trim().toLowerCase() === l);
+  const rows = people.filter(p => p.first.trim().toLowerCase() === f && p.last.trim().toLowerCase() === l);
+  // One panel per program, even if the sheet has them twice (base + NO MEDIA
+  // tab, or a duplicate row): highest level per element wins.
+  const byProg = new Map();
+  for (const r of rows) {
+    const cur = byProg.get(r.program);
+    if (!cur) { byProg.set(r.program, { ...r, levels: { ...r.levels } }); continue; }
+    for (const [cat, v] of Object.entries(r.levels || {})) {
+      const c = cur.levels[cat];
+      if (cat === "FOUNDATION") { if (!foundationDone(c) && (foundationDone(v) || !c)) cur.levels[cat] = v; }
+      else if ((levelNum(v) ?? -1) > (levelNum(c) ?? -1)) cur.levels[cat] = v;
+    }
+    cur.team = cur.team || r.team;
+    if (r.noMedia) { cur.noMedia = true; cur.tab = r.tab; }
+  }
+  return [...byProg.values()];
 }
 
 // ── Online/Gym eligibility ───────────────────────────────────────────────
@@ -3202,32 +3217,91 @@ async function ensureLevelsTab(tabName, copyHeaderFrom) {
   await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${levelsSheetId()}/values/${encodeURIComponent(`'${tabName}'!A1`)}?valueInputOption=RAW`, { method: "PUT", headers: H, body: JSON.stringify({ values: [(hdr.values || [[]])[0]] }) });
   return true;
 }
-// No media on/off: moves the person's Levels row between their program tab
-// and its NO MEDIA tab (columns matched by header name; the old row is
-// removed so there are no gaps). Returns what happened.
-async function moveLevelsRowNoMedia({ first, last, program, noMedia }) {
-  const base = levelsBaseTab(program), from = noMedia ? base : base + " NO MEDIA", to = noMedia ? base + " NO MEDIA" : base;
+// No media on/off: puts the person on exactly ONE Levels row, on their
+// program tab or its NO MEDIA tab (Lee, 2026-12-21: "they should NOT show 2
+// panels"). Every row they have on either tab is merged (highest level per
+// element, Foundation done if any row has it, columns matched by header name),
+// written to one row on the destination tab, and the other rows are deleted.
+async function consolidateLevelsRows({ first, last, program, noMedia }) {
+  const base = levelsBaseTab(program), nmTab = base + " NO MEDIA", to = noMedia ? nmTab : base;
   const accessToken = await getGoogleAccessToken();
   const H = { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" };
   const id = levelsSheetId();
+  if (noMedia) await ensureLevelsTab(nmTab, base);
   const meta = await (await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${id}?fields=sheets.properties(title,sheetId)`, { headers: H })).json();
-  const src = (meta.sheets || []).find(x => x.properties.title === from);
-  if (!src) return "not on " + from;
-  const read = async (t) => (await (await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${id}/values/${encodeURIComponent(`'${t}'!A1:J`)}`, { headers: H })).json()).values || [];
-  const rows = await read(from);
-  const hdr = rows[0] || [], fi = hdr.indexOf("FIRST NAME"), li = hdr.indexOf("LAST NAME");
-  const idx = rows.findIndex((r, i) => i > 0 && nameKey(r[fi], r[li]) === nameKey(first, last));
-  if (idx <= 0) return "not on " + from;
-  if (noMedia) await ensureLevelsTab(to, base);
-  const destHdr = (await read(to))[0] || hdr;
-  const out = destHdr.map(h => { const j = hdr.indexOf(h); return j >= 0 ? (rows[idx][j] ?? "") : ""; });
-  const ap = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${id}/values/${encodeURIComponent(`'${to}'!A1`)}:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`, { method: "POST", headers: H, body: JSON.stringify({ values: [out] }) });
-  if (!ap.ok) throw new Error(`Could not add them to ${to}`);
-  const del = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${id}:batchUpdate`, { method: "POST", headers: H, body: JSON.stringify({ requests: [{ deleteDimension: { range: { sheetId: src.properties.sheetId, dimension: "ROWS", startIndex: idx, endIndex: idx + 1 } } }] }) });
-  if (!del.ok) throw new Error(`Added to ${to} but could not remove the ${from} row`);
-  levelsCache = null;
-  return `moved ${from} -> ${to}`;
+  const sheetIdOf = t => (meta.sheets || []).find(x => x.properties.title === t)?.properties.sheetId;
+  const read = async (t) => {
+    if (sheetIdOf(t) == null) return [];
+    const r = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${id}/values/${encodeURIComponent(`'${t}'!A1:J`)}`, { headers: H });
+    if (!r.ok) throw new Error(`Could not read the ${t} levels tab`);
+    return (await r.json()).values || [];
+  };
+  const tabs = {};
+  for (const t of [base, nmTab]) tabs[t] = await read(t);
+  const k = nameKey(first, last);
+  const hits = []; // { tab, idx, row, hdr }
+  for (const t of [to, to === base ? nmTab : base]) {
+    const rows = tabs[t], hdr = rows[0] || [], fi = hdr.indexOf("FIRST NAME"), li = hdr.indexOf("LAST NAME");
+    if (fi < 0 || li < 0) continue;
+    rows.forEach((r, i) => { if (i > 0 && nameKey(r[fi], r[li]) === k) hits.push({ tab: t, idx: i, row: r, hdr }); });
+  }
+  if (!hits.length) return "no levels row";
+  if (hits.length === 1 && hits[0].tab === to) return "already on " + to;
+  const destHdr = (tabs[to][0] && tabs[to][0].length) ? tabs[to][0] : hits[0].hdr;
+  const val = (h, hdr, row) => { const j = hdr.indexOf(h); return j >= 0 ? String(row[j] ?? "").trim() : ""; };
+  const merged = destHdr.map(h => {
+    const vals = hits.map(x => val(h, x.hdr, x.row)).filter(Boolean);
+    if (!vals.length) return "";
+    if (h === "FIRST NAME" || h === "LAST NAME") return String(vals[0]);
+    if (h === "FOUNDATION") return vals.find(foundationDone) || vals[0];
+    if (LEVELS_CATEGORIES.includes(h)) return vals.reduce((a, b) => ((levelNum(b) ?? -1) > (levelNum(a) ?? -1) ? b : a));
+    return vals[0];
+  });
+  const keep = hits.find(x => x.tab === to);
+  const colLetter = (n) => String.fromCharCode(65 + n);
+  if (keep) {
+    const w = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${id}/values/${encodeURIComponent(`'${to}'!A${keep.idx + 1}:${colLetter(destHdr.length - 1)}${keep.idx + 1}`)}?valueInputOption=USER_ENTERED`, { method: "PUT", headers: H, body: JSON.stringify({ values: [merged] }) });
+    if (!w.ok) throw new Error(`Could not update their ${to} row`);
+  } else {
+    const ap = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${id}/values/${encodeURIComponent(`'${to}'!A1`)}:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`, { method: "POST", headers: H, body: JSON.stringify({ values: [merged] }) });
+    if (!ap.ok) throw new Error(`Could not add them to ${to}`);
+  }
+  // Delete every other row, bottom first so the indexes stay right.
+  const drop = hits.filter(x => x !== keep).sort((a, b) => b.idx - a.idx);
+  if (drop.length) {
+    const requests = drop.map(x => ({ deleteDimension: { range: { sheetId: sheetIdOf(x.tab), dimension: "ROWS", startIndex: x.idx, endIndex: x.idx + 1 } } }));
+    const del = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${id}:batchUpdate`, { method: "POST", headers: H, body: JSON.stringify({ requests }) });
+    if (!del.ok) throw new Error(`Saved them on ${to} but could not remove their other row(s)`);
+  }
+  levelsCache = null; publicLevelsCache = null;
+  return `${hits.length} row(s) -> 1 on ${to}`;
 }
+const moveLevelsRowNoMedia = (args) => consolidateLevelsRows(args);
+// One-time cleanup (2026-12-21): everyone with more than one Levels row on a
+// program (both tabs, or twice on one tab) gets merged to one row, kept on
+// NO MEDIA if they're flagged no media or already have a NO MEDIA row.
+async function dedupeAllLevelsRows() {
+  const MARK = "_levels_dedupe_2026-12-21.done";
+  if (readJson(MARK, null)) return;
+  levelsCache = null;
+  const people = await fetchAllLevels();
+  const groups = new Map();
+  for (const p of people) { const key = p.program + "|" + nameKey(p.first, p.last); if (!groups.has(key)) groups.set(key, []); groups.get(key).push(p); }
+  const users = readJson(USERS_FILE, []).filter(u => !u.archived);
+  const log = [];
+  for (const [, rows] of groups) {
+    if (rows.length < 2) continue;
+    const { first, last, program } = rows[0];
+    const u = users.find(x => nameKey(x.first, x.last) === nameKey(first, last));
+    const noMedia = !!(u?.noMedia || rows.some(r => r.noMedia));
+    try { log.push(`${first} ${last} (${program}): ` + await consolidateLevelsRows({ first, last, program, noMedia })); }
+    catch (e) { log.push(`${first} ${last} (${program}): ERROR ${e.message}`); }
+    await new Promise(r => setTimeout(r, 4000)); // Sheets: 60 reads/min
+  }
+  writeJson(MARK, { at: new Date().toISOString(), log });
+  console.log("[levels dedupe]", log.join(" | ") || "nothing to merge");
+}
+setTimeout(() => dedupeAllLevelsRows().catch(e => console.error("[levels dedupe]", e.message)), 90 * 1000);
 // CRM No Media flag for people who aren't on the app yet: applied at sign-up.
 const NO_MEDIA_FILE = "chat_no_media.json"; // { pending: { "e:email" | "p:phone10": true } }
 function applyPendingNoMedia(u) {
@@ -9915,6 +9989,32 @@ export async function handleChatRequest(req, res, url) {
       if (clean.length) target.levelsLinks = clean; else delete target.levelsLinks;
       writeJson(USERS_FILE, users);
       return sendJson(res, 200, { ok: true, links: target.levelsLinks || [] });
+    }
+
+    // Coach/admin Media / No Media switch on a student's profile (Lee,
+    // 2026-12-21): flips the account's No media flag (First L. name, video
+    // feed off) and moves their Levels row(s) to ONE row on the matching tab.
+    const noMediaMatch = p.match(/^\/api\/chat\/users\/([^/]+)\/no-media$/);
+    if (noMediaMatch && req.method === "POST") {
+      if (!isStaff(user)) return sendJson(res, 403, { error: "Coaches and admins only" });
+      const { noMedia } = await readJsonBody(req);
+      const users = readJson(USERS_FILE, []);
+      const target = users.find(u => u.id === noMediaMatch[1]);
+      if (!target) return sendJson(res, 404, { error: "User not found" });
+      applyNoMedia(target, !!noMedia);
+      writeJson(USERS_FILE, users);
+      const people = await fetchAllLevels().catch(() => null);
+      const who = people ? levelsPeopleForUser(target, people) : [];
+      const list = who.length ? who : [{ first: target.first, last: target.last }];
+      const programs = people ? [...new Set(list.flatMap(m => findLevelsEntries(people, m.first, m.last).map(e => e.program)))] : [];
+      const done = [];
+      try {
+        for (const m of list) for (const program of (programs.length ? programs : [target.role === "gym" ? "Gym" : "Online"]))
+          done.push(await consolidateLevelsRows({ first: m.first, last: m.last, program, noMedia: !!noMedia }));
+      } catch (e) { console.error("[no-media toggle]", e.message); return sendJson(res, 500, { error: "Switched, but the Levels row didn't move: " + e.message }); }
+      levelsCache = null; publicLevelsCache = null;
+      console.log(`[no-media toggle] ${target.first} ${target.last} -> ${noMedia ? "no media" : "media"} by ${user.first} | ${done.join("; ")}`);
+      return sendJson(res, 200, { ok: true, noMedia: !!target.noMedia, levels: done });
     }
 
     // Coach/admin editing someone's levels — writes straight to the GYM or

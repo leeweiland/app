@@ -385,7 +385,29 @@
     const missing = staff ? ['Gym', 'Online'].filter(p => !state.entries.some(e => e.program === p)) : [];
     const addBtns = missing.map(p => `<button class="pra-btn pra-btn-ghost pp-add-program" data-program="${p}" style="width:100%;margin-bottom:8px;font-size:.8rem">+ Add ${p} Levels</button>`).join('');
     const body = root.querySelector('.pp-body');
-    body.innerHTML = `<div class="pp-col">${personality}</div>${programs}${foundationOnly}${addBtns}`;
+    // Coaches/admins only: Media / No Media. Flipping it moves their Levels
+    // row to the matching tab (always one row, one panel per program).
+    const u = state.user, nm = !!u.noMedia;
+    const segBtn = (on, label, val) => `<button class="pp-media-btn" data-nm="${val}" style="flex:1;padding:7px 0;border:0;border-radius:8px;font:inherit;font-size:.8rem;cursor:pointer;background:${on ? '#009bff' : 'transparent'};color:${on ? '#fff' : '#9aa7b8'}">${label}</button>`;
+    const mediaToggle = staff && u.id && !state.isSelf && (isClientRole(u.role) || u.role === 'trainee')
+      ? `<div class="pp-media" style="display:flex;gap:4px;padding:4px;margin:0 0 10px;border:1px solid rgba(0,155,255,.35);border-radius:10px">${segBtn(!nm, 'Media', '0')}${segBtn(nm, 'No Media', '1')}</div>` : '';
+    body.innerHTML = `${mediaToggle}<div class="pp-col">${personality}</div>${programs}${foundationOnly}${addBtns}`;
+    body.querySelectorAll('.pp-media-btn').forEach(btn => btn.onclick = async () => {
+      const want = btn.dataset.nm === '1';
+      if (want === !!u.noMedia) return;
+      const msg = root.querySelector('.pp-msg');
+      body.querySelectorAll('.pp-media-btn').forEach(b => b.disabled = true);
+      if (msg) msg.textContent = want ? 'Switching to No Media…' : 'Switching to Media…';
+      const r = await fetch(`/api/chat/users/${u.id}/no-media`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ noMedia: want }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { if (msg) msg.textContent = d.error || 'Could not switch — try again.'; body.querySelectorAll('.pp-media-btn').forEach(b => b.disabled = false); return; }
+      u.noMedia = !!d.noMedia;
+      const lr = await fetch('/api/chat/levels/lookup?userId=' + encodeURIComponent(u.id));
+      if (lr.ok) state.entries = (await lr.json()).entries || state.entries;
+      if (msg) msg.textContent = u.noMedia ? 'No Media: Levels row moved to the NO MEDIA tab.' : 'Media: Levels row moved back.';
+      renderBody(root, state, staff);
+      if (typeof notifyChanged === 'function') notifyChanged();
+    });
     body.querySelectorAll('.pp-add-program').forEach(btn => btn.onclick = () => { state.entries.push({ program: btn.dataset.program, team: false, levels: {} }); renderBody(root, state, staff); });
     body.querySelectorAll('.chip-val.editable').forEach(el => el.addEventListener('click', () => editChip(root, state, staff, el)));
     if (!state.noKatas && state.user.id && (state.isSelf || staff) && (state.isSelf || isClientRole(state.user.role))) addKataIcons(body, state, staff);
