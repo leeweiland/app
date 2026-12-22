@@ -1125,10 +1125,6 @@ async function showProgramView(opt = {}) {
     onOpenChat: isSelf && !preview ? openGroupChat : null,
     chatLabel: me.role === 'trainee' ? 'Questions? Message Lee & Alexis' : 'Open your group chat',
     onUnlock: () => showProgramView(opt),
-    onSaveLog: isSelf && !preview && !opt.page && pr.templateId ? async (day, text) => {
-      const r = await fetch('/api/chat/protocol-program-log/' + encodeURIComponent(targetUserId), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ templateId: pr.templateId, day, text }) });
-      if (!r.ok) throw new Error('save failed');
-    } : null,
   });
   if (canEdit && preview) wireProgramViewEditing(box, pr.templateId);
 }
