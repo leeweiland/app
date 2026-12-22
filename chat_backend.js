@@ -1996,9 +1996,15 @@ function readLevelEvents() {
 // What level they're at now in one category (fresh from the sheet).
 async function currentLevelFor(ev) {
   const base = levelsBaseTab(ev.program);
-  const tab = [...await fetchLevelsTab(base, ev.program), ...await fetchLevelsTab(base + " NO MEDIA", ev.program)];
-  const p = tab.find(x => nameKey(x.first, x.last) === nameKey(ev.first, ev.last));
-  return p ? (p.levels || {})[ev.category] : undefined;
+  // NO MEDIA first: updateLevelsRow saves there when the person has a row on
+  // it, so a stale duplicate on the base tab must not win (Mauricio Zapata,
+  // 2026-12-21: Cirque 2 saved on ONLINE NO MEDIA, check read the blank ONLINE
+  // row and cancelled his certificate). Among several rows, the highest wins.
+  const tab = [...await fetchLevelsTab(base + " NO MEDIA", ev.program), ...await fetchLevelsTab(base, ev.program)];
+  const vals = tab.filter(x => nameKey(x.first, x.last) === nameKey(ev.first, ev.last)).map(x => (x.levels || {})[ev.category]).filter(v => v != null && v !== "");
+  if (!vals.length) return tab.some(x => nameKey(x.first, x.last) === nameKey(ev.first, ev.last)) ? "" : undefined;
+  if (ev.category === "FOUNDATION") return vals.find(foundationDone) ?? vals[0];
+  return vals.reduce((a, b) => ((levelNum(b) ?? -1) > (levelNum(a) ?? -1) ? b : a));
 }
 function stillAdvanced(ev, cur) {
   if (ev.category === "FOUNDATION") return foundationDone(cur);
