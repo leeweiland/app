@@ -137,8 +137,7 @@
     const clipRun = () => {
       if (!clip) return;
       if (opts.preview === undefined && higherTwin()) { clip.pause(); clip.classList.remove('on'); return; }
-      // Any video playing on the page: every moving thumbnail stops (on Android a looping clip takes the
-      // media focus and YouTube pauses itself a moment after it starts, Lee 2026-12-22).
+      // The moving thumbnail never runs while any video on the page plays (Lee, 2026-12-22).
       if (clipSeen && !document.hidden && !root.classList.contains('live') && ![...players].some(o => o.wanting())) { if (!clip.src) clip.src = PREVIEW_DIR + id + '.mp4?v=3'; const r = clip.play(); if (r) r.catch(() => {}); } else clip.pause();
     };
     if (!opts.auto && PREVIEWS.has(id) && (opts.preview === undefined ? isTopVideo(id) : opts.preview) && 'IntersectionObserver' in window) {
@@ -175,14 +174,11 @@
     // Can't run here (blocked script, embed error): YouTube's own player.
     function native() {
       if (gone || !want) return;
-      clearTimeout(check); clearTimeout(stall); clearInterval(tick);
+      clearTimeout(check);
       root.innerHTML = `<iframe style="position:absolute;inset:0;width:100%;height:100%;border:0" src="https://www.youtube.com/embed/${id}?autoplay=1&playsinline=1&rel=0" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen></iframe>`;
     }
     function go() {
-      playAt = Date.now();
       call(muted ? 'mute' : 'unMute'); call('playVideo');
-      // Never stuck on a spinner: no picture after 8 seconds = YouTube's own player.
-      clearTimeout(stall); stall = setTimeout(() => { if (!gone && want && call('getPlayerState') !== 1) native(); }, 8000);
       clearTimeout(check);
       // Sound blocked by the browser: play silently with a "Tap for sound" button.
       check = setTimeout(() => {
@@ -193,7 +189,7 @@
     function hush() { muted = true; drawSound(); call('mute'); call('playVideo'); hear(); }
     // Sound on from a tap. If the browser refuses, keep playing silently.
     function loud() {
-      playAt = Date.now(); setMuted(false); call('playVideo'); clearTimeout(quiet);
+      setMuted(false); call('playVideo'); clearTimeout(quiet);
       quiet = setTimeout(() => { if (!gone && want && !muted && ![1, 3].includes(call('getPlayerState'))) hush(); }, 1200);
     }
     function play() {
@@ -205,27 +201,13 @@
       show();
     }
     function pause() { want = false; clearTimeout(check); root.classList.remove('loading'); call('pauseVideo'); show(); players.forEach(o => o.clipRun()); }
-    // Paused by something other than the viewer (the phone handing the media focus to another video):
-    // carry on, a few times at most so it can never fight the viewer.
-    let resumes = [], playAt = 0, stall = 0;
     function state(s) {
       if (s === 1) {
         if (!want) { call('pauseVideo'); return; }
         started = true; root.classList.add('live'); root.classList.remove('loading'); clipRun();
         if (rate !== 1 && call('getPlaybackRate') !== rate) call('setPlaybackRate', rate);
         clearInterval(tick); tick = setInterval(draw, 200); show();
-      } else if (s === 2) {
-        clearInterval(tick); draw(); show();
-        const now = Date.now(); resumes = resumes.filter(t => now - t < 15000);
-        if (want && !document.hidden && dragT == null) {
-          // Stopped right after it started = the browser wouldn't let it play with sound (it plays a
-          // split second, then pauses): play it silently with "Tap for sound"; if even that stops,
-          // YouTube's own player, which a tap always starts (Lee, 2026-12-22).
-          if (now - playAt < 5000 && !muted) hush();
-          else if (now - playAt < 5000 || resumes.length >= 3) native();
-          else { resumes.push(now); setTimeout(() => { if (want && !gone && call('getPlayerState') === 2) call('playVideo'); }, 150); }
-        }
-      }
+      } else if (s === 2) { clearInterval(tick); draw(); show(); }
       else if (s === 0 && auto) { call('seekTo', 0, true); if (want) call('playVideo'); }
       else if (s === 0) { // finished: back to its thumbnail
         want = started = false; clearInterval(tick); root.classList.remove('live', 'idle'); if (full) exit();
@@ -397,7 +379,7 @@
     const api = {
       root, id, play, pause, clipRun, wanting: () => want, get player() { return p; },
       destroy() {
-        gone = true; exit(); players.delete(api); clearInterval(tick); [hide, check, dwell, tapTimer, quiet, stall].forEach(clearTimeout); io && io.disconnect();
+        gone = true; exit(); players.delete(api); clearInterval(tick); [hide, check, dwell, tapTimer, quiet].forEach(clearTimeout); io && io.disconnect();
         document.removeEventListener('fullscreenchange', onFs); document.removeEventListener('webkitfullscreenchange', onFs); document.removeEventListener('keydown', onKey);
         document.removeEventListener('visibilitychange', onHide); document.removeEventListener('visibilitychange', clipRun); clipIo && clipIo.disconnect();
         try { p && p.destroy(); } catch {}
