@@ -8430,6 +8430,14 @@ export async function handleChatRequest(req, res, url) {
     }
     // Training Protocol > Warmup tab: one video for every gym student.
     if (fileId === GYM_WARMUP_VIDEO_ID && (mediaUser.role === "gym" || isStaff(mediaUser))) isKata = true;
+    // A step video/image in the viewer's OWN protocol (or a shared family
+    // login's person) -- checked for chat attachments too: a coach sending a
+    // protocol clip in some other chat used to lock every student who has it
+    // in their protocol out of it (Lee, 2026-12-22: Day 2 Superman clip).
+    const inOwnProtocolSteps = () => {
+      const allProtocols = readJson(TRAINING_PROTOCOLS_FILE, {});
+      return Object.keys(allProtocols).some(k => (k === mediaUser.id || k.startsWith(mediaUser.id + "~")) && (allProtocols[k]?.steps || []).some(s => s.driveFileId === fileId));
+    };
     if (!isProfilePic && !isKata) {
       if (msg) {
         const convos = readJson(CONVOS_FILE, []);
@@ -8447,7 +8455,7 @@ export async function handleChatRequest(req, res, url) {
         // A program clip can also have been posted in some chat (e.g. an
         // "Ask a Question" about it) -- an enrolled user still owns it.
         const inOwnProgram = () => programOwnsFile(mediaUser.id, readJson(TRAINING_PROTOCOLS_FILE, {})[mediaUser.id], fileId, mediaUser.hcBumps);
-        if (!publicMove && !(convo && convo.participantIds.includes(mediaUser.id)) && !inAnyChat() && !inOwnProgram()) { res.writeHead(403); res.end(); return true; }
+        if (!publicMove && !(convo && convo.participantIds.includes(mediaUser.id)) && !inAnyChat() && !inOwnProgram() && !inOwnProtocolSteps()) { res.writeHead(403); res.end(); return true; }
       } else {
         // Not a chat-message attachment — check whether it's a training-protocol
         // step's video/image (these are never posted as chat messages, so the
