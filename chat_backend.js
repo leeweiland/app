@@ -103,6 +103,9 @@ function qsEligible(cfg, user) {
 const RESETS_FILE = "chat_password_resets.json";
 const UPLOAD_COUNTERS_FILE = "chat_upload_counters.json";
 const TRAINING_PROTOCOLS_FILE = "chat_training_protocols.json";
+// Low-ticket students' own times & notes per program day (program view):
+// { [userId]: { [templateId]: { [dayNumber]: { text, updatedAt } } } }.
+const PROGRAM_LOGS_FILE = "chat_program_logs.json";
 // Opaque sentinel key the Flow Builder's shared draft is stored under in
 // TRAINING_PROTOCOLS_FILE (training-protocol.html's BUILDER_PROTOCOL_ID) --
 // never a real user id, never validated against USERS_FILE, just a second
@@ -8727,7 +8730,7 @@ export async function handleChatRequest(req, res, url) {
       const allowed = p === "/api/chat/conversations" || p.startsWith("/api/chat/conversations/")
         || p === "/api/chat/contacts" || p.startsWith("/api/chat/me/") || p.startsWith("/api/chat/quickstart")
         || p === `/api/chat/training-protocol/${own}` || p === "/api/chat/training-protocol/video-error"
-        || p === `/api/chat/protocol-program/${own}` || p.startsWith("/api/chat/protocol-program/page/")
+        || p === `/api/chat/protocol-program/${own}` || p.startsWith("/api/chat/protocol-program/page/") || p === `/api/chat/protocol-program-log/${own}`
         || p.startsWith("/api/chat/profile/")
         || ["/api/chat/push-subscribe", "/api/chat/push-subscribe-native", "/api/chat/push-voip", "/api/chat/vapid-public-key", "/api/chat/active-conversation",
           "/api/chat/block", "/api/chat/unblock", "/api/chat/blocked", "/api/chat/report", "/api/chat/gifs"].includes(p);
@@ -10149,6 +10152,24 @@ export async function handleChatRequest(req, res, url) {
       if (!st || !Array.isArray(st.steps)) return sendJson(res, 404, { error: "This page isn't available." });
       return sendJson(res, 200, { program: buildProgramView({ ...st, settings: { ...pageSettingsOf(st), dripEnabled: false } }, null, { staffView: false, ownedBumps: [] }) });
     }
+    // A student's own times & notes for one program day (Lee, 2026-12-22):
+    // saved by the student, read by them and their coaches in the program view.
+    const programLogMatch = p.match(/^\/api\/chat\/protocol-program-log\/([^/]+)$/);
+    if (programLogMatch && req.method === "POST") {
+      const targetUserId = decodeURIComponent(programLogMatch[1]);
+      if (targetUserId !== user.id) return sendJson(res, 403, { error: "Only the student writes their own log" });
+      const { templateId, day, text } = await readJsonBody(req);
+      const dayKey = String(Number(day));
+      if (!templateId || typeof templateId !== "string" || !(Number(day) >= 0)) return sendJson(res, 400, { error: "Bad day" });
+      const clean = String(text || "").slice(0, 4000);
+      const all = readJson(PROGRAM_LOGS_FILE, {});
+      const mine = all[targetUserId] = all[targetUserId] || {};
+      const tpl = mine[templateId] = mine[templateId] || {};
+      if (clean.trim()) tpl[dayKey] = { text: clean, updatedAt: new Date().toISOString() };
+      else delete tpl[dayKey];
+      writeJson(PROGRAM_LOGS_FILE, all);
+      return sendJson(res, 200, { ok: true });
+    }
     const programMatch = p.match(/^\/api\/chat\/protocol-program\/([^/]+)$/);
     if (programMatch && req.method === "GET") {
       const targetUserId = programMatch[1];
@@ -10162,7 +10183,8 @@ export async function handleChatRequest(req, res, url) {
       const template = findProgramTemplate(templates, enr);
       if (!template) return sendJson(res, 404, { error: programs.length ? "This program isn't installed yet" : "Not enrolled in a program" });
       const staffView = isStaff(user) && user.id !== targetUserId;
-      return sendJson(res, 200, { program: buildProgramView(template, enr, { staffView, ownedBumps: target.hcBumps || [] }), ownedBumps: target.hcBumps || [] });
+      const logs = readJson(PROGRAM_LOGS_FILE, {})[targetUserId]?.[template.id] || {};
+      return sendJson(res, 200, { program: buildProgramView(template, enr, { staffView, ownedBumps: target.hcBumps || [] }), ownedBumps: target.hcBumps || [], logs });
     }
 
     // A shared family login's people for the Flow/Training name dropdown.
