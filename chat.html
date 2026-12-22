@@ -4212,12 +4212,25 @@ async function openConvo(id, { restoreScrollTop } = {}) {
   // icon — that icon has no "training protocol" label on it, easy to miss
   // entirely next to the coach's own much more visible in-thread link.
   const protocolLink = document.getElementById('threadProtocolLink');
+  // Low-ticket buyers (Trainees) get the same link, to their protocol (Lee,
+  // 2026-12-22); once they're a full online/gym student it's their custom one.
+  const isTraineeRole = (r) => r === 'trainee';
   const protocolStudent = convo.type === 'dm' ? threadOtherUser
-    : convo.type === 'group' ? convo.participants.find(p => isClientRole(p.role))
+    : convo.type === 'group' ? (convo.participants.find(p => isClientRole(p.role)) || convo.participants.find(p => isTraineeRole(p.role)))
     : null;
   if (protocolStudent && (isStaffMe() || me.id === protocolStudent.id)) {
     protocolLink.href = '/chat-app/training-protocol.html?userId=' + protocolStudent.id + '&convo=' + convo.id;
+    protocolLink.textContent = 'Custom Training Protocol';
     protocolLink.style.display = 'block';
+    if (isTraineeRole(protocolStudent.role)) {
+      // Named after their protocol (e.g. "Foundation Body Mastery Jump Start").
+      protocolLink.textContent = 'Your Protocol';
+      const sid = protocolStudent.id, cid = convo.id;
+      fetch('/api/chat/training-protocol/' + encodeURIComponent(sid)).then(r => r.ok ? r.json() : null).then(d => {
+        const name = d && (d.programs || []).find(x => x.installed)?.name;
+        if (name && activeConvoId === cid) protocolLink.textContent = String(name).replace(/^Powerbatics\s+/i, '');
+      }).catch(() => {});
+    }
   } else {
     protocolLink.style.display = 'none';
   }
