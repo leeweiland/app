@@ -137,7 +137,9 @@
     const clipRun = () => {
       if (!clip) return;
       if (opts.preview === undefined && higherTwin()) { clip.pause(); clip.classList.remove('on'); return; }
-      if (clipSeen && !document.hidden && !root.classList.contains('live')) { if (!clip.src) clip.src = PREVIEW_DIR + id + '.mp4?v=2'; const r = clip.play(); if (r) r.catch(() => {}); } else clip.pause();
+      // Any video playing on the page: every moving thumbnail stops (on Android a looping clip takes the
+      // media focus and YouTube pauses itself a moment after it starts, Lee 2026-12-22).
+      if (clipSeen && !document.hidden && !root.classList.contains('live') && ![...players].some(o => o.wanting())) { if (!clip.src) clip.src = PREVIEW_DIR + id + '.mp4?v=2'; const r = clip.play(); if (r) r.catch(() => {}); } else clip.pause();
     };
     if (!opts.auto && PREVIEWS.has(id) && (opts.preview === undefined ? isTopVideo(id) : opts.preview) && 'IntersectionObserver' in window) {
       clip = document.createElement('video');
@@ -194,22 +196,30 @@
     function play() {
       want = true;
       players.forEach(o => { if (o !== api) o.pause(); });
+      players.forEach(o => o.clipRun());
       if (!started) root.classList.add('loading');
       if (ready) go(); else make();
       show();
     }
-    function pause() { want = false; clearTimeout(check); root.classList.remove('loading'); call('pauseVideo'); show(); }
+    function pause() { want = false; clearTimeout(check); root.classList.remove('loading'); call('pauseVideo'); show(); players.forEach(o => o.clipRun()); }
+    // Paused by something other than the viewer (the phone handing the media focus to another video):
+    // carry on, a few times at most so it can never fight the viewer.
+    let resumes = [];
     function state(s) {
       if (s === 1) {
         if (!want) { call('pauseVideo'); return; }
         started = true; root.classList.add('live'); root.classList.remove('loading'); clipRun();
         if (rate !== 1 && call('getPlaybackRate') !== rate) call('setPlaybackRate', rate);
         clearInterval(tick); tick = setInterval(draw, 200); show();
-      } else if (s === 2) { clearInterval(tick); draw(); show(); }
+      } else if (s === 2) {
+        clearInterval(tick); draw(); show();
+        const now = Date.now(); resumes = resumes.filter(t => now - t < 15000);
+        if (want && !document.hidden && dragT == null && resumes.length < 6) { resumes.push(now); setTimeout(() => { if (want && !gone && call('getPlayerState') === 2) call('playVideo'); }, 150); }
+      }
       else if (s === 0 && auto) { call('seekTo', 0, true); if (want) call('playVideo'); }
       else if (s === 0) { // finished: back to its thumbnail
         want = started = false; clearInterval(tick); root.classList.remove('live', 'idle'); if (full) exit();
-        call('seekTo', 0, true); call('pauseVideo'); paint(0); clipRun();
+        call('seekTo', 0, true); call('pauseVideo'); paint(0); players.forEach(o => o.clipRun());
       }
     }
     function paint(f) { f = Math.max(0, Math.min(1, f || 0)) * 100 + '%'; q('.prv-fill').style.width = f; q('.prv-knob').style.left = f; }
@@ -375,7 +385,7 @@
     document.addEventListener('fullscreenchange', onFs); document.addEventListener('webkitfullscreenchange', onFs); document.addEventListener('keydown', onKey);
 
     const api = {
-      root, id, play, pause, get player() { return p; },
+      root, id, play, pause, clipRun, wanting: () => want, get player() { return p; },
       destroy() {
         gone = true; exit(); players.delete(api); clearInterval(tick); [hide, check, dwell, tapTimer, quiet].forEach(clearTimeout); io && io.disconnect();
         document.removeEventListener('fullscreenchange', onFs); document.removeEventListener('webkitfullscreenchange', onFs); document.removeEventListener('keydown', onKey);
