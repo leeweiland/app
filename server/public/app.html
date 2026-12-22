@@ -257,12 +257,16 @@ const DEFAULTS = {
   band: 0.45, bandLandscape: 0.5, dim: 0.55,
   lensGapP: 50, lensGapL: 52,            // px between the camera edge and the words
   readP: 0.0, readL: 0.5,                // reading line: 0 = right at the lens edge (portrait) / 0.5 = level with the lens (landscape)
-  countdown: 3, scrollWithRec: true, savePhotos: false, showPreview: true, voice: false, grid: false,
-  want4K: true, fps: 30, cinematic: true, hdr: true, blur: 0.5, mirrorRecording: false,
+  countdown: 3, scrollWithRec: true, savePhotos: true, showPreview: true, voice: false, grid: false,
+  want4K: true, fps: 30, cinematic: true, hdr: false, blur: 0.5, mirrorRecording: false,
 };
 let S = { ...DEFAULTS };
 try { Object.assign(S, JSON.parse(localStorage.getItem(LS.settings) || "{}")); } catch {}
 const saveSettings = () => { try { localStorage.setItem(LS.settings, JSON.stringify(S)); } catch {} };
+// 2026-12-17: HDR (HLG) takes look washed out once converted; record normal SDR like teleprompter.com.
+if (!S.sdrDefault1) { S.hdr = false; S.sdrDefault1 = true; saveSettings(); }
+// 2026-12-22: Lee pulls takes off the phone in File Explorer (Photos/DCIM), so every take also goes to Photos.
+if (!S.photosDefault1) { S.savePhotos = true; S.photosDefault1 = true; saveSettings(); }
 const camOpts = () => ({ want4K: S.want4K, fps: S.fps, cinematic: S.cinematic, hdr: S.hdr, blur: S.blur, mirrorRecording: S.mirrorRecording });
 
 // ======================================================================
@@ -961,7 +965,7 @@ function openSettings() {
     ${seg("fps", "Frame rate", [24, 25, 30])}
     ${tog("cinematic", "Cinematic", "Apple's real depth blur, recorded into the video")}
     ${rng("blur", "Blur amount", 0, 1, 0.05, "More = softer background")}
-    ${tog("hdr", "HDR", "10-bit Dolby Vision / HLG")}
+    ${tog("hdr", "HDR", "Off = normal video like teleprompter.com. On = 10-bit HLG (looks washed out after editing)")}
     ${tog("mirrorRecording", "Mirror the recording")}
     ${tog("showPreview", "Show camera behind the words")}
     ${tog("grid", "Rule of thirds grid", "Lines on the recorded frame. Tap the picture to focus there")}
@@ -978,7 +982,7 @@ function openSettings() {
     <h3>RECORDING</h3>
     ${tog("scrollWithRec", "Start scrolling when recording starts")}
     ${(NS.native || 0) >= 5 ? `<div class="srow"><div>Takes go to Files<small>Files app › On My iPhone › Prompter, the original file. No Photos export.</small></div></div>
-    ${tog("savePhotos", "Also save to Photos", "Slow to get back out: Photos re-renders Cinematic video on Save to Files")}
+    ${tog("savePhotos", "Also save to Photos", "On = each take also shows up in Photos, so it appears on the PC in File Explorer")}
     ${NS.lastTake ? `<div class="srow"><div>Newest take<small>${NS.lastTake}</small></div><button id="sExport" style="padding:8px 14px;border:0;border-radius:10px;background:var(--blue);color:#fff;font:inherit;font-weight:700">Save to…</button></div>` : ""}` : ""}
     <div class="note" style="padding:18px 0 0;font-size:.72rem">${NS.format ? "Camera now: " + NS.format : ""}</div>`;
   $("sheet").classList.add("on");
