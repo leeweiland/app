@@ -6,7 +6,7 @@
 // students only ever receive unlocked days plus the next locked day.
 (function () {
   const PLAYER_SRC = new URL('pra-video.js', (document.currentScript && document.currentScript.src) || location.origin + '/chat-app/').href;
-  const NEON = '#d4ff00';
+  const NEON = 'var(--pra-blue, #009bff)'; // PRA theme blue (Lee 2026-12-22: no neon yellow)
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const pad2 = (n) => String(n).padStart(2, '0');
   // Media URLs: the app streams Drive files at /api/chat/media/<id>; a page
@@ -31,7 +31,7 @@
   .pv-goal { color: #fff; font-size: .9rem; font-weight: 600; }
   .pv-progress { max-width: 420px; margin: 16px auto 0; }
   .pv-progress-bar { height: 6px; border-radius: 6px; background: var(--pra-border); overflow: hidden; }
-  .pv-progress-bar span { display: block; height: 100%; background: linear-gradient(90deg, var(--pra-blue), ${NEON}); border-radius: 6px; }
+  .pv-progress-bar span { display: block; height: 100%; background: var(--pra-blue); border-radius: 6px; }
   .pv-progress-row { display: flex; justify-content: space-between; margin-top: 7px; }
   .pv-chat-btn { display: inline-flex; align-items: center; gap: 8px; margin-top: 16px; padding: 9px 18px; border-radius: 999px; border: 1px solid var(--pra-border); background: rgba(255,255,255,0.03); color: #fff; font: inherit; font-size: .82rem; cursor: pointer; text-decoration: none; }
   .pv-chat-btn:hover { border-color: var(--pra-blue); color: var(--pra-blue); }
@@ -63,12 +63,12 @@
   .pv-head-title { font-size: 1.05rem; font-weight: 700; color: #fff; }
   .pv-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
   .pv-chip { font-family: var(--font-secondary); font-size: .58rem; letter-spacing: .12em; text-transform: uppercase; padding: 2px 8px; border-radius: 20px; border: 1px solid var(--pra-border); color: var(--pra-dim); }
-  .pv-chip.today { color: #000; background: ${NEON}; border-color: ${NEON}; }
+  .pv-chip.today { color: #fff; background: ${NEON}; border-color: ${NEON}; }
   .pv-chip.on { color: var(--pra-blue); border-color: rgba(0,155,255,0.45); }
   .pv-chip.off { color: #ff9b9b; border-color: rgba(255,92,92,0.4); }
   .pv-caret { color: var(--pra-dim); transition: transform .2s; font-size: .9rem; }
   details[open] > summary .pv-caret { transform: rotate(180deg); }
-  .pv-today-block { border-color: rgba(212,255,0,0.35); box-shadow: 0 0 0 1px rgba(212,255,0,0.08), 0 0 28px rgba(212,255,0,0.06); }
+  .pv-today-block { border-color: rgba(0,155,255,0.35); box-shadow: 0 0 0 1px rgba(0,155,255,0.08), 0 0 28px rgba(0,155,255,0.06); }
   .pv-today-block .pv-num { border-color: ${NEON}; }
   .pv-today-block .pv-num b { color: ${NEON}; }
   .pv-body { padding: 0 16px 16px; display: flex; flex-direction: column; gap: 14px; }
@@ -98,12 +98,12 @@
   .pv-yt { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: #000; }
   .pv-yt-thumb { width: 100%; display: block; border-radius: 10px; }
   .pv-yt-title { font-weight: 700; font-size: 1.02rem; margin: 12px 0 4px; }
-  /* Agitate + solve sit in the neon box; the button is solid neon with black text (Lee, 2026-11-17). */
-  .pv-cta { border: 1.5px solid ${NEON}; border-radius: 14px; padding: 16px 16px 18px; background: linear-gradient(180deg, rgba(212,255,0,0.10), rgba(212,255,0,0.03)); box-shadow: 0 0 22px rgba(212,255,0,0.12); }
+  /* Agitate + solve sit in the blue box; the button is our .pra-btn style: solid #009bff, white text (Lee, 2026-12-22). */
+  .pv-cta { border: 1.5px solid ${NEON}; border-radius: 14px; padding: 16px 16px 18px; background: linear-gradient(180deg, rgba(0,155,255,0.10), rgba(0,155,255,0.03)); box-shadow: 0 0 22px rgba(0,155,255,0.12); }
   .pv-cta p { margin: 0 0 10px; font-size: .92rem; line-height: 1.55; font-weight: 500; color: #fff; }
   .pv-cta p.pv-cta-solve { color: ${NEON}; font-weight: 700; }
-  .pv-cta-btn { display: inline-flex; align-items: center; gap: 8px; margin-top: 4px; padding: 12px 18px; border-radius: 10px; border: 0; background: ${NEON}; color: #000; text-decoration: none; font-weight: 800; font-size: .88rem; letter-spacing: .02em; transition: box-shadow .15s, transform .15s; }
-  .pv-cta-btn:hover { box-shadow: 0 0 20px rgba(212,255,0,0.45); transform: translateY(-1px); }
+  .pv-cta-btn { display: inline-flex; align-items: center; gap: 8px; margin-top: 4px; padding: 11px 20px; border-radius: 10px; border: 0; background: ${NEON}; color: #fff; text-decoration: none; font-family: var(--font-primary); font-weight: 700; font-size: .85rem; letter-spacing: .03em; transition: box-shadow .18s, transform .12s; }
+  .pv-cta-btn:hover { box-shadow: 0 0 18px var(--pra-blue-glow, rgba(0,155,255,0.55)); transform: translateY(-1px); }
   .pv-levels { position: relative; margin: 4px 0 2px; padding-left: 26px; }
   .pv-levels::before { content: ''; position: absolute; left: 9px; top: 10px; bottom: 18px; width: 2px; background: linear-gradient(var(--pra-border), ${NEON}); }
   .pv-levels-title { margin: 0 0 8px -26px; }
@@ -114,13 +114,13 @@
   .pv-lv .pv-lock-ico { width: 18px; height: 18px; }
   .pv-lv-locked { position: relative; }
   .pv-lv-lockover { position: absolute; inset: 0 0 0 -26px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; pointer-events: none; }
-  .pv-lv-lockover .pv-lock-ico { width: 96px; height: 96px; color: #fff; filter: drop-shadow(0 0 14px rgba(0,0,0,.9)) drop-shadow(0 0 22px rgba(212,255,0,.35)); }
+  .pv-lv-lockover .pv-lock-ico { width: 96px; height: 96px; color: #fff; filter: drop-shadow(0 0 14px rgba(0,0,0,.9)) drop-shadow(0 0 22px rgba(0,155,255,.35)); }
   .pv-lv-locktext { max-width: 300px; font-family: var(--font-secondary); font-size: .74rem; letter-spacing: .14em; text-transform: uppercase; color: ${NEON}; font-weight: 700; line-height: 1.5; text-shadow: 0 0 10px rgba(0,0,0,.95); }
   .pv-lv-top { padding-top: 6px; }
   .pv-lv-top::before { top: 12px; border-color: ${NEON}; background: ${NEON}; }
   .pv-lv-top .pv-lv-n { color: ${NEON}; }
   .pv-lv-top .pv-lv-name { font-weight: 800; color: #fff; margin: 0 0 8px; }
-  .pv-bonus-block .pv-num { border-color: rgba(212,255,0,0.45); }
+  .pv-bonus-block .pv-num { border-color: rgba(0,155,255,0.45); }
   .pv-bonus-block .pv-num small { color: ${NEON}; }
   .pv-locked { display: flex; align-items: center; gap: 14px; padding: 16px; border-radius: 16px; border: 1px dashed var(--pra-border); background: rgba(255,255,255,0.015); }
   .pv-locked .pv-num { opacity: .7; }
@@ -132,8 +132,8 @@
   .pv-bump .pv-head { padding: 12px 14px; }
   .pv-addons { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; padding-top: 18px; border-top: 2px solid ${NEON}; }
   .pv-addons-title { font-family: var(--font-secondary); font-size: .8rem; letter-spacing: .22em; text-transform: uppercase; color: ${NEON}; text-align: center; }
-  .pv-bump { border: 1px solid rgba(212,255,0,0.45); border-left: 4px solid ${NEON}; }
-  .pv-addon-chip { display: inline-block; padding: 2px 8px; border-radius: 999px; background: ${NEON}; color: #000; font-family: var(--font-secondary); font-size: .58rem; letter-spacing: .14em; font-weight: 700; }
+  .pv-bump { border: 1px solid rgba(0,155,255,0.45); border-left: 4px solid ${NEON}; }
+  .pv-addon-chip { display: inline-block; padding: 2px 8px; border-radius: 999px; background: ${NEON}; color: #fff; font-family: var(--font-secondary); font-size: .58rem; letter-spacing: .14em; font-weight: 700; }
   .pv-bump-intro { font-size: .84rem; font-weight: 400; color: var(--pra-dim); line-height: 1.5; }
   .pv-bump-move { border-top: 1px solid var(--pra-border); padding-top: 12px; position: relative; }
   .pv-bump-media { position: relative; }
@@ -153,7 +153,7 @@
   .pv-timer-ring circle { fill: none; stroke-width: 7; }
   .pv-timer-ring .bg { stroke: var(--pra-border); }
   .pv-timer-ring .fg { stroke: #fff; stroke-linecap: round; transition: stroke .3s; }
-  .pv-timer[data-phase="work"] .fg { stroke: ${NEON}; filter: drop-shadow(0 0 6px rgba(212,255,0,0.55)); }
+  .pv-timer[data-phase="work"] .fg { stroke: ${NEON}; filter: drop-shadow(0 0 6px rgba(0,155,255,0.55)); }
   .pv-timer[data-phase="rest"] .fg { stroke: var(--pra-blue); filter: drop-shadow(0 0 6px var(--pra-blue-glow)); }
   .pv-timer-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
   .pv-timer-phase { font-family: var(--font-secondary); font-size: .8rem; letter-spacing: .26em; color: var(--pra-dim); }
