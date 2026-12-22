@@ -24,8 +24,47 @@ final class CameraController: NSObject, ObservableObject, AVCaptureFileOutputRec
     @Published var recordStart: Date?
     @Published var toast: String?
     @Published var lastTake: URL?            // newest recording in the app's Files folder
-    /// Also put a copy in Photos (off by default: Photos re-renders Cinematic video on "Save to Files", ~30 min).
-    var savePhotos = false
+    /// Also put a copy in Photos, so takes show up on the PC in File Explorer (DCIM). Turning it on
+    /// also copies every older take from the app's folder that isn't in Photos yet.
+    var savePhotos = false {
+        didSet { if savePhotos && !oldValue { copyOldTakesToPhotos() } }
+    }
+    private static let copiedKey = "takesCopiedToPhotos"
+    private var copied: Set<String> {
+        get { Set(UserDefaults.standard.stringArray(forKey: Self.copiedKey) ?? []) }
+        set { UserDefaults.standard.set(Array(newValue), forKey: Self.copiedKey) }
+    }
+
+    /// Copies takes in Files › Prompter that were never put in Photos (each once).
+    func copyOldTakesToPhotos() {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let files = ((try? FileManager.default.contentsOfDirectory(at: docs, includingPropertiesForKeys: nil)) ?? [])
+            .filter { ["mov", "mp4"].contains($0.pathExtension.lowercased()) && !copied.contains($0.lastPathComponent) }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+        guard !files.isEmpty else { return }
+        PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
+            guard status == .authorized || status == .limited else {
+                self.show("Photos access is off, so older takes can't go to Photos. Turn it on in iPhone Settings › Prompter.", seconds: 8)
+                return
+            }
+            self.show("Copying \(files.count) older take\(files.count == 1 ? "" : "s") to Photos…", seconds: 6)
+            var done = 0
+            func next(_ i: Int) {
+                guard i < files.count else {
+                    self.show(done == files.count ? "\(done) older take\(done == 1 ? "" : "s") now in Photos" : "\(done) of \(files.count) older takes copied to Photos", seconds: 8)
+                    return
+                }
+                let f = files[i]
+                PHPhotoLibrary.shared().performChanges({
+                    PHAssetCreationRequest.forAsset().addResource(with: .video, fileURL: f, options: nil)
+                }) { ok, _ in
+                    if ok { done += 1; DispatchQueue.main.async { self.copied.insert(f.lastPathComponent) } }
+                    next(i + 1)
+                }
+            }
+            next(0)
+        }
+    }
     @Published var permissionProblem: String?
 
     private let queue = DispatchQueue(label: "pra.camera.session")
@@ -417,6 +456,7 @@ final class CameraController: NSObject, ObservableObject, AVCaptureFileOutputRec
                 let req = PHAssetCreationRequest.forAsset()
                 req.addResource(with: .video, fileURL: dest, options: nil)   // copy, the Files original stays
             }) { saved, err in
+                if saved { DispatchQueue.main.async { self.copied.insert(dest.lastPathComponent) } }
                 self.show(saved ? "Saved to Files › Prompter and Photos · tap to send it to a folder" : "Saved to Files › Prompter. Photos copy failed: \(err?.localizedDescription ?? "unknown")", seconds: 8)
             }
         }

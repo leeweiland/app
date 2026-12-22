@@ -251,7 +251,7 @@ final class ShellViewController: UIViewController, WKScriptMessageHandler, WKNav
         // Front camera is at the top edge in portrait. landscapeRight puts it on the left.
         let side = !landscape ? "top" : (o == .landscapeLeft ? "right" : "left")
         var st: [String: Any] = [
-            "native": 5,
+            "native": 6,
             "cameraOn": cameraOn,
             "cameraSide": side,
             "landscape": landscape,
