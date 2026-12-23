@@ -365,6 +365,11 @@
         isToday ? '<span class="pv-chip today">Today</span>' : '',
         staff && !opts.preview ? (d.unlocked ? '<span class="pv-chip on">Unlocked</span>' : `<span class="pv-chip off">Opens ${esc(fmtWhen(d.unlocksAt))}</span>`) : ''].join('');
       const body = d.steps.map(s => programStepHtml(s, { ...ctxBase, dayNumber: d.dayNumber })).join('');
+      // One open panel, no accordion (settings.openPanel, e.g. Holiday Training -- Lee, 2026-12-22).
+      if (pr.settings && pr.settings.openPanel) {
+        return `<div class="pv-block pv-open-block" id="pv-day-${d.dayNumber}"><div class="pv-head"><div class="pv-head-text"><div class="pv-head-title" data-edit="title">${esc(d.title || L + ' ' + d.dayNumber)}</div><div class="pv-chips">${chips}</div></div></div>
+        <div class="pv-body" data-day="${esc(d.dayNumber)}">${body}</div></div>`;
+      }
       return `<details class="pv-block${isToday ? ' pv-today-block' : ''}${d.bonus ? ' pv-bonus-block' : ''}" id="pv-day-${d.dayNumber}">
         <summary class="pv-head">${d.bonus ? numBox(d.bonusIndex || 1, d.chip || 'BONUS') : numBox(d.dayNumber)}<div class="pv-head-text"><div class="pv-head-title" data-edit="title">${esc(d.title || L + ' ' + d.dayNumber)}</div><div class="pv-chips">${chips}</div></div><span class="pv-caret">▾</span></summary>
         <div class="pv-body" data-day="${esc(d.dayNumber)}">${body}</div></details>`;

@@ -5541,6 +5541,7 @@ function sanitizeProgramSettings(input, current) {
   // Daily-routine programs: "Move 1..21" in order instead of "Day N" newest-first (program-view.js).
   if (input.dayLabel !== undefined) next.dayLabel = String(input.dayLabel).slice(0, 20);
   if (input.dayOrder !== undefined) next.dayOrder = input.dayOrder === "asc" ? "asc" : "";
+  if (input.openPanel !== undefined) next.openPanel = !!input.openPanel;
   if (input.bumpWhyLabel !== undefined) next.bumpWhyLabel = String(input.bumpWhyLabel).slice(0, 60);
   // Saved protocols (2026-11-30): a public, no-login page on the CRM at
   // {CRM}/p/<publicSlug> mirrors this template (bridge ?slug=, below). Empty = no page.
