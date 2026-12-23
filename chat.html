@@ -563,6 +563,7 @@
   .sch-head { position: sticky; top: 0; z-index: 4; display: flex; background: var(--pra-panel); border-bottom: 1px solid var(--pra-border); }
   .sch-head .sch-gut { width: 52px; flex-shrink: 0; }
   .sch-head .sch-col-h { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 6px; font-size: .78rem; font-weight: 700; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; border-left: 1px solid var(--pra-border); }
+  .sch-head .sch-col-h .sch-dot { width: 9px; height: 9px; border-radius: 3px; flex-shrink: 0; }
   .sch-head .sch-col-h .pra-avatar { display: inline-flex; align-items: center; justify-content: center; overflow: hidden; width: 22px; height: 22px; font-size: .55rem; margin: 0; flex-shrink: 0; }
   .sch-allday { display: flex; border-bottom: 1px solid var(--pra-border); background: var(--pra-panel); position: sticky; z-index: 4; }
   .sch-allday .sch-gut { width: 52px; flex-shrink: 0; font-size: .62rem; color: var(--pra-dim); padding: 4px 6px; }
@@ -575,7 +576,7 @@
   .sch-line { position: absolute; left: 52px; right: 0; height: 0; border-top: 1px solid rgba(255,255,255,.08); pointer-events: none; }
   .sch-line.half { border-top-color: rgba(255,255,255,.035); }
   .sch-ev { position: absolute; left: 3px; right: 3px; background: #0d3a5c; border: 1px solid var(--pra-panel); border-left: 3px solid #009bff; border-radius: 6px; padding: 3px 6px; font-size: .72rem; line-height: 1.25; overflow: hidden; color: #e8f4ff; box-sizing: border-box; pointer-events: none; z-index: 1; }
-  .sch-ev.free { background: rgba(0,155,255,.07); border-left-color: #3a5a73; color: #9fb3c4; }
+  .sch-ev.free { opacity: .55; }
   .sch-ev .t { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sch-ev .w { font-size: .64rem; font-weight: 600; color: rgba(255,255,255,.72); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sch-sel { position: absolute; left: 55px; right: 3px; border-radius: 6px; background: rgba(57,255,20,.2); border: 1px solid var(--pra-panel); border-left: 3px solid #39ff14; box-shadow: 0 0 10px rgba(57,255,20,.35); box-sizing: border-box; pointer-events: none; z-index: 3; color: #fff; font-size: .66rem; line-height: 1.1; font-weight: 700; padding: 1px 8px; overflow: hidden; white-space: nowrap; }
@@ -4699,12 +4700,23 @@ let schStaff = [], schCoachSel = [], schEvents = {}, schLoadSeq = 0;
 const SCH_PX_HOUR = 64, SCH_START_H = 5, SCH_END_H = 23;
 const schYmd = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 const schFmtT = (d) => d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+// Same per-person colors as the CRM staff calendar: you blue, Alexis teal,
+// Alfred purple, the rest from its palette; Google's own event color wins.
+const SCH_PALETTE = ['#009bff', '#f08a4b', '#d9a93b', '#7986cb', '#e67c73', '#b264d6', '#5fae4e'];
+function schColor(u) {
+  const n = `${u.first || ''} ${u.last || ''} ${u.email || ''}`;
+  if (/alexis/i.test(n)) return { c: '#3ec8f0', mix: .55 };
+  if (/alfred/i.test(n)) return { c: '#7986cb', mix: .42 };
+  const i = Math.max(0, schStaff.findIndex(x => x.id === u.id));
+  return { c: SCH_PALETTE[i % SCH_PALETTE.length], mix: .42 };
+}
+const schMix = (hex, t) => { const n = parseInt(String(hex).slice(1), 16); if (isNaN(n)) return hex; const base = [17, 19, 24]; return '#' + [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v, k) => Math.round(base[k] + (v - base[k]) * t).toString(16).padStart(2, '0')).join(''); };
 function schSelectedCoaches() { return schCoachSel.map(id => schStaff.find(u => u.id === id)).filter(Boolean); }
 function paintSchCoachBtn() {
   const btn = document.getElementById('scheduleCoachBtn');
   const sel = schSelectedCoaches();
   const names = sel.length ? sel.map(u => u.first + (u.id === me.id ? ' (you)' : '')).join(', ') : 'Pick a coach';
-  btn.innerHTML = `<span class="sch-stack">${sel.slice(0, 4).map(u => `<span class="pra-avatar">${avatarHtml(u)}</span>`).join('')}</span><span class="sch-names">${escapeHtml(names)}</span><span class="sch-caret">▾</span>`;
+  btn.innerHTML = `<span class="sch-stack">${sel.slice(0, 4).map(u => `<span class="pra-avatar" style="border-color:${schColor(u).c}">${avatarHtml(u)}</span>`).join('')}</span><span class="sch-names">${escapeHtml(names)}</span><span class="sch-caret">▾</span>`;
 }
 document.getElementById('scheduleCoachBtn').addEventListener('click', (e) => {
   const btn = e.currentTarget;
@@ -4763,7 +4775,7 @@ function schPaint(scrollToPick, loading) {
   const prevScroll = cal.scrollTop;
   const allDay = cols.map(u => ((u && schEvents[key + '|' + u.id]?.events) || []).filter(e => e.allDay));
   let html = `<div class="sch-head"><div class="sch-gut"></div>${cols.map(u => u
-    ? `<div class="sch-col-h"><span class="pra-avatar">${avatarHtml(u)}</span>${escapeHtml(u.first)}</div>`
+    ? `<div class="sch-col-h"><i class="sch-dot" style="background:${schColor(u).c}"></i><span class="pra-avatar">${avatarHtml(u)}</span>${escapeHtml(u.first)}</div>`
     : `<div class="sch-col-h" style="color:var(--pra-dim)">No coach picked</div>`).join('')}</div>`;
   if (allDay.some(a => a.length)) html += `<div class="sch-allday" style="top:35px"><div class="sch-gut">all day</div>${allDay.map(a => `<div class="sch-ad-col">${a.map(e => `<div class="sch-ad-ev" title="${escapeHtml(e.title)}">${escapeHtml(e.title)}</div>`).join('')}</div>`).join('')}</div>`;
   html += `<div class="sch-body" id="schBody" style="height:${H}px"><div class="sch-gut">`;
@@ -4776,6 +4788,7 @@ function schPaint(scrollToPick, loading) {
   for (const u of cols) {
     html += `<div class="sch-col">`;
     const c = u && schEvents[key + '|' + u.id];
+    const pc = u ? schColor(u) : { c: '#009bff', mix: .42 };
     if (c?.error) errs.push(u.first + ': ' + c.error);
     // Events that overlap sit side by side, like Google Calendar.
     const evs = (c?.events || []).filter(e => !e.allDay).map(e => ({ e, s: new Date(e.start), en: new Date(e.end) }))
@@ -4787,7 +4800,8 @@ function schPaint(scrollToPick, loading) {
     flush();
     for (const { e, s, en, y1, y2, lane, lanes } of evs) {
       const h = y2 - y1;
-      html += `<div class="sch-ev${e.free ? ' free' : ''}" style="top:${y1}px;height:${h}px;left:calc(${lane * 100 / lanes}% + 2px);right:auto;width:calc(${100 / lanes}% - 4px)" title="${escapeHtml(e.title + ' · ' + schFmtT(s) + ' – ' + schFmtT(en))}"><div class="t">${escapeHtml(e.title)}</div>${h >= 30 ? `<div class="w">${schFmtT(s)} – ${schFmtT(en)}</div>` : ''}</div>`;
+      const ec = e.color || pc.c, edge = /gym\s*consult/i.test(e.title) ? '#ff4fa3' : ec;
+      html += `<div class="sch-ev${e.free ? ' free' : ''}" style="background:${schMix(ec, e.color ? .42 : pc.mix)};border-left-color:${edge};top:${y1}px;height:${h}px;left:calc(${lane * 100 / lanes}% + 2px);right:auto;width:calc(${100 / lanes}% - 4px)" title="${escapeHtml(e.title + ' · ' + schFmtT(s) + ' – ' + schFmtT(en))}"><div class="t">${escapeHtml(e.title)}</div>${h >= 30 ? `<div class="w">${schFmtT(s)} – ${schFmtT(en)}</div>` : ''}</div>`;
     }
     html += `</div>`;
   }

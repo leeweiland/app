@@ -8230,6 +8230,8 @@ export async function handleChatRequest(req, res, url) {
   // Schedule popup's day calendar (Lee, 2026-12-22): each picked coach's
   // events for the day shown, read from the same Google calendar the booking
   // goes on. A calendar we can only see free/busy for shows "Busy" blocks.
+  // Google's event palette (colorId -> color), same table as the CRM calendar.
+  const SCH_GCAL_COLORS = { 1: "#7986cb", 2: "#33b679", 3: "#8e24aa", 4: "#e67c73", 5: "#f6bf26", 6: "#f4511e", 7: "#039be5", 8: "#616161", 9: "#3f51b5", 10: "#0b8043", 11: "#d50000" };
   if (p === "/api/chat/schedule-busy" && req.method === "GET") {
     const me = getSessionUser(req);
     if (!me) return sendJson(res, 401, { error: "Not logged in" });
@@ -8246,14 +8248,14 @@ export async function handleChatRequest(req, res, url) {
         const u = id === me.id ? me : users.find(x => x.id === id);
         if (!u || !isStaff(u)) return { id, error: "Not a coach" };
         const calendarId = u.calendarEmail || u.email;
-        const q = new URLSearchParams({ timeMin, timeMax, singleEvents: "true", orderBy: "startTime", maxResults: "250", fields: "items(status,summary,start,end,transparency,attendees(self,responseStatus))" });
+        const q = new URLSearchParams({ timeMin, timeMax, singleEvents: "true", orderBy: "startTime", maxResults: "250", fields: "items(status,summary,start,end,transparency,colorId,attendees(self,responseStatus))" });
         const r = await fetch(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events?${q}`, { headers: H });
         const d = await r.json().catch(() => ({}));
         if (r.ok) {
           // "Calls" is a coach's open-for-calls window, not a booking (Lee: hide it).
           const events = (d.items || []).filter(e => e.status !== "cancelled" && !/^\s*calls?\s*$/i.test(e.summary || "") && !(e.attendees || []).some(a => a.self && a.responseStatus === "declined"))
             .map(e => e.start?.dateTime
-              ? { start: e.start.dateTime, end: e.end?.dateTime || e.start.dateTime, title: String(e.summary || "Busy").trim(), free: e.transparency === "transparent" }
+              ? { start: e.start.dateTime, end: e.end?.dateTime || e.start.dateTime, title: String(e.summary || "Busy").trim(), free: e.transparency === "transparent", color: SCH_GCAL_COLORS[e.colorId] || "" }
               : { allDay: true, start: e.start?.date, end: e.end?.date, title: String(e.summary || "All day").trim(), free: e.transparency !== "opaque" });
           return { id, events };
         }
