@@ -6120,6 +6120,12 @@ function linkifyMentions(escapedText, convo) {
 function appLinkTitle(clean) {
   let u; try { u = new URL(clean.replace(/&amp;/g, '&')); } catch { return null; }
   if (u.origin !== location.origin) return null;
+  // /go/ links open inside the app (no new browser tab, which on a phone left
+  // the app and never came back). /go/protocol?s=holiday-training -> "Holiday Training".
+  if (u.pathname.startsWith('/go/')) {
+    const slug = u.searchParams.get('s') || u.searchParams.get('page') || u.pathname.slice(4);
+    return slug.split(/[-_ ]+/).filter(Boolean).map(w => w[0].toUpperCase() + w.slice(1)).join(' ') || 'Open';
+  }
   const hit = APP_LINKS.find(l => l.path && (l.path({ id: 'x' }) || '').split('?')[0] === u.pathname);
   return hit ? hit.title : null;
 }

@@ -60,7 +60,7 @@ const GO_LINKS = {
   chat: { app: "/", web: "https://www.pacificrimathletics.com" },
   // /go/protocol?s=holiday-training: a saved protocol in the app (added to
   // their protocol dropdown), else its website page (Lee, 2026-12-22).
-  // No app on a phone -> its app store; on a computer -> the same page on the web app.
+  // Outside the app (any browser, phone or computer) -> the same page on the web app.
   protocol: { app: "/chat-app/training-protocol.html", web: "/chat-app/training-protocol.html", stores: true },
 };
 
@@ -108,7 +108,7 @@ createServer(async (req, res) => {
       + (card && card.description ? `<meta property="og:description" content="${esc(card.description)}"><meta name="description" content="${esc(card.description)}">` : "")
       + (card && card.image ? `<meta property="og:image" content="${esc(card.image)}"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${esc(card.image)}">` : "");
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
-    res.end(`<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(ogTitle)}</title>${og}<style>body{background:#000;margin:0}</style></head><body><script>var n=window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform(),b=${beacon},done=false;function go(cid){if(done)return;done=true;var w=${web};${t.stores ? `var ua=navigator.userAgent;if(/iPhone|iPad|iPod/.test(ua))w="https://apps.apple.com/us/app/pacific-rim-athletics-app/id6799860403";else if(/Android/.test(ua))w="https://play.google.com/store/apps/details?id=com.pacificrimathleticsapp.app";` : ""}if(cid)w+=(w.indexOf("?")<0?"?":"&")+"crm_cid="+encodeURIComponent(cid);location.replace(n?${app}:w);}if(b){setTimeout(go,1500);fetch(b).then(function(r){return r.json()}).then(function(j){go(j&&j.cid)}).catch(function(){go()});}else go();</script></body></html>`);
+    res.end(`<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(ogTitle)}</title>${og}<style>body{background:#000;margin:0}</style></head><body><script>var n=window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform(),b=${beacon},done=false;function go(cid){if(done)return;done=true;var w=${web};${t.stores ? `` : ""}if(cid)w+=(w.indexOf("?")<0?"?":"&")+"crm_cid="+encodeURIComponent(cid);location.replace(n?${app}:w);}if(b){setTimeout(go,1500);fetch(b).then(function(r){return r.json()}).then(function(j){go(j&&j.cid)}).catch(function(){go()});}else go();</script></body></html>`);
     return;
   }
 
