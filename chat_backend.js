@@ -8250,7 +8250,8 @@ export async function handleChatRequest(req, res, url) {
         const r = await fetch(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events?${q}`, { headers: H });
         const d = await r.json().catch(() => ({}));
         if (r.ok) {
-          const events = (d.items || []).filter(e => e.status !== "cancelled" && !(e.attendees || []).some(a => a.self && a.responseStatus === "declined"))
+          // "Calls" is a coach's open-for-calls window, not a booking (Lee: hide it).
+          const events = (d.items || []).filter(e => e.status !== "cancelled" && !/^\s*calls?\s*$/i.test(e.summary || "") && !(e.attendees || []).some(a => a.self && a.responseStatus === "declined"))
             .map(e => e.start?.dateTime
               ? { start: e.start.dateTime, end: e.end?.dateTime || e.start.dateTime, title: String(e.summary || "Busy").trim(), free: e.transparency === "transparent" }
               : { allDay: true, start: e.start?.date, end: e.end?.date, title: String(e.summary || "All day").trim(), free: e.transparency !== "opaque" });
