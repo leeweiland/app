@@ -812,7 +812,9 @@
 const params = new URLSearchParams(location.search);
 // ?page=<slug>: a quiz / homework link tapped inside the app (chat-header.js)
 // opens here, on the person's own Protocol page, as a protocol.
-const pageSlug = (params.get('page') || params.get('s') || '').trim().toLowerCase(); // ?s= from /go/protocol links
+let pageSlug = (params.get('page') || params.get('s') || '').trim().toLowerCase(); // ?s= from /go/protocol links
+// Trainees (Handstand Protocol buyers) don't get these pages: their link falls back to their own protocol (Lee, 2026-12-22).
+const TRAINEE_BLOCKED_PAGES = ['holiday-training'];
 let targetUserId = params.get('userId');
 const sourceConvoId = params.get('convo');
 let me = null, canEdit = false, steps = [], protocolName = '';
@@ -1214,6 +1216,10 @@ async function init() {
   const meRes = await fetch('/api/auth/me');
   if (!meRes.ok) { location.href = '/chat-app/login.html?next=' + encodeURIComponent(location.pathname + location.search); return; }
   me = (await meRes.json()).user;
+  if (me.role === 'trainee' && TRAINEE_BLOCKED_PAGES.includes(pageSlug)) {
+    pageSlug = '';
+    try { const u = new URL(location.href); u.searchParams.delete('s'); u.searchParams.delete('page'); history.replaceState(null, '', u); } catch {}
+  }
   if (!targetUserId && pageSlug) targetUserId = me.id;
 
   if (!targetUserId) { document.getElementById('clientName').textContent = 'No client specified.'; return; }
@@ -1463,7 +1469,7 @@ async function loadSteps() {
   lastAiPrompt = d.lastAiPrompt || '';
   protocolName = d.protocolName || '';
   loadedTemplateId = d.templateId || null;
-  if (activeId === targetUserId) { enrolledPrograms = (d.programs || []).filter(x => x.installed); assignedPages = d.pages || []; }
+  if (activeId === targetUserId) { enrolledPrograms = (d.programs || []).filter(x => x.installed); assignedPages = (d.pages || []).filter(pg => !(me && me.role === 'trainee' && TRAINEE_BLOCKED_PAGES.includes(String(pg.slug || '').toLowerCase()))); }
   programFlow = false;
   if (!steps.length && !canEdit && me && activeId === me.id && enrolledPrograms.length) await loadProgramFlow();
   updateProtocolTitleHint();
