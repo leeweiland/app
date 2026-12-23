@@ -717,6 +717,28 @@
     v.addEventListener('pause', () => { if (lazyIO && v.isConnected && v.getBoundingClientRect().bottom > 0 && v.getBoundingClientRect().top < innerHeight) v.dataset.userPaused = '1'; });
     v.addEventListener('play', () => { delete v.dataset.userPaused; });
     lazyIO.observe(v);
+    lazyPending.add(v);
+    if (!lazyHooked) {
+      // Backup for browsers that hold the observer back (in-app webviews):
+      // the same check on scroll, resize and a day opening.
+      lazyHooked = true;
+      let t = 0; const later = () => { clearTimeout(t); t = setTimeout(lazyCheck, 120); };
+      addEventListener('scroll', later, { passive: true, capture: true });
+      addEventListener('resize', later);
+      document.addEventListener('toggle', later, true);
+    }
+    setTimeout(lazyCheck, 300);
+  }
+  const lazyPending = new Set(); let lazyHooked = false;
+  function lazyCheck() {
+    lazyPending.forEach(v => {
+      if (!v.isConnected || !v.dataset.src) { lazyPending.delete(v); return; }
+      const r = v.getBoundingClientRect();
+      if (r.width && r.height && r.bottom > -300 && r.top < innerHeight + 300) {
+        v.src = v.dataset.src; delete v.dataset.src; lazyPending.delete(v);
+        if (v.autoplay) v.addEventListener('loadeddata', () => v.play().catch(() => {}), { once: true });
+      }
+    });
   }
 
   function showFloatingTimer() {
