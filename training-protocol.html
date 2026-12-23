@@ -169,6 +169,8 @@
   /* Tabs + tool buttons: matching squarish boxes like the top nav (Lee, 2026-11-24). */
   .view-mode-toggle .view-mode-btn { display: inline-flex; align-items: center; height: 32px; padding: 0 14px; border-radius: 8px; border-color: #383842; font-weight: 500; font-size: .78rem; color: #cfd6dc; }
   .view-mode-toggle .view-mode-btn.active { color: #fff; border-color: var(--pra-blue); background: rgba(0,155,255,.1); }
+  /* More than one program/protocol: the tab is a dropdown (Lee, 2026-12-22). */
+  .view-mode-btn .pv-caret { display: inline-block; width: 10px; height: 10px; margin-left: 8px; flex-shrink: 0; opacity: .75; }
   @media (max-width: 760px) {
     .view-mode-toggle .view-mode-btn { height: 28px; padding: 0 10px; font-size: .7rem; }
     .protocol-tools .icon-btn.text-btn { height: 28px; padding: 0 10px; font-size: .7rem; }
@@ -1068,6 +1070,30 @@ function setupDripSettings() {
 // enrolledPrograms comes from the protocol GET; the content itself from
 // /api/chat/protocol-program/:userId (students only receive unlocked days).
 let enrolledPrograms = [], programSteps = [], currentProgramTemplateId = null;
+// Saved protocols (Holiday Training, quizzes...) a coach assigned to this person.
+let assignedPages = [], currentChoiceKey = '';
+const programLabel = (n) => String(n || 'Program').replace(/^Powerbatics\s+/i, '');
+// Everything the program tab can open: enrolled programs, then assigned saved
+// protocols. One = a plain tab; more = a dropdown listing them (Lee, 2026-12-22).
+function protocolChoices() {
+  return [
+    ...enrolledPrograms.map(p => ({ key: 'p:' + p.templateId, label: programLabel(p.name), opt: { enrolledId: p.templateId } })),
+    ...assignedPages.map(pg => ({ key: 's:' + pg.slug, label: programLabel(pg.name), opt: { page: pg.slug } })),
+  ];
+}
+function syncProgramBtn() {
+  const list = protocolChoices();
+  const b = document.getElementById('programViewBtn');
+  if (!list.length) return;
+  const cur = list.find(c => c.key === currentChoiceKey) || list[0];
+  if (!canEdit) b.style.display = '';
+  b.innerHTML = escapeHtml(cur.label) + (list.length > 1 ? '<svg class="pv-caret" viewBox="0 0 12 12" fill="none"><path d="M2.5 4.5L6 8l3.5-3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>' : '');
+  b.onclick = () => {
+    const now = protocolChoices();
+    if (now.length < 2 || !window.PRAMenu) { showProgramView((now.find(c => c.key === currentChoiceKey) || now[0]).opt); return; }
+    PRAMenu.open(b, { items: now.map(c => ({ value: c.key, label: c.label, selected: viewMode === 'program' && c.key === currentChoiceKey })), onPick: (it) => { const c = now.find(x => x.key === it.value); if (c) showProgramView(c.opt); } });
+  };
+}
 let programSettingsForSteps = null; // CTA link for program steps shown in Flow/Page
 const programPreviewTemplateId = params.get('programTemplate');
 function dayNumberOfStep(s) {
@@ -1099,7 +1125,7 @@ async function showProgramView(opt = {}) {
   if (!box.firstChild || (opt.templateId && !sameProgram)) box.innerHTML = '<div class="pra-muted" style="text-align:center;padding:40px 0">Loading…</div>';
   const previewId = opt.templateId || (programPreviewTemplateId && canEdit ? programPreviewTemplateId : null);
   const preview = !!previewId;
-  const wanted = params.get('program') || enrolledPrograms[0]?.templateId || '';
+  const wanted = opt.enrolledId || params.get('program') || enrolledPrograms[0]?.templateId || '';
   const url = opt.page
     ? '/api/chat/protocol-program/page/' + encodeURIComponent(opt.page)
     : preview
@@ -1113,7 +1139,12 @@ async function showProgramView(opt = {}) {
   if (!r || !r.ok) { box.innerHTML = `<div class="pra-muted" style="text-align:center;padding:40px 0">${escapeHtml(data.error || 'Could not load this program.')}</div>`; return; }
   if (viewMode !== 'program') return;
   const pr = data.program;
-  if (opt.page) { const b = document.getElementById('programViewBtn'); b.textContent = String((pr.settings && pr.settings.displayTitle) || pr.name || 'Protocol').replace(/^Powerbatics\s+/i, ''); }
+  if (!preview) {
+    // A saved protocol opened from a link joins the list for this visit.
+    if (opt.page && !assignedPages.some(x => x.slug === opt.page)) assignedPages.push({ slug: opt.page, name: (pr.settings && pr.settings.displayTitle) || pr.name || 'Protocol' });
+    currentChoiceKey = opt.page ? 's:' + opt.page : 'p:' + pr.templateId;
+    syncProgramBtn();
+  }
   programSteps = [...pr.sections.flatMap(x => x.steps), ...pr.days.flatMap(x => x.steps)];
   currentProgramTemplateId = pr.templateId;
   const isSelf = me && me.id === targetUserId;
@@ -1252,18 +1283,11 @@ async function init() {
     const b = document.getElementById('programViewBtn');
     b.style.display = ''; b.textContent = 'Program Preview'; b.onclick = () => showProgramView();
     await showProgramView();
-  } else if (enrolledPrograms.length) {
-    const b = document.getElementById('programViewBtn');
-    b.style.display = '';
-    b.textContent = String(enrolledPrograms[0].name || 'Program').replace(/^Powerbatics\s+/i, '');
-    b.onclick = () => showProgramView();
-    if (!pageSlug && (params.get('program') || params.get('view') === 'program' || !steps.length || me.role === 'trainee')) await showProgramView();
+  } else if (enrolledPrograms.length || assignedPages.length) {
+    syncProgramBtn();
+    if (!pageSlug && (params.get('program') || params.get('view') === 'program' || !steps.length || me.role === 'trainee')) await showProgramView(enrolledPrograms.length ? {} : protocolChoices()[0].opt);
   }
-  if (pageSlug) {
-    const b = document.getElementById('programViewBtn');
-    b.style.display = ''; b.textContent = 'Protocol'; b.onclick = () => showProgramView({ page: pageSlug });
-    await showProgramView({ page: pageSlug });
-  }
+  if (pageSlug) await showProgramView({ page: pageSlug });
   if (me.role === 'trainee') document.getElementById('backBtn').textContent = 'Group Chat';
   // Coach/admin on a student's protocol, flow or katas: "Chat With <Name>".
   else if (canEdit && client && targetUserId !== me.id) document.getElementById('backBtn').textContent = '← Chat With ' + (client.first || 'Student');
@@ -1427,7 +1451,7 @@ async function loadSteps() {
   lastAiPrompt = d.lastAiPrompt || '';
   protocolName = d.protocolName || '';
   loadedTemplateId = d.templateId || null;
-  if (activeId === targetUserId) enrolledPrograms = (d.programs || []).filter(x => x.installed);
+  if (activeId === targetUserId) { enrolledPrograms = (d.programs || []).filter(x => x.installed); assignedPages = d.pages || []; }
   programFlow = false;
   if (!steps.length && !canEdit && me && activeId === me.id && enrolledPrograms.length) await loadProgramFlow();
   updateProtocolTitleHint();

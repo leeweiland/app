@@ -10228,6 +10228,16 @@ export async function handleChatRequest(req, res, url) {
               return { templateId: t?.id || e.templateId || null, name: t?.name || e.templateName || "", startedAt: e.startedAt || null, installed: !!t };
             });
           })(),
+          // Saved protocols (publicSlug pages, e.g. Holiday Training) a coach
+          // assigned to this person -- the program tab lists them with the
+          // programs, a dropdown when there's more than one (Lee, 2026-12-22).
+          pages: (() => {
+            const templates = readJson(PROTOCOL_TEMPLATES_FILE, []);
+            return (all[targetUserId]?.pages || []).map(pg => {
+              const st = findTemplateByPublicSlug(templates, String(pg.slug || "").toLowerCase());
+              return st ? { slug: String(pg.slug).toLowerCase(), name: (pageSettingsOf(st) || {}).displayTitle || st.name || pg.slug } : null;
+            }).filter(Boolean);
+          })(),
         });
       }
       if (req.method === "POST") {
