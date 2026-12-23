@@ -409,8 +409,6 @@
         ${(b.moves || []).map((m, mi) => `<div class="pv-bump-move" data-mi="${mi}">${m.clip || m.driveFileId ? `<div class="pv-bump-media"><video data-src="${mediaUrl(m.clip || m.driveFileId)}#t=0.5" controls loop autoplay muted preload="metadata" playsinline></video></div>` : ''}
           <h4 data-move-field="move">${esc(m.move || '')}</h4>${m.how || staff ? `<span class="pv-label">How</span><p data-move-field="how">${esc(m.how || '')}</p>` : ''}${m.dose || staff ? `<span class="pv-label">Dose</span><p data-move-field="dose">${esc(m.dose || '')}</p>` : ''}${(m.diagnosis || []).length || staff ? `<span class="pv-label">Diagnosis</span><ul class="pv-x" data-diag-list>${(m.diagnosis || []).map((x, di) => `<li data-diag-i="${di}">${esc(String(x).replace(/^\s*✕\s*/, ''))}</li>`).join('')}</ul>` : ''}${m.why || staff ? `<span class="pv-label">${esc((pr.settings && pr.settings.bumpWhyLabel) || 'How it builds your handstand')}</span><p class="why" data-move-field="why">${esc(m.why || '')}</p>` : ''}${m.handstandImage ? `<div class="pv-bump-media pv-bump-imgwrap" data-img-field="handstandImage"><img class="pv-bump-img" loading="lazy" src="${mediaUrl(m.handstandImage)}" alt="${esc(m.move || '')}: how it builds your handstand"/></div>` : ''}${m.image ? `<div class="pv-bump-media pv-bump-imgwrap" data-img-field="image"><img class="pv-bump-img" loading="lazy" src="${mediaUrl(m.image)}" alt="${esc(m.move || '')} anatomy"/></div>` : ''}</div>`).join('')}${b.levels && b.levels.driveFileId ? `<div class="pv-step">${levelsHtml(b.levels)}</div>` : ''}${b.cta ? `<div class="pv-step">${ctaHtml(b.cta, pr.settings, 0, false)}</div>` : ''}</div></details>`).join('')}</section>` : '';
 
-    const keepTimer = container.querySelector('.pv-ftimer');
-    if (keepTimer) keepTimer.remove();
     // A re-render (an edit or delete in Low Ticket / Page View, an unlock) keeps the
     // same blocks open and the same scroll position instead of jumping back (Lee, 2026-11-17).
     const blockKey = (d) => d.id || (d.dataset.bump ? 'bump:' + d.dataset.bump : '') || (d.querySelector(':scope > .pv-body[data-section]') ? 'sec:' + d.querySelector(':scope > .pv-body[data-section]').dataset.section : '');
@@ -453,10 +451,8 @@
       const m = /^#day-(\d+)$/.exec(location.hash), day = m && container.querySelector('#pv-day-' + m[1]);
       if (day) { day.open = true; const go = () => day.scrollIntoView({ block: 'start' }); requestAnimationFrame(go); setTimeout(go, 900); }
     }
-    // Floating 60-second timer, kept across re-renders so a running countdown survives.
-    const pvRoot = container.querySelector('.pv');
-    if (keepTimer) pvRoot.appendChild(keepTimer);
-    else if (pr.days.length) pvRoot.appendChild(floatingTimer());
+    // Floating 60-second timer: one per page on <body>, so a re-render keeps a running countdown.
+    if (pr.days.length) showFloatingTimer();
     container.querySelectorAll('video[data-src]').forEach(v => (opts.observeVideo ? opts.observeVideo(v) : (v.src = v.dataset.src)));
     container.querySelectorAll('video:not([data-sound])').forEach(v => { v.muted = true; }); // starts muted; the player's sound button turns it on
     container.querySelectorAll('[data-ask]').forEach(b => { b.onclick = () => opts.onAsk && opts.onAsk(b.dataset.ask); });
@@ -690,5 +686,15 @@
     return el;
   }
 
-  window.PRAProgram = { render, stepHtml, mountTimers, textHtml, fmtCountdown };
+  // The floating timer on every training page (Lee, 2026-12-22): programs, Flow, Page, Katas, Warmup.
+  function showFloatingTimer() {
+    injectCss();
+    let el = document.querySelector('.pv-ftimer');
+    if (!el) { el = floatingTimer(); document.body.appendChild(el); }
+    el.style.display = '';
+    return el;
+  }
+  function hideFloatingTimer() { const el = document.querySelector('.pv-ftimer'); if (el) el.style.display = 'none'; }
+
+  window.PRAProgram = { render, stepHtml, mountTimers, textHtml, fmtCountdown, showFloatingTimer, hideFloatingTimer };
 })();

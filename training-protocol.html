@@ -2316,6 +2316,10 @@ function applyViewModeDisplay() {
   document.getElementById('pageDaySelectRow').style.display =
     (hasSteps && viewMode === 'page' && document.getElementById('pageDaySelect').options.length > 1) ? 'flex' : 'none';
   document.getElementById('autoplayRow').style.display = 'none';
+  // The floating 60-second timer on every training view, not just programs (Lee, 2026-12-22).
+  if (viewMode !== 'program' && window.PRAProgram && PRAProgram.showFloatingTimer) {
+    if (viewMode === 'katas' || viewMode === 'warmup' || hasSteps) PRAProgram.showFloatingTimer(); else PRAProgram.hideFloatingTimer();
+  }
   syncViewLock();
   syncPersonRow();
 }
