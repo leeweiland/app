@@ -1144,6 +1144,15 @@ async function showProgramView(opt = {}) {
     if (opt.page && !assignedPages.some(x => x.slug === opt.page)) assignedPages.push({ slug: opt.page, name: (pr.settings && pr.settings.displayTitle) || pr.name || 'Protocol' });
     currentChoiceKey = opt.page ? 's:' + opt.page : 'p:' + pr.templateId;
     syncProgramBtn();
+    // Refresh stays on the protocol picked in the dropdown (Lee, 2026-12-22):
+    // the choice goes in the URL and is remembered for this person.
+    try {
+      const u = new URL(location.href);
+      u.searchParams.delete('page'); u.searchParams.delete('s'); u.searchParams.delete('program');
+      if (opt.page) u.searchParams.set('s', opt.page); else u.searchParams.set('program', pr.templateId);
+      history.replaceState(null, '', u);
+      localStorage.setItem('praProtocolChoice.' + targetUserId, currentChoiceKey);
+    } catch {}
   }
   programSteps = [...pr.sections.flatMap(x => x.steps), ...pr.days.flatMap(x => x.steps)];
   currentProgramTemplateId = pr.templateId;
@@ -1285,7 +1294,10 @@ async function init() {
     await showProgramView();
   } else if (enrolledPrograms.length || assignedPages.length) {
     syncProgramBtn();
-    if (!pageSlug && (params.get('program') || params.get('view') === 'program' || !steps.length || me.role === 'trainee')) await showProgramView(enrolledPrograms.length ? {} : protocolChoices()[0].opt);
+    let saved = null;
+    try { const k = localStorage.getItem('praProtocolChoice.' + targetUserId); saved = !canEdit && !pageSlug && !params.get('program') && k ? protocolChoices().find(c => c.key === k) : null; } catch {}
+    if (saved) await showProgramView(saved.opt);
+    else if (!pageSlug && (params.get('program') || params.get('view') === 'program' || !steps.length || me.role === 'trainee')) await showProgramView(enrolledPrograms.length ? {} : protocolChoices()[0].opt);
   }
   if (pageSlug) await showProgramView({ page: pageSlug });
   if (me.role === 'trainee') document.getElementById('backBtn').textContent = 'Group Chat';
