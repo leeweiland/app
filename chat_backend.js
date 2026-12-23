@@ -8227,6 +8227,45 @@ export async function handleChatRequest(req, res, url) {
       return res.end(text);
     } catch (e) { return sendJson(res, 502, { error: `CRM unreachable: ${e.message}` }); }
   }
+  // Schedule popup's day calendar (Lee, 2026-12-22): each picked coach's
+  // events for the day shown, read from the same Google calendar the booking
+  // goes on. A calendar we can only see free/busy for shows "Busy" blocks.
+  if (p === "/api/chat/schedule-busy" && req.method === "GET") {
+    const me = getSessionUser(req);
+    if (!me) return sendJson(res, 401, { error: "Not logged in" });
+    if (!isStaff(me)) return sendJson(res, 403, { error: "Coaches and admins only" });
+    const fromMs = Date.parse(url.searchParams.get("from") || ""), toMs = Date.parse(url.searchParams.get("to") || "");
+    if (isNaN(fromMs) || isNaN(toMs) || toMs <= fromMs || toMs - fromMs > 8 * FS_DAY) return sendJson(res, 400, { error: "from/to required" });
+    const ids = String(url.searchParams.get("coachIds") || "").split(",").filter(Boolean).slice(0, 12);
+    const users = readJson(USERS_FILE, []);
+    try {
+      const token = await getCalendarAccessToken();
+      const H = { Authorization: `Bearer ${token}` };
+      const timeMin = new Date(fromMs).toISOString(), timeMax = new Date(toMs).toISOString();
+      const coaches = await Promise.all(ids.map(async (id) => {
+        const u = id === me.id ? me : users.find(x => x.id === id);
+        if (!u || !isStaff(u)) return { id, error: "Not a coach" };
+        const calendarId = u.calendarEmail || u.email;
+        const q = new URLSearchParams({ timeMin, timeMax, singleEvents: "true", orderBy: "startTime", maxResults: "250", fields: "items(status,summary,start,end,transparency,attendees(self,responseStatus))" });
+        const r = await fetch(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events?${q}`, { headers: H });
+        const d = await r.json().catch(() => ({}));
+        if (r.ok) {
+          const events = (d.items || []).filter(e => e.status !== "cancelled" && !(e.attendees || []).some(a => a.self && a.responseStatus === "declined"))
+            .map(e => e.start?.dateTime
+              ? { start: e.start.dateTime, end: e.end?.dateTime || e.start.dateTime, title: String(e.summary || "Busy").trim(), free: e.transparency === "transparent" }
+              : { allDay: true, start: e.start?.date, end: e.end?.date, title: String(e.summary || "All day").trim(), free: e.transparency !== "opaque" });
+          return { id, events };
+        }
+        // No event access: free/busy still shows when they're taken.
+        const fr = await fetch("https://www.googleapis.com/calendar/v3/freeBusy", { method: "POST", headers: { ...H, "Content-Type": "application/json" }, body: JSON.stringify({ timeMin, timeMax, items: [{ id: calendarId }] }) });
+        const fd = await fr.json().catch(() => ({}));
+        const c = fd.calendars?.[calendarId];
+        if (fr.ok && c && !(c.errors || []).length) return { id, events: (c.busy || []).map(b => ({ start: b.start, end: b.end, title: "Busy" })) };
+        return { id, error: `Can't read ${calendarId}'s calendar` };
+      }));
+      return sendJson(res, 200, { coaches });
+    } catch (e) { return sendJson(res, 502, { error: `Google Calendar: ${e.message}` }); }
+  }
   // Staff Calendar (calendar.html, 2026-11-28): the CRM's scheduler calls,
   // proxied with the bridge key. Staff only; only the scheduler's paths
   // (the CRM checks the same list on its side).

@@ -544,6 +544,50 @@
      icon, invisible against this dark theme — color-scheme flips both to
      the light/white variant the browser ships for dark UIs. */
   #scheduleDate, #scheduleTime { color-scheme: dark; color: #fff; }
+  /* Schedule popup: coach dropdown + day calendar (Lee, 2026-12-22) */
+  #scheduleModal .modal-box { max-width: 560px; max-height: 92vh; max-height: 92dvh; }
+  .sch-coach-btn { width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: 1px solid var(--pra-border); border-radius: 10px; background: rgba(255,255,255,.03); color: #fff; font: inherit; font-size: .9rem; cursor: pointer; text-align: left; }
+  .sch-coach-btn:hover { border-color: #009bff; }
+  .sch-coach-btn .sch-stack { display: flex; flex-shrink: 0; }
+  .sch-coach-btn .sch-stack .pra-avatar { display: inline-flex; align-items: center; justify-content: center; overflow: hidden; flex-shrink: 0; width: 28px; height: 28px; font-size: .62rem; margin: 0 0 0 -8px; border: 2px solid #3a3d48; box-shadow: 0 0 0 2px #15161b; }
+  .sch-coach-btn .sch-stack .pra-avatar:first-child { margin-left: 0; }
+  .sch-coach-btn .sch-names { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sch-coach-btn .sch-caret { color: var(--pra-dim); flex-shrink: 0; }
+  .sch-daybar { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+  .sch-nav { width: 34px; height: 34px; border-radius: 9px; border: 1px solid var(--pra-border); background: none; color: #fff; font-size: 1.2rem; line-height: 1; cursor: pointer; flex-shrink: 0; }
+  .sch-nav:hover, .sch-today:hover { border-color: #009bff; color: #5ec8ff; }
+  .sch-daylabel { position: relative; flex: 1; height: 34px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--pra-border); border-radius: 9px; font-weight: 700; font-size: .92rem; cursor: pointer; }
+  .sch-daylabel input { position: absolute; inset: 0; opacity: 0; cursor: pointer; color-scheme: dark; width: 100%; }
+  .sch-today { height: 34px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--pra-border); background: none; color: #d6d9de; font: inherit; font-size: .8rem; cursor: pointer; flex-shrink: 0; }
+  .sch-pick { font-weight: 700; color: #5ec8ff; font-size: .95rem; margin-bottom: 8px; min-height: 1.2em; }
+  .sch-cal { position: relative; height: 340px; overflow-y: auto; border: 1px solid var(--pra-border); border-radius: 10px; background: rgba(255,255,255,.015); scrollbar-width: thin; scrollbar-color: #2b2d36 transparent; overscroll-behavior: contain; }
+  .sch-head { position: sticky; top: 0; z-index: 4; display: flex; background: #121318; border-bottom: 1px solid var(--pra-border); }
+  .sch-head .sch-gut { width: 52px; flex-shrink: 0; }
+  .sch-head .sch-col-h { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 6px; font-size: .78rem; font-weight: 700; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; border-left: 1px solid var(--pra-border); }
+  .sch-head .sch-col-h .pra-avatar { display: inline-flex; align-items: center; justify-content: center; overflow: hidden; width: 22px; height: 22px; font-size: .55rem; margin: 0; flex-shrink: 0; }
+  .sch-allday { display: flex; border-bottom: 1px solid var(--pra-border); background: #121318; position: sticky; z-index: 4; }
+  .sch-allday .sch-gut { width: 52px; flex-shrink: 0; font-size: .62rem; color: var(--pra-dim); padding: 4px 6px; }
+  .sch-allday .sch-ad-col { flex: 1; min-width: 0; padding: 3px; border-left: 1px solid var(--pra-border); display: flex; flex-direction: column; gap: 2px; }
+  .sch-allday .sch-ad-ev { font-size: .66rem; padding: 2px 5px; border-radius: 4px; background: rgba(255,255,255,.07); color: #c9ccd3; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .sch-body { position: relative; display: flex; cursor: pointer; }
+  .sch-body .sch-gut { width: 52px; flex-shrink: 0; position: relative; }
+  .sch-hour-lbl { position: absolute; right: 6px; font-size: .64rem; color: var(--pra-dim); transform: translateY(-50%); white-space: nowrap; }
+  .sch-col { flex: 1; min-width: 0; position: relative; border-left: 1px solid var(--pra-border); }
+  .sch-line { position: absolute; left: 52px; right: 0; height: 0; border-top: 1px solid rgba(255,255,255,.07); pointer-events: none; }
+  .sch-line.half { border-top-style: dashed; border-top-color: rgba(255,255,255,.035); }
+  .sch-ev { position: absolute; left: 3px; right: 3px; border-radius: 6px; padding: 2px 6px; font-size: .68rem; line-height: 1.25; overflow: hidden; background: rgba(255,79,163,.16); border-left: 3px solid #ff4fa3; color: #f3d6e6; box-sizing: border-box; pointer-events: none; z-index: 1; }
+  .sch-ev.free { background: rgba(255,255,255,.05); border-left-color: #6b6f7a; color: #9a9ea8; }
+  .sch-ev .t { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sch-ev .w { opacity: .75; white-space: nowrap; }
+  .sch-sel { position: absolute; left: 52px; right: 0; border-radius: 6px; background: rgba(0,155,255,.28); border: 2px solid #009bff; box-sizing: border-box; pointer-events: none; z-index: 2; color: #fff; font-size: .66rem; line-height: 1.1; font-weight: 700; padding: 0 8px; overflow: hidden; white-space: nowrap; }
+  .sch-sel.clash { border-color: #ffb020; background: rgba(255,176,32,.22); }
+  .sch-ghost { position: absolute; left: 52px; right: 0; border-radius: 6px; border: 1px dashed rgba(0,155,255,.6); pointer-events: none; z-index: 2; display: none; }
+  .sch-now { position: absolute; left: 52px; right: 0; height: 0; border-top: 2px solid #ff3b3b; pointer-events: none; z-index: 3; }
+  .sch-now::before { content: ''; position: absolute; left: -4px; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: #ff3b3b; }
+  .sch-past { position: absolute; left: 52px; right: 0; top: 0; background: rgba(0,0,0,.28); pointer-events: none; z-index: 0; }
+  .sch-loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--pra-dim); font-size: .8rem; }
+  .sch-note { font-size: .76rem; margin-top: 6px; min-height: 1em; color: var(--pra-dim); }
+  .sch-note.warn { color: #ffb020; }
   .schedule-status-ok { color: #3fb950; }
   .schedule-status-fail { color: #ff3b3b; }
   .gym-slot-btn.on { background: var(--pra-blue); border-color: var(--pra-blue); color: #fff; }
@@ -2351,15 +2395,7 @@
       <div class="pra-h2" id="scheduleModalName" style="margin-bottom:14px">Schedule Session</div>
       <div class="field" id="scheduleCoachField" style="display:none">
         <label class="pra-label">Coach(es) — event goes on their calendar(s)</label>
-        <div id="scheduleCoachList" style="border:1px solid var(--pra-border);border-radius:8px;padding:6px"></div>
-      </div>
-      <div class="field">
-        <label class="pra-label">Date</label>
-        <input class="pra-input" type="date" id="scheduleDate"/>
-      </div>
-      <div class="field">
-        <label class="pra-label">Time</label>
-        <input class="pra-input" type="time" id="scheduleTime"/>
+        <button type="button" class="sch-coach-btn" id="scheduleCoachBtn"></button>
       </div>
       <div class="field">
         <label class="pra-label">Duration</label>
@@ -2369,6 +2405,19 @@
           <option value="45">45 minutes</option>
           <option value="60">60 minutes</option>
         </select>
+      </div>
+      <input type="hidden" id="scheduleDate"/>
+      <input type="hidden" id="scheduleTime"/>
+      <div class="field">
+        <div class="sch-daybar">
+          <button type="button" class="sch-nav" id="schPrevDay" aria-label="Previous day">‹</button>
+          <label class="sch-daylabel"><span id="schDayLabel"></span><input type="date" id="schDayPicker" aria-label="Pick a date"/></label>
+          <button type="button" class="sch-nav" id="schNextDay" aria-label="Next day">›</button>
+          <button type="button" class="sch-today" id="schToday">Today</button>
+        </div>
+        <div class="sch-pick" id="schPickLabel"></div>
+        <div class="sch-cal" id="schCal"></div>
+        <div class="sch-note" id="schNote"></div>
       </div>
       <div class="field" id="scheduleTzField">
         <label class="pra-label">Their timezone <span id="scheduleTzSrc" style="text-transform:none;letter-spacing:0;font-weight:500;color:var(--pra-dim)"></span></label>
@@ -4606,8 +4655,8 @@ async function openScheduleModal() {
   document.getElementById('scheduleSaveBtn').textContent = 'Confirm & Send';
 
   const now = new Date();
-  document.getElementById('scheduleDate').value = now.toISOString().slice(0, 10);
-  now.setMinutes(now.getMinutes() - (now.getMinutes() % 15) + 15);
+  now.setMinutes(now.getMinutes() - (now.getMinutes() % 15) + 15, 0, 0);
+  document.getElementById('scheduleDate').value = schYmd(now);
   document.getElementById('scheduleTime').value = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
 
   // Default duration comes from Admin > Appointments settings — falls back
@@ -4625,26 +4674,164 @@ async function openScheduleModal() {
 
   // Whoever's scheduling doesn't have to book it on their own calendar —
   // e.g. Alexis can be the one chatting with a student but put the session
-  // on Megan's calendar instead. Only worth showing when there's actually
-  // another coach/admin to pick.
+  // on Megan's calendar instead. Coaches are picked from a dropdown and the
+  // day calendar below shows each picked coach's events (Lee, 2026-12-22).
   const coachField = document.getElementById('scheduleCoachField');
-  const coachList = document.getElementById('scheduleCoachList');
+  schStaff = [me];
+  schCoachSel = [me.id];
   try {
     const r = await fetch('/api/chat/contacts');
     const d = await r.json();
     const staff = (d.contacts || []).filter(u => u.role === 'coach' || u.role === 'admin' || u.role === 'admin2');
     if (!staff.some(u => u.id === me.id)) staff.unshift(me);
-    coachList.innerHTML = staff.map(u => `
-      <div class="contact-row">
-        <div class="pra-avatar">${avatarHtml(u)}</div>
-        <div>${escapeHtml(u.first)} ${escapeHtml(u.last)}${u.id === me.id ? ' (you)' : ''}</div>
-        <input type="checkbox" value="${u.id}" ${u.id === me.id ? 'checked' : ''}/>
-      </div>
-    `).join('');
+    else { staff.splice(staff.findIndex(u => u.id === me.id), 1); staff.unshift(me); }
+    schStaff = staff;
     coachField.style.display = staff.length > 1 ? '' : 'none';
   } catch { coachField.style.display = 'none'; }
+  paintSchCoachBtn();
 
+  schEvents = {};
   openModal('scheduleModal');
+  schSetDay(document.getElementById('scheduleDate').value, true);
+}
+
+// ── Schedule popup: coach dropdown + day calendar ────────────────────────
+let schStaff = [], schCoachSel = [], schEvents = {}, schLoadSeq = 0;
+const SCH_PX_HOUR = 64, SCH_START_H = 5, SCH_END_H = 23;
+const schYmd = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const schFmtT = (d) => d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+function schSelectedCoaches() { return schCoachSel.map(id => schStaff.find(u => u.id === id)).filter(Boolean); }
+function paintSchCoachBtn() {
+  const btn = document.getElementById('scheduleCoachBtn');
+  const sel = schSelectedCoaches();
+  const names = sel.length ? sel.map(u => u.first + (u.id === me.id ? ' (you)' : '')).join(', ') : 'Pick a coach';
+  btn.innerHTML = `<span class="sch-stack">${sel.slice(0, 4).map(u => `<span class="pra-avatar">${avatarHtml(u)}</span>`).join('')}</span><span class="sch-names">${escapeHtml(names)}</span><span class="sch-caret">▾</span>`;
+}
+document.getElementById('scheduleCoachBtn').addEventListener('click', (e) => {
+  const btn = e.currentTarget;
+  const items = () => schStaff.map(u => ({ value: u.id, label: `${u.first} ${u.last}${u.id === me.id ? ' (you)' : ''}`, selected: schCoachSel.includes(u.id) }));
+  window.PRAMenu?.open(btn, {
+    multi: true, items: items(),
+    onPick: (it) => {
+      schCoachSel = schCoachSel.includes(it.value) ? schCoachSel.filter(x => x !== it.value) : schStaff.filter(u => u.id === it.value || schCoachSel.includes(u.id)).map(u => u.id);
+      paintSchCoachBtn();
+      schLoadDay();
+      return items();
+    },
+  });
+});
+function schDayStart() { const v = document.getElementById('scheduleDate').value; return v ? new Date(v + 'T00:00:00') : new Date(new Date().setHours(0, 0, 0, 0)); }
+function schSetDay(ymd, scrollToPick) {
+  document.getElementById('scheduleDate').value = ymd;
+  document.getElementById('schDayPicker').value = ymd;
+  const d = new Date(ymd + 'T00:00:00');
+  const today = schYmd(new Date()), tmr = schYmd(new Date(Date.now() + 86400000));
+  document.getElementById('schDayLabel').textContent = (ymd === today ? 'Today · ' : ymd === tmr ? 'Tomorrow · ' : '') + d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: d.getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined });
+  schLoadDay(scrollToPick);
+}
+function schShiftDay(n) { const d = schDayStart(); d.setDate(d.getDate() + n); schSetDay(schYmd(d), false); }
+document.getElementById('schPrevDay').addEventListener('click', () => schShiftDay(-1));
+document.getElementById('schNextDay').addEventListener('click', () => schShiftDay(1));
+document.getElementById('schToday').addEventListener('click', () => schSetDay(schYmd(new Date()), true));
+document.getElementById('schDayPicker').addEventListener('change', (e) => { if (e.target.value) schSetDay(e.target.value, false); });
+document.getElementById('schDayLabel').parentElement.addEventListener('click', (e) => { const inp = document.getElementById('schDayPicker'); if (e.target !== inp) { try { inp.showPicker(); } catch {} } });
+document.getElementById('scheduleDuration').addEventListener('change', () => schPaint());
+
+async function schLoadDay(scrollToPick) {
+  const seq = ++schLoadSeq;
+  const day = schDayStart(), next = new Date(day); next.setDate(next.getDate() + 1);
+  const key = schYmd(day);
+  const ids = schCoachSel.slice();
+  const missing = ids.filter(id => !schEvents[key + '|' + id]);
+  schPaint(scrollToPick, missing.length > 0);
+  if (!missing.length) return;
+  try {
+    const r = await fetch('/api/chat/schedule-busy?' + new URLSearchParams({ from: day.toISOString(), to: next.toISOString(), coachIds: missing.join(',') }));
+    const d = await r.json();
+    for (const c of d.coaches || []) schEvents[key + '|' + c.id] = c;
+    if (!r.ok) for (const id of missing) schEvents[key + '|' + id] = { id, error: d.error || 'Could not load calendar' };
+  } catch { for (const id of missing) schEvents[key + '|' + id] = { id, error: 'Could not load calendar' }; }
+  if (seq === schLoadSeq) schPaint(scrollToPick, false);
+}
+
+function schPaint(scrollToPick, loading) {
+  const cal = document.getElementById('schCal');
+  const day = schDayStart(), key = schYmd(day);
+  const coaches = schSelectedCoaches();
+  const cols = coaches.length ? coaches : [null];
+  const top = (dt) => ((dt - day) / 3600000 - SCH_START_H) * SCH_PX_HOUR;
+  const H = (SCH_END_H - SCH_START_H) * SCH_PX_HOUR;
+  const prevScroll = cal.scrollTop;
+  const allDay = cols.map(u => ((u && schEvents[key + '|' + u.id]?.events) || []).filter(e => e.allDay));
+  let html = `<div class="sch-head"><div class="sch-gut"></div>${cols.map(u => u
+    ? `<div class="sch-col-h"><span class="pra-avatar">${avatarHtml(u)}</span>${escapeHtml(u.first)}</div>`
+    : `<div class="sch-col-h" style="color:var(--pra-dim)">No coach picked</div>`).join('')}</div>`;
+  if (allDay.some(a => a.length)) html += `<div class="sch-allday" style="top:35px"><div class="sch-gut">all day</div>${allDay.map(a => `<div class="sch-ad-col">${a.map(e => `<div class="sch-ad-ev" title="${escapeHtml(e.title)}">${escapeHtml(e.title)}</div>`).join('')}</div>`).join('')}</div>`;
+  html += `<div class="sch-body" id="schBody" style="height:${H}px"><div class="sch-gut">`;
+  for (let h = SCH_START_H + 1; h < SCH_END_H; h++) { const t = new Date(day); t.setHours(h); html += `<div class="sch-hour-lbl" style="top:${(h - SCH_START_H) * SCH_PX_HOUR}px">${t.toLocaleTimeString('en-US', { hour: 'numeric' })}</div>`; }
+  html += `</div>`;
+  for (let h = SCH_START_H; h < SCH_END_H; h++) {
+    html += `<div class="sch-line" style="top:${(h - SCH_START_H) * SCH_PX_HOUR}px"></div><div class="sch-line half" style="top:${(h - SCH_START_H + .5) * SCH_PX_HOUR}px"></div>`;
+  }
+  const errs = [];
+  for (const u of cols) {
+    html += `<div class="sch-col">`;
+    const c = u && schEvents[key + '|' + u.id];
+    if (c?.error) errs.push(u.first + ': ' + c.error);
+    // Events that overlap sit side by side, like Google Calendar.
+    const evs = (c?.events || []).filter(e => !e.allDay).map(e => ({ e, s: new Date(e.start), en: new Date(e.end) }))
+      .map(x => ({ ...x, y1: Math.max(0, top(x.s)), y2: Math.min(H, top(x.en)) })).filter(x => x.y2 > 0 && x.y1 < H)
+      .map(x => ({ ...x, y2: Math.max(x.y2, x.y1 + 16) })).sort((a, b) => a.y1 - b.y1 || b.y2 - a.y2);
+    let cluster = [], clusterEnd = -1;
+    const flush = () => { const lanes = []; for (const x of cluster) { let l = lanes.findIndex(end => end <= x.y1); if (l < 0) { l = lanes.length; lanes.push(0); } lanes[l] = x.y2; x.lane = l; } for (const x of cluster) x.lanes = lanes.length; cluster = []; };
+    for (const x of evs) { if (x.y1 >= clusterEnd) flush(); cluster.push(x); clusterEnd = Math.max(clusterEnd, x.y2); }
+    flush();
+    for (const { e, s, en, y1, y2, lane, lanes } of evs) {
+      const h = y2 - y1;
+      html += `<div class="sch-ev${e.free ? ' free' : ''}" style="top:${y1}px;height:${h}px;left:calc(${lane * 100 / lanes}% + 2px);right:auto;width:calc(${100 / lanes}% - 4px)" title="${escapeHtml(e.title + ' · ' + schFmtT(s) + ' – ' + schFmtT(en))}"><div class="t">${escapeHtml(e.title)}</div>${h >= 30 ? `<div class="w">${schFmtT(s)} – ${schFmtT(en)}</div>` : ''}</div>`;
+    }
+    html += `</div>`;
+  }
+  const now = new Date();
+  if (schYmd(now) === key) { const y = top(now); if (y > 0 && y < H) html += `<div class="sch-past" style="height:${y}px"></div><div class="sch-now" style="top:${y}px"></div>`; }
+  else if (day < now) html += `<div class="sch-past" style="height:${H}px"></div>`;
+  // The picked slot, across every coach's column.
+  const time = document.getElementById('scheduleTime').value;
+  const dur = Number(document.getElementById('scheduleDuration').value || 15);
+  let clash = [];
+  if (time) {
+    const s = new Date(key + 'T' + time + ':00'), en = new Date(+s + dur * 60000);
+    for (const u of coaches) for (const e of (schEvents[key + '|' + u.id]?.events || [])) {
+      if (e.free) continue;
+      const es = e.allDay ? new Date(e.start + 'T00:00:00') : new Date(e.start), ee = e.allDay ? new Date(e.end + 'T00:00:00') : new Date(e.end);
+      if (es < en && ee > s && !clash.includes(u.first)) clash.push(u.first);
+    }
+    html += `<div class="sch-sel${clash.length ? ' clash' : ''}" id="schSel" style="top:${top(s)}px;height:${Math.max(16, dur / 60 * SCH_PX_HOUR)}px">${schFmtT(s)} – ${schFmtT(en)}</div>`;
+    document.getElementById('schPickLabel').textContent = s.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' }) + ' · ' + schFmtT(s) + ' – ' + schFmtT(en);
+  } else document.getElementById('schPickLabel').textContent = 'Tap the calendar to pick a time';
+  html += `<div class="sch-ghost" id="schGhost"></div></div>`;
+  if (loading) html += `<div class="sch-loading" style="top:36px">Loading calendars…</div>`;
+  cal.innerHTML = html;
+  const note = document.getElementById('schNote');
+  note.className = 'sch-note' + (clash.length ? ' warn' : '');
+  note.textContent = clash.length ? (clash.length > 1 ? clash.slice(0, -1).join(', ') + ' and ' + clash[clash.length - 1] + ' already have' : clash[0] + ' already has') + ' something then' : errs.join(' · ');
+  if (scrollToPick && time) cal.scrollTop = Math.max(0, top(new Date(key + 'T' + time + ':00')) - 90);
+  else cal.scrollTop = prevScroll;
+  paintScheduleTheirTime();
+
+  const body = document.getElementById('schBody'), ghost = document.getElementById('schGhost');
+  const slotAt = (ev) => {
+    const y = ev.clientY - body.getBoundingClientRect().top;
+    const mins = Math.floor((y / SCH_PX_HOUR) * 4) * 15 + SCH_START_H * 60;
+    return Math.max(SCH_START_H * 60, Math.min((SCH_END_H * 60) - dur, mins));
+  };
+  body.addEventListener('mousemove', (ev) => { const m = slotAt(ev); ghost.style.display = 'block'; ghost.style.top = ((m / 60 - SCH_START_H) * SCH_PX_HOUR) + 'px'; ghost.style.height = Math.max(16, dur / 60 * SCH_PX_HOUR) + 'px'; });
+  body.addEventListener('mouseleave', () => { ghost.style.display = 'none'; });
+  body.addEventListener('click', (ev) => {
+    const m = slotAt(ev);
+    document.getElementById('scheduleTime').value = String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+    schPaint(false, false);
+  });
 }
 
 async function submitSchedule() {
@@ -4653,7 +4840,8 @@ async function submitSchedule() {
   const durationMinutes = Number(document.getElementById('scheduleDuration').value);
   if (!date || !time || !scheduleModalRecipients.length) return;
   const startISO = new Date(date + 'T' + time + ':00').toISOString();
-  const coachIds = Array.from(document.querySelectorAll('#scheduleCoachList input:checked')).map(el => el.value);
+  const coachIds = schCoachSel.slice();
+  if (!coachIds.length) { document.getElementById('scheduleMsg').textContent = 'Pick at least one coach.'; return; }
 
   const saveBtn = document.getElementById('scheduleSaveBtn');
   saveBtn.disabled = true; saveBtn.textContent = 'Scheduling…';
