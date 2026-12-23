@@ -76,6 +76,7 @@
   .pv-step-label { margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   /* Big stage title above a video (bigLabel), e.g. "Stage 1 Kickup" (Lee, 2026-12-17). */
   .pv-step-title { margin: 22px 0 12px; }
+  .pv-move-title { font-family: var(--font-secondary); font-weight: 700; font-size: 1.75rem; line-height: 1.2; text-align: center; color: #fff; margin: 22px 0 4px; }
   .pv-big-title { font-family: var(--font-secondary); font-weight: 400; font-size: 1.6rem; line-height: 1.15; letter-spacing: .04em; text-transform: uppercase; color: #fff; }
   .pv-ask { background: none; border: 1px solid var(--pra-border); color: var(--pra-dim); border-radius: 999px; padding: 4px 10px; font: inherit; font-size: .7rem; cursor: pointer; white-space: nowrap; }
   .pv-ask:hover { color: var(--pra-blue); border-color: var(--pra-blue); }
@@ -329,6 +330,8 @@
     if (s.type === 'image') {
       return `<div class="pv-step" data-step-id="${esc(s.id)}">${askBtn ? `<div class="pv-step-label"><span></span>${askBtn}</div>` : ''}<img loading="lazy" src="${mediaUrl(s.driveFileId)}" alt="${esc(s.alt || s.caption || '')}"/></div>`;
     }
+    // A move's name as a big centered title (step.heading, Holiday Training -- Lee, 2026-12-22).
+    if (s.type === 'text' && s.heading) return `<div class="pv-step pv-move-title" data-step-id="${esc(s.id)}">${esc(s.content || '')}</div>`;
     if (s.type === 'text') return `<div class="pv-step" data-step-id="${esc(s.id)}">${textHtml(s.content, s.title)}</div>`;
     if (['timer', 'cta', 'youtube', 'levels'].includes(s.type)) return `<div class="pv-step" data-step-id="${esc(s.id)}">${stepHtml(s, { settings: ctx.settings, dayNumber: ctx.dayNumber, autoplay: ctx.autoplay })}</div>`;
     return '';
