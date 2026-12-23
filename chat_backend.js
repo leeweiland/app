@@ -8427,6 +8427,9 @@ export async function handleChatRequest(req, res, url) {
     }
     // Training Protocol > Warmup tab: one video for every gym student.
     if (fileId === GYM_WARMUP_VIDEO_ID && (mediaUser.role === "gym" || isStaff(mediaUser))) isKata = true;
+    // A clip in a saved protocol with a public page (Holiday Training...): that page
+    // is open on the website, so any signed-in person plays it in the app too (Lee, 2026-12-22).
+    if (!isProfilePic && !isKata && readJson(PROTOCOL_TEMPLATES_FILE, []).some(t => (pageSettingsOf(t) || {}).publicSlug && (t.steps || []).some(st => st.driveFileId === fileId))) isKata = true;
     // A step video/image in the viewer's OWN protocol (or a shared family
     // login's person) -- checked for chat attachments too: a coach sending a
     // protocol clip in some other chat used to lock every student who has it
