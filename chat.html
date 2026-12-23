@@ -559,31 +559,31 @@
   .sch-daylabel input { position: absolute; inset: 0; opacity: 0; cursor: pointer; color-scheme: dark; width: 100%; }
   .sch-today { height: 34px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--pra-border); background: none; color: #d6d9de; font: inherit; font-size: .8rem; cursor: pointer; flex-shrink: 0; }
   .sch-pick { font-weight: 700; color: #5ec8ff; font-size: .95rem; margin-bottom: 8px; min-height: 1.2em; }
-  .sch-cal { position: relative; height: 340px; overflow-y: auto; border: 1px solid var(--pra-border); border-radius: 10px; background: rgba(255,255,255,.015); scrollbar-width: thin; scrollbar-color: #2b2d36 transparent; overscroll-behavior: contain; }
-  .sch-head { position: sticky; top: 0; z-index: 4; display: flex; background: #121318; border-bottom: 1px solid var(--pra-border); }
+  .sch-cal { position: relative; height: 340px; overflow-y: auto; border: 1px solid var(--pra-border); border-radius: 10px; background: var(--pra-panel); scrollbar-width: thin; scrollbar-color: #2b2d36 transparent; overscroll-behavior: contain; }
+  .sch-head { position: sticky; top: 0; z-index: 4; display: flex; background: var(--pra-panel); border-bottom: 1px solid var(--pra-border); }
   .sch-head .sch-gut { width: 52px; flex-shrink: 0; }
   .sch-head .sch-col-h { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 6px; font-size: .78rem; font-weight: 700; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; border-left: 1px solid var(--pra-border); }
   .sch-head .sch-col-h .pra-avatar { display: inline-flex; align-items: center; justify-content: center; overflow: hidden; width: 22px; height: 22px; font-size: .55rem; margin: 0; flex-shrink: 0; }
-  .sch-allday { display: flex; border-bottom: 1px solid var(--pra-border); background: #121318; position: sticky; z-index: 4; }
+  .sch-allday { display: flex; border-bottom: 1px solid var(--pra-border); background: var(--pra-panel); position: sticky; z-index: 4; }
   .sch-allday .sch-gut { width: 52px; flex-shrink: 0; font-size: .62rem; color: var(--pra-dim); padding: 4px 6px; }
   .sch-allday .sch-ad-col { flex: 1; min-width: 0; padding: 3px; border-left: 1px solid var(--pra-border); display: flex; flex-direction: column; gap: 2px; }
-  .sch-allday .sch-ad-ev { font-size: .66rem; padding: 2px 5px; border-radius: 4px; background: rgba(255,255,255,.07); color: #c9ccd3; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .sch-allday .sch-ad-ev { font-size: .66rem; padding: 2px 5px; border-radius: 5px; background: rgba(0,155,255,.18); color: #cfe9ff; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .sch-body { position: relative; display: flex; cursor: pointer; }
   .sch-body .sch-gut { width: 52px; flex-shrink: 0; position: relative; }
   .sch-hour-lbl { position: absolute; right: 6px; font-size: .64rem; color: var(--pra-dim); transform: translateY(-50%); white-space: nowrap; }
   .sch-col { flex: 1; min-width: 0; position: relative; border-left: 1px solid var(--pra-border); }
-  .sch-line { position: absolute; left: 52px; right: 0; height: 0; border-top: 1px solid rgba(255,255,255,.07); pointer-events: none; }
-  .sch-line.half { border-top-style: dashed; border-top-color: rgba(255,255,255,.035); }
-  .sch-ev { position: absolute; left: 3px; right: 3px; border-radius: 6px; padding: 2px 6px; font-size: .68rem; line-height: 1.25; overflow: hidden; background: rgba(0,155,255,.13); border-left: 3px solid #009bff; color: #cfd6dc; box-sizing: border-box; pointer-events: none; z-index: 1; }
-  .sch-ev.free { background: rgba(255,255,255,.05); border-left-color: #6b6f7a; color: #9a9ea8; }
+  .sch-line { position: absolute; left: 52px; right: 0; height: 0; border-top: 1px solid rgba(255,255,255,.08); pointer-events: none; }
+  .sch-line.half { border-top-color: rgba(255,255,255,.035); }
+  .sch-ev { position: absolute; left: 3px; right: 3px; background: #0d3a5c; border: 1px solid var(--pra-panel); border-left: 3px solid #009bff; border-radius: 6px; padding: 3px 6px; font-size: .72rem; line-height: 1.25; overflow: hidden; color: #e8f4ff; box-sizing: border-box; pointer-events: none; z-index: 1; }
+  .sch-ev.free { background: rgba(0,155,255,.07); border-left-color: #3a5a73; color: #9fb3c4; }
   .sch-ev .t { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .sch-ev .w { opacity: .75; white-space: nowrap; }
-  .sch-sel { position: absolute; left: 52px; right: 0; border-radius: 6px; background: rgba(0,155,255,.55); border: 2px solid #5ec8ff; box-shadow: 0 0 10px rgba(0,155,255,.45); box-sizing: border-box; pointer-events: none; z-index: 2; color: #fff; font-size: .66rem; line-height: 1.1; font-weight: 700; padding: 0 8px; overflow: hidden; white-space: nowrap; }
-  .sch-sel.clash { border-color: #ffb020; background: rgba(255,176,32,.22); }
-  .sch-ghost { position: absolute; left: 52px; right: 0; border-radius: 6px; border: 1px dashed rgba(0,155,255,.6); pointer-events: none; z-index: 2; display: none; }
+  .sch-ev .w { font-size: .64rem; font-weight: 600; color: rgba(255,255,255,.72); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sch-sel { position: absolute; left: 55px; right: 3px; border-radius: 6px; background: rgba(57,255,20,.2); border: 1px solid var(--pra-panel); border-left: 3px solid #39ff14; box-shadow: 0 0 10px rgba(57,255,20,.35); box-sizing: border-box; pointer-events: none; z-index: 3; color: #fff; font-size: .66rem; line-height: 1.1; font-weight: 700; padding: 1px 8px; overflow: hidden; white-space: nowrap; }
+  .sch-sel.clash { background: rgba(255,176,32,.2); border-left-color: #ffb020; box-shadow: 0 0 10px rgba(255,176,32,.35); }
+  .sch-ghost { position: absolute; left: 53px; right: 0; background: rgba(0,155,255,.14); pointer-events: none; z-index: 0; display: none; }
   .sch-now { position: absolute; left: 52px; right: 0; height: 0; border-top: 2px solid #ff3b3b; pointer-events: none; z-index: 3; }
   .sch-now::before { content: ''; position: absolute; left: -4px; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: #ff3b3b; }
-  .sch-past { position: absolute; left: 52px; right: 0; top: 0; background: rgba(0,0,0,.28); pointer-events: none; z-index: 0; }
+  .sch-past { position: absolute; left: 52px; right: 0; top: 0; background: rgba(255,255,255,.025); pointer-events: none; z-index: 0; }
   .sch-loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--pra-dim); font-size: .8rem; }
   .sch-note { font-size: .76rem; margin-top: 6px; min-height: 1em; color: var(--pra-dim); }
   .sch-note.warn { color: #ffb020; }
