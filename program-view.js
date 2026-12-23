@@ -462,7 +462,10 @@
     }
     // Floating 60-second timer: one per page on <body>, so a re-render keeps a running countdown.
     if (pr.days.length) showFloatingTimer();
-    container.querySelectorAll('video[data-src]').forEach(v => (opts.observeVideo ? opts.observeVideo(v) : (v.src = v.dataset.src)));
+    // Lazy-load like the app (Lee, 2026-12-23): the website pages (Framer
+    // PRAProgram) pass no observeVideo and used to load every video at once --
+    // 42 on Foundation, so on a phone most never started.
+    container.querySelectorAll('video[data-src]').forEach(v => (opts.observeVideo ? opts.observeVideo(v) : lazyVideo(v)));
     container.querySelectorAll('video:not([data-sound])').forEach(v => { v.muted = true; }); // starts muted; the player's sound button turns it on
     container.querySelectorAll('[data-ask]').forEach(b => { b.onclick = () => opts.onAsk && opts.onAsk(b.dataset.ask); });
     const chatBtn = container.querySelector('[data-open-chat]');
@@ -696,6 +699,26 @@
   }
 
   // The floating timer on every training page (Lee, 2026-12-22): programs, Flow, Page, Katas, Warmup.
+  // Default lazy loader (pages that don't pass observeVideo): a video gets its
+  // src only when it comes near the screen (inside a closed day it never
+  // does), plays muted while in view, pauses when scrolled away.
+  let lazyIO = null;
+  function lazyVideo(v) {
+    if (!('IntersectionObserver' in window)) { v.src = v.dataset.src; return; }
+    lazyIO = lazyIO || new IntersectionObserver((entries) => entries.forEach(e => {
+      const el = e.target;
+      if (e.isIntersecting) {
+        if (el.dataset.src) {
+          el.src = el.dataset.src; delete el.dataset.src;
+          if (el.autoplay) el.addEventListener('loadeddata', () => el.play().catch(() => {}), { once: true });
+        } else if (el.autoplay && el.paused && !el.dataset.userPaused) el.play().catch(() => {});
+      } else if (!el.paused && el.autoplay) el.pause();
+    }), { rootMargin: '300px 0px' });
+    v.addEventListener('pause', () => { if (lazyIO && v.isConnected && v.getBoundingClientRect().bottom > 0 && v.getBoundingClientRect().top < innerHeight) v.dataset.userPaused = '1'; });
+    v.addEventListener('play', () => { delete v.dataset.userPaused; });
+    lazyIO.observe(v);
+  }
+
   function showFloatingTimer() {
     injectCss();
     let el = document.querySelector('.pv-ftimer');
