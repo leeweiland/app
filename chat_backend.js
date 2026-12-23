@@ -7441,8 +7441,11 @@ export async function handleChatRequest(req, res, url) {
     const cookie = req.headers.cookie || "";
     const host = req.headers["x-forwarded-host"] || req.headers.host || "";
     const port = process.env.PORT || 3458;
+    // Sent to more than one chat = a group send: marked so those chats keep
+    // their place in everyone's list (Lee 2026-12-23).
+    const bulkHdr = items.length > 1 ? { "x-pra-bulk": "1" } : {};
     const call = async (path, payload) => {
-      const r = await fetch(`http://127.0.0.1:${port}${path}`, { method: "POST", headers: { "Content-Type": "application/json", cookie, "x-forwarded-host": host, "x-forwarded-proto": "https" }, body: JSON.stringify(payload) });
+      const r = await fetch(`http://127.0.0.1:${port}${path}`, { method: "POST", headers: { "Content-Type": "application/json", cookie, "x-forwarded-host": host, "x-forwarded-proto": "https", ...bulkHdr }, body: JSON.stringify(payload) });
       return { ok: r.ok, json: await r.json().catch(() => ({})) };
     };
     (async () => {
@@ -11517,8 +11520,13 @@ export async function handleChatRequest(req, res, url) {
       // Staff's "Newest videos" sort: the last video a student/user sent in each chat.
       // "Recent katas": the same for videos sent with the Kata Level Test switch on.
       const lastVideoByConvo = new Map(), lastKataByConvo = new Map();
+      // List order = newest message that wasn't a group send.
+      const activityByConvo = MessagesDB.getLastActivityTimes(convos.map(c => c.id));
+      // Staff's "Newest inbound": each chat's newest message from a student/user.
+      let inboundByConvo = new Map();
       if (isStaff(user)) {
         const staffIds = new Set(users.filter(isStaff).map(u => u.id));
+        inboundByConvo = MessagesDB.getLastInboundMessages(convos.map(c => c.id), [...staffIds]);
         for (const v of MessagesDB.getLastVideoTimes()) {
           if (!staffIds.has(v.senderId) && v.at > (lastVideoByConvo.get(v.conversationId) || "")) lastVideoByConvo.set(v.conversationId, v.at);
         }
@@ -11561,6 +11569,8 @@ export async function handleChatRequest(req, res, url) {
           lastMessage: last ? { type: last.type, text: last.text || "", senderId: last.senderId, createdAt: last.createdAt, startISO: last.startISO, durationMinutes: last.durationMinutes, timezone: last.timezone, status: last.senderId === user.id ? computeMessageStatus(last, c, users) : undefined } : null,
           lastVideoAt: lastVideoByConvo.get(c.id) || null,
           lastKataAt: lastKataByConvo.get(c.id) || null,
+          activityAt: activityByConvo.get(c.id) || null,
+          lastInbound: (() => { const m = inboundByConvo.get(c.id); return m ? { type: m.type, text: m.type === "text" || m.type === "gif" ? (m.text || "") : (m.text || "").slice(0, 200), senderId: m.senderId, createdAt: m.createdAt } : null; })(),
           favorite: favoriteIds.has(c.id),
           pinned: pinnedIds.has(c.id),
           unreadCount,
@@ -11572,7 +11582,7 @@ export async function handleChatRequest(req, res, url) {
         };
       }).sort((a, b) => {
         if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
-        return new Date(b.lastMessage?.createdAt || b.createdAt) - new Date(a.lastMessage?.createdAt || a.createdAt);
+        return new Date(b.activityAt || b.createdAt) - new Date(a.activityAt || a.createdAt);
       });
       // A call ringing in a conversation that ISN'T the one currently open
       // still needs to surface somewhere -- this list is what's polled
@@ -12209,6 +12219,11 @@ export async function handleChatRequest(req, res, url) {
           }
         }
 
+        // Group send (bulk composer, forward to many, or a script sending to a
+        // list with x-pra-bulk: 1): doesn't move the chat up the list.
+        if (created.length && isStaff(user) && req.headers["x-pra-bulk"] === "1") {
+          try { MessagesDB.markBulk(created.map(m => m.id)); created.forEach(m => { m.bulk = true; }); } catch (e) { console.error("[bulk mark]", e.message); }
+        }
         // Fire-and-forget push notification to the other participant(s).
         if (created.length) {
           const senderName = `${user.first} ${user.last}`;

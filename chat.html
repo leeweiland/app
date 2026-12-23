@@ -3207,7 +3207,9 @@ function buildDirectory() {
       isOwnGroup: c.autoGroupType === 'student' && !!me && c.autoGroupUserId === me.id,
       name: convoDisplayName(c), avatarUser: convoAvatarUser(c), isGroup: c.type === 'group' && c.autoGroupType !== 'self',
       preview: previewText(c.lastMessage),
-      timestamp: c.lastMessage?.createdAt || c.createdAt,
+      // Order by the newest message that wasn't a group send, so a group
+      // message never jumps chats to the top (Lee 2026-12-23).
+      timestamp: c.activityAt !== undefined ? (c.activityAt || c.createdAt) : (c.lastMessage?.createdAt || c.createdAt),
       favorite: !!c.favorite,
       pinned: !!c.pinned,
       isChannel: !!c.isChannel,
@@ -3225,7 +3227,11 @@ function buildDirectory() {
       // Last message came from a student/user, not staff (the "Newest
       // inbound" pick in the type dropdown, Lee 2026-12-14).
       // A booked session (appointment message) is its own pick, "Newest scheduled".
-      lastInbound: (() => { if (c.lastMessage?.type === 'appointment') return false; const sid = c.lastMessage?.senderId; const s = sid && c.participants.find(p => p.id === sid); return !!(s && !isStaffRole(s.role || '')); })(),
+      // Newest message a student/user sent here, even if a coach answered
+      // after it (Lee 2026-12-23: every chat by its newest text/video/photo
+      // from the student, not only ones whose last word was theirs).
+      inboundAt: c.lastInbound?.createdAt || null,
+      inboundPreview: (() => { const m = c.lastInbound; if (!m) return ''; const s = c.participants.find(p => p.id === m.senderId); const pv = previewText(m); return c.type === 'group' && s?.first ? `${escapeHtml(s.first)}: ${pv}` : pv; })(),
       lastScheduled: c.lastMessage?.type === 'appointment',
       // Newest video a student/user sent here, answered or not ("Newest videos").
       lastVideoAt: c.lastVideoAt || null,
@@ -3741,12 +3747,14 @@ function openBulkComposeModal() {
 
 // Upload with XHR (same reason as sendFilesImmediately: WKWebView fetch is
 // unreliable streaming big multipart bodies, and XHR gives progress).
-function bulkUploadFiles(convoId, files, onProgress) {
+function bulkUploadFiles(convoId, files, onProgress, isBulk) {
   return new Promise((resolve, reject) => {
     const fd = new FormData();
     files.forEach(f => fd.append('files', f));
     const xhr = new XMLHttpRequest();
     xhr.open('POST', `/api/chat/conversations/${convoId}/messages`);
+    // Part of a group send: the first chat keeps its place in the list too.
+    if (isBulk) xhr.setRequestHeader('x-pra-bulk', '1');
     xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(Math.round(e.loaded / e.total * 100)); };
     xhr.onload = () => {
       if (xhr.status >= 200 && xhr.status < 300) { try { resolve(JSON.parse(xhr.responseText).messages || []); } catch { resolve([]); } }
@@ -3817,7 +3825,7 @@ async function sendBulkMessages() {
         if (r.ok) convoId = (await r.json()).conversation?.id;
       }
       if (convoId) {
-        const created = await bulkUploadFiles(convoId, bulkFiles, (pct) => { status.textContent = `Uploading… ${pct}%`; });
+        const created = await bulkUploadFiles(convoId, bulkFiles, (pct) => { status.textContent = `Uploading… ${pct}%`; }, targets.length > 1);
         uploadedIds = created.map(m => m.id);
         firstDone = { ...t0, convoId };
       }
@@ -4023,7 +4031,7 @@ function renderConvoList() {
   if (q) { loadConvoSearchNames(); items = items.filter(i => i.name.toLowerCase().includes(q) || (i.convoId && (convoSearchNames[i.convoId] || '').includes(q))); }
   const typeF = isStaffMe() ? (document.getElementById('chatTypeFilter')?.value || '') : '';
   const lastF = isStaffMe() ? (document.getElementById('chatLastFilter')?.value || '') : '';
-  if (lastF === 'inbound') items = items.filter(i => i.lastInbound);
+  if (lastF === 'inbound') items = items.filter(i => i.inboundAt).map(i => ({ ...i, timestamp: i.inboundAt, preview: i.inboundPreview }));
   // Newest videos: everyone who has sent one, by when they last did; the row
   // shows that time (Lee 2026-12-19).
   else if (lastF === 'videos') items = items.filter(i => i.lastVideoAt).map(i => ({ ...i, timestamp: i.lastVideoAt }));

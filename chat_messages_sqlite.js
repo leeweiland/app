@@ -90,6 +90,10 @@ db.exec(`
 if (!db.prepare("PRAGMA table_info(messages)").all().some(c => c.name === "waveform")) db.exec("ALTER TABLE messages ADD COLUMN waveform TEXT");
 const hasPosterColumn = db.prepare("PRAGMA table_info(messages)").all().some(c => c.name === "posterFileId");
 if (!hasPosterColumn) db.exec("ALTER TABLE messages ADD COLUMN posterFileId TEXT");
+// Group sends (bulk composer / forward to many / scripted sends to a list):
+// these never move a chat up the list (Lee 2026-12-23).
+if (!db.prepare("PRAGMA table_info(messages)").all().some(c => c.name === "bulk")) db.exec("ALTER TABLE messages ADD COLUMN bulk INTEGER");
+db.exec("CREATE INDEX IF NOT EXISTS idx_messages_convo_sender_created ON messages(conversationId, senderId, createdAt)");
 db.exec("CREATE INDEX IF NOT EXISTS idx_messages_posterfileid ON messages(posterFileId)");
 
 // ── One-time backfill from the old JSON file ────────────────────────────
@@ -166,6 +170,7 @@ function toRow(m) {
     clientIds: m.clientIds ? JSON.stringify(m.clientIds) : null,
     callId: m.callId ?? null, callOutcome: m.callOutcome ?? null, durationSeconds: m.durationSeconds ?? null,
     waveform: m.waveform ? JSON.stringify(m.waveform) : null,
+    bulk: m.bulk ? 1 : null,
   };
 }
 // Inverse of toRow -- a column that was never set on the original message
@@ -195,12 +200,13 @@ function rowToMessage(row) {
     clientIds: row.clientIds ? JSON.parse(row.clientIds) : undefined,
     callId: row.callId ?? undefined, callOutcome: row.callOutcome ?? undefined, durationSeconds: row.durationSeconds ?? undefined,
     waveform: row.waveform ? JSON.parse(row.waveform) : undefined,
+    bulk: row.bulk ? true : undefined,
   };
   return m;
 }
 
 const JSON_COLUMNS = new Set(["videoNotes", "reactions", "deliveredTo", "googleEventIds", "googleEventLinks", "clientIds", "waveform"]);
-const BOOL_COLUMNS = new Set(["forwarded", "isGym"]);
+const BOOL_COLUMNS = new Set(["forwarded", "isGym", "bulk"]);
 
 const INSERT_COLUMNS = [
   "id", "conversationId", "senderId", "type", "createdAt", "text", "driveFileId", "mimeType", "name", "driveFileName",
@@ -208,7 +214,7 @@ const INSERT_COLUMNS = [
   "feedGroupId", "forwarded", "replyToId", "videoNotes", "reactions", "deliveredTo", "editedAt",
   "googleEventId", "googleEventLink", "googleEventIds", "googleEventLinks",
   "startISO", "durationMinutes", "timezone", "isGym", "clientIds", "callId", "callOutcome", "durationSeconds",
-  "waveform",
+  "waveform", "bulk",
 ];
 const insertStmt = db.prepare(`
   INSERT INTO messages (${INSERT_COLUMNS.join(", ")})
@@ -315,6 +321,42 @@ export function getLastMessages(conversationIds) {
       FROM messages WHERE conversationId IN (${placeholders})
     ) WHERE rn = 1
   `).all(...conversationIds);
+  for (const row of rows) map.set(row.conversationId, rowToMessage(row));
+  return map;
+}
+
+// Mark messages as part of a group send (see the bulk column above).
+export function markBulk(ids) {
+  if (!ids.length) return;
+  db.prepare("UPDATE messages SET bulk = 1 WHERE id IN (SELECT value FROM json_each(?))").run(JSON.stringify(ids));
+}
+
+// Each conversation's newest message that was NOT a group send -- what the
+// chat list sorts by, so a group message never jumps chats to the top.
+export function getLastActivityTimes(conversationIds) {
+  const map = new Map();
+  if (!conversationIds.length) return map;
+  const placeholders = conversationIds.map(() => "?").join(", ");
+  const rows = db.prepare(`SELECT conversationId, MAX(createdAt) AS at FROM messages WHERE conversationId IN (${placeholders}) AND bulk IS NULL GROUP BY conversationId`).all(...conversationIds);
+  for (const r of rows) map.set(r.conversationId, r.at);
+  return map;
+}
+
+// Each conversation's newest message from a student/user (anyone not in
+// staffIds) -- staff's "Newest inbound" pick. Booked-session cards and call
+// logs don't count.
+export function getLastInboundMessages(conversationIds, staffIds) {
+  const map = new Map();
+  if (!conversationIds.length) return map;
+  const placeholders = conversationIds.map(() => "?").join(", ");
+  const rows = db.prepare(`
+    SELECT * FROM (
+      SELECT *, ROW_NUMBER() OVER (PARTITION BY conversationId ORDER BY createdAt DESC, seq DESC) AS rn
+      FROM messages WHERE conversationId IN (${placeholders})
+        AND senderId NOT IN (SELECT value FROM json_each(?))
+        AND type NOT IN ('appointment', 'call', 'groupcall', 'task')
+    ) WHERE rn = 1
+  `).all(...conversationIds, JSON.stringify(staffIds));
   for (const row of rows) map.set(row.conversationId, rowToMessage(row));
   return map;
 }
