@@ -11774,6 +11774,58 @@ let callStallPending = false;   // a stall the admins haven't been told about ye
 const callStatusLabel = (status) => status !== 'active' ? 'Calling…' : callJoined ? '' : 'Connecting…';
 const withTimeout = (p, ms, val) => Promise.race([Promise.resolve(p), new Promise(r => setTimeout(() => r(val), ms))]);
 
+// ── The device pausing the app mid-join (2026-12-22, Kimy) ───────────────
+// Kimy answered Alfred in the app on her Mac/iPad and the device put the app
+// to sleep for ~2 minutes. Nothing ran while it slept; when it woke, every
+// overdue timer fired at once -- Daily's 15s room lookup gave up ("Fetch is
+// aborted") and the join died before our own stall report could run. A join
+// now only runs while the app is on screen, and a join the device paused is
+// started over when the app is back, instead of failing.
+const CALL_JOIN_PAUSE_MS = 4000; // a 1s heartbeat that late = the app was asleep
+let callJoinBeat = 0, callJoinBeatTimer = null, callJoinPaused = false, callJoinPauses = 0;
+const callAppHidden = () => document.visibilityState === 'hidden';
+const waitForCallAppOnScreen = () => new Promise(resolve => {
+  if (!callAppHidden()) return resolve();
+  const f = () => { if (!callAppHidden()) { document.removeEventListener('visibilitychange', f); resolve(); } };
+  document.addEventListener('visibilitychange', f);
+});
+function callJoinWasPaused() {
+  if (callJoinBeatTimer && Date.now() - callJoinBeat > CALL_JOIN_PAUSE_MS) callJoinPaused = true;
+  return !!callJoinBeatTimer && callJoinPaused;
+}
+function startCallJoinBeat() {
+  clearInterval(callJoinBeatTimer);
+  callJoinBeat = Date.now(); callJoinPaused = false;
+  callJoinBeatTimer = setInterval(() => {
+    const paused = callJoinWasPaused();
+    callJoinBeat = Date.now();
+    if (paused) restartPausedCallJoin();
+  }, 1000);
+}
+function stopCallJoinBeat() { clearInterval(callJoinBeatTimer); callJoinBeatTimer = null; callJoinBeat = 0; callJoinPaused = false; }
+// Once the app is on screen again, start the paused join over (fresh token,
+// fresh Daily call object). While it's still hidden, the visibility listener
+// below does it the moment it's back.
+function restartPausedCallJoin() {
+  if (!currentCall || callJoined || callRetrying || callAppHidden()) return;
+  callJoinPauses++;
+  callStalls.push(`${callJoinStage} (app paused by the device, started over)`);
+  retryCallJoin({ paused: true });
+}
+document.addEventListener('visibilitychange', () => {
+  if (!currentCall || callJoined || !callJoinBeatTimer) return;
+  if (callAppHidden()) callJoinPaused = true;
+  else if (callJoinPaused) restartPausedCallJoin();
+});
+// Which device the alert came from: the iPhone app reports the same
+// "Macintosh" browser on a Mac and on an iPad, so touch points tell them apart.
+function callDeviceTag() {
+  const ua = navigator.userAgent, touch = navigator.maxTouchPoints || 0;
+  const kind = /iPhone|iPod/.test(ua) ? 'iPhone' : /iPad/.test(ua) || (/Macintosh/.test(ua) && touch > 1) ? 'iPad'
+    : /Macintosh/.test(ua) ? 'Mac' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : 'other';
+  return `${kind} ${isNativeCallApp() ? 'app' : 'browser'} (touch ${touch})${callJoinPauses ? `, app paused ${callJoinPauses}x during join` : ''}${callAppHidden() ? ', app hidden' : ''}`;
+}
+
 // Daily's library comes from our own server (the script tag up top); if that
 // copy didn't load, try it once more and then the public one.
 async function loadDailyLib() {
@@ -11790,6 +11842,7 @@ async function loadDailyLib() {
 function clearCallJoinTimers() {
   clearTimeout(callJoinSlowTimer); clearTimeout(callJoinReportTimer); clearTimeout(callMediaTimer);
   callJoinSlowTimer = callJoinReportTimer = callMediaTimer = null;
+  stopCallJoinBeat();
 }
 async function callDeviceDiag() {
   const md = navigator.mediaDevices;
@@ -11801,6 +11854,7 @@ async function callDeviceDiag() {
 }
 async function onCallJoinSlow(tryId) {
   if (tryId !== callJoinTry || callJoined) return;
+  if (callJoinWasPaused()) { restartPausedCallJoin(); return; }
   const n = callStalls.length;
   callStalls.push(callJoinStage);
   callStallPending = true;
@@ -11819,12 +11873,13 @@ function reportCallStall() {
 // Fresh start for a join that hung. If it hung on the camera/mic, get into
 // the room without them first (so the other person is seen and heard) and
 // switch them on after.
-async function retryCallJoin() {
+async function retryCallJoin({ paused = false } = {}) {
   const call = currentCall, convoId = currentCallConvoId, name = callJoinName;
   if (!call || callRetrying) return;
   callRetrying = true;
-  const mediaLater = callJoinStage === 'camera';
-  reportCallStall();
+  // After a pause the camera wasn't the problem: rejoin normally.
+  const mediaLater = !paused && callJoinStage === 'camera';
+  if (!paused) reportCallStall();
   clearCallJoinTimers();
   hideCallWarn('join');
   const tryId = ++callJoinTry;
@@ -11868,11 +11923,24 @@ async function joinCall(call, token, convoId, displayName, { retry = false, medi
   document.getElementById('callStatusName').textContent = displayName || '';
   const tryId = ++callJoinTry;
   callJoined = false; callJoinStage = 'video library'; callJoinName = displayName || '';
-  if (!retry) { callStalls = []; callStallPending = false; }
+  if (!retry) { callStalls = []; callStallPending = false; callJoinPauses = 0; }
   document.getElementById('callStatusSub').textContent = callStatusLabel(call.status);
   clearCallJoinTimers();
+  // Answered while the app is in the background (or behind the native call
+  // screen): a hidden app gets paused by the device, so join once it's up.
+  if (callAppHidden()) {
+    callJoinStage = 'waiting for the app on screen';
+    await waitForCallAppOnScreen();
+    if (tryId !== callJoinTry) return;
+    callJoinStage = 'video library';
+  }
+  startCallJoinBeat();
   callJoinSlowTimer = setTimeout(() => onCallJoinSlow(tryId), CALL_JOIN_SLOW_MS);
-  callJoinReportTimer = setTimeout(() => { if (tryId === callJoinTry && !callJoined) reportCallStall(); }, CALL_JOIN_REPORT_MS);
+  callJoinReportTimer = setTimeout(() => {
+    if (tryId !== callJoinTry || callJoined) return;
+    if (callJoinWasPaused()) { restartPausedCallJoin(); return; }
+    reportCallStall();
+  }, CALL_JOIN_REPORT_MS);
 
   try {
     await loadDailyLib();
@@ -11895,6 +11963,9 @@ async function joinCall(call, token, convoId, displayName, { retry = false, medi
       // not a problem, so no admin alert.
       const t = e?.error?.type || '';
       if (/^(ejected|exp-room|exp-token|nbf-room|nbf-token)$/.test(t) || /meeting has ended/i.test(msg)) return;
+      // Still joining: the join itself fails with this same error and its
+      // catch below decides (start over after a pause, or report it once).
+      if (!callJoined) return;
       reportCallIssue('call-error', msg);
     });
     on('camera-error', onCallCameraError);
@@ -11912,6 +11983,7 @@ async function joinCall(call, token, convoId, displayName, { retry = false, medi
     if (getCallBgMode() !== 'off') applyCallBackground(getCallBgMode());
   } catch (e) {
     if (tryId !== callJoinTry) return; // hung up, or Try again took over
+    if (callJoinWasPaused()) { console.warn('[call] join paused by the device, starting over', e); restartPausedCallJoin(); return; }
     console.error('[call] join failed', e);
     reportCallIssue('join-failed', `at ${callJoinStage}: ${e?.errorMsg || e?.message || String(e || '')}`);
     callStallPending = false;
@@ -11970,7 +12042,7 @@ function reportCallIssue(kind, detail) {
   callIssuesSent.add(kind);
   fetch(`/api/chat/conversations/${convoId}/call/${call.id}/issue`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ kind, detail: `${detail || ''} | ${navigator.userAgent}`.trim() }),
+    body: JSON.stringify({ kind, detail: `${callDeviceTag()}; ${detail || ''} | ${navigator.userAgent}`.trim() }),
   }).catch(() => {});
   if (isAdminMe() && !/-stalled$/.test(kind)) showCallWarn('admin', `Call problem on your side (${kind})${detail ? ': ' + detail : ''}`);
 }
