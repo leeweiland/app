@@ -10155,6 +10155,17 @@ export async function handleChatRequest(req, res, url) {
       if (!PUBLIC_SLUG_RE.test(slug)) return sendJson(res, 400, { error: "Bad link" });
       const st = findTemplateByPublicSlug(readJson(PROTOCOL_TEMPLATES_FILE, []), slug);
       if (!st || !Array.isArray(st.steps)) return sendJson(res, 404, { error: "This page isn't available." });
+      // A student who opens it keeps it: it joins their protocol dropdown
+      // (training-protocol GET -> pages), so a link sent once is enough.
+      if (!isStaff(user)) {
+        const all = readJson(TRAINING_PROTOCOLS_FILE, {});
+        const rec = all[user.id] || {};
+        const pages = Array.isArray(rec.pages) ? rec.pages : [];
+        if (!pages.some(x => String(x.slug || "").toLowerCase() === slug)) {
+          all[user.id] = { ...rec, pages: [...pages, { slug, assignedAt: new Date().toISOString(), source: "link" }] };
+          writeJson(TRAINING_PROTOCOLS_FILE, all);
+        }
+      }
       return sendJson(res, 200, { program: buildProgramView({ ...st, settings: { ...pageSettingsOf(st), dripEnabled: false } }, null, { staffView: false, ownedBumps: [] }) });
     }
     const programMatch = p.match(/^\/api\/chat\/protocol-program\/([^/]+)$/);

@@ -812,7 +812,7 @@
 const params = new URLSearchParams(location.search);
 // ?page=<slug>: a quiz / homework link tapped inside the app (chat-header.js)
 // opens here, on the person's own Protocol page, as a protocol.
-const pageSlug = (params.get('page') || '').trim().toLowerCase();
+const pageSlug = (params.get('page') || params.get('s') || '').trim().toLowerCase(); // ?s= from /go/protocol links
 let targetUserId = params.get('userId');
 const sourceConvoId = params.get('convo');
 let me = null, canEdit = false, steps = [], protocolName = '';

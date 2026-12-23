@@ -58,6 +58,9 @@ const GO_LINKS = {
   shop: { app: "/chat-app/shop.html", web: "https://www.pacificrimathletics.com/shop" },
   levels: { app: "/chat-app/levels.html", web: "https://www.pacificrimathletics.com" },
   chat: { app: "/", web: "https://www.pacificrimathletics.com" },
+  // /go/protocol?s=holiday-training: a saved protocol in the app (added to
+  // their protocol dropdown), else its website page (Lee, 2026-12-22).
+  protocol: { app: "/chat-app/training-protocol.html", web: "https://www.pacificrimathletics.com/online-enrolled" },
 };
 
 createServer(async (req, res) => {
