@@ -342,6 +342,22 @@ export function getLastActivityTimes(conversationIds) {
   return map;
 }
 
+// Each conversation's newest message that was NOT a group send, whole --
+// the sidebar's "All" row shows who sent it and what (Lee 2026-12-24).
+export function getLastActivityMessages(conversationIds) {
+  const map = new Map();
+  if (!conversationIds.length) return map;
+  const placeholders = conversationIds.map(() => "?").join(", ");
+  const rows = db.prepare(`
+    SELECT * FROM (
+      SELECT *, ROW_NUMBER() OVER (PARTITION BY conversationId ORDER BY createdAt DESC, seq DESC) AS rn
+      FROM messages WHERE conversationId IN (${placeholders}) AND bulk IS NULL
+    ) WHERE rn = 1
+  `).all(...conversationIds);
+  for (const row of rows) map.set(row.conversationId, rowToMessage(row));
+  return map;
+}
+
 // Each conversation's newest message from a student/user (anyone not in
 // staffIds) -- staff's "Newest inbound" pick. Booked-session cards and call
 // logs don't count.

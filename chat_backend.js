@@ -11521,17 +11521,29 @@ export async function handleChatRequest(req, res, url) {
       // "Recent katas": the same for videos sent with the Kata Level Test switch on.
       const lastVideoByConvo = new Map(), lastKataByConvo = new Map();
       // List order = newest message that wasn't a group send.
-      const activityByConvo = MessagesDB.getLastActivityTimes(convos.map(c => c.id));
+      const activityMsgByConvo = MessagesDB.getLastActivityMessages(convos.map(c => c.id));
+      const activityByConvo = new Map([...activityMsgByConvo].map(([k, m]) => [k, m.createdAt]));
+      // "Newest Scheduled All Coaches" / "Newest Scheduled Me": each chat's
+      // newest booked session, and the newest one booked with you.
+      const apptAllByConvo = new Map(), apptMineByConvo = new Map();
       // Staff's "Newest inbound": each chat's newest message from a student/user.
       let inboundByConvo = new Map();
       if (isStaff(user)) {
         const staffIds = new Set(users.filter(isStaff).map(u => u.id));
         inboundByConvo = MessagesDB.getLastInboundMessages(convos.map(c => c.id), [...staffIds]);
         for (const v of MessagesDB.getLastVideoTimes()) {
-          if (!staffIds.has(v.senderId) && v.at > (lastVideoByConvo.get(v.conversationId) || "")) lastVideoByConvo.set(v.conversationId, v.at);
+          if (!staffIds.has(v.senderId) && v.at > (lastVideoByConvo.get(v.conversationId)?.at || "")) lastVideoByConvo.set(v.conversationId, { at: v.at, senderId: v.senderId });
         }
         for (const v of MessagesDB.getLastTimesOfVideos(Object.keys(readJson(KATAS_FILE, {})))) {
-          if (!staffIds.has(v.senderId) && v.at > (lastKataByConvo.get(v.conversationId) || "")) lastKataByConvo.set(v.conversationId, v.at);
+          if (!staffIds.has(v.senderId) && v.at > (lastKataByConvo.get(v.conversationId)?.at || "")) lastKataByConvo.set(v.conversationId, { at: v.at, senderId: v.senderId });
+        }
+        const mine = new Set(convos.map(c => c.id));
+        for (const a of readJson("chat_appointments.json", [])) {
+          if (!mine.has(a.conversationId) || !a.createdAt) continue;
+          const coachIds = a.coachIds || (a.coachId ? [a.coachId] : []);
+          const row = { at: a.createdAt, startISO: a.startISO, timezone: a.isGym ? "America/Anchorage" : null, coachIds, clientIds: a.clientIds || [] };
+          if (a.createdAt > (apptAllByConvo.get(a.conversationId)?.at || "")) apptAllByConvo.set(a.conversationId, row);
+          if (coachIds.includes(user.id) && a.createdAt > (apptMineByConvo.get(a.conversationId)?.at || "")) apptMineByConvo.set(a.conversationId, row);
         }
       }
       // Staff only; best-effort (a Sheets hiccup just means no alerts this poll).
@@ -11567,9 +11579,14 @@ export async function handleChatRequest(req, res, url) {
           // show a read-receipt tick in the unread-count badge's slot for
           // your own last message, without a separate round-trip per convo.
           lastMessage: last ? { type: last.type, text: last.text || "", senderId: last.senderId, createdAt: last.createdAt, startISO: last.startISO, durationMinutes: last.durationMinutes, timezone: last.timezone, status: last.senderId === user.id ? computeMessageStatus(last, c, users) : undefined } : null,
-          lastVideoAt: lastVideoByConvo.get(c.id) || null,
-          lastKataAt: lastKataByConvo.get(c.id) || null,
+          lastVideoAt: lastVideoByConvo.get(c.id)?.at || null,
+          lastVideoSenderId: lastVideoByConvo.get(c.id)?.senderId || null,
+          lastKataAt: lastKataByConvo.get(c.id)?.at || null,
+          lastKataSenderId: lastKataByConvo.get(c.id)?.senderId || null,
           activityAt: activityByConvo.get(c.id) || null,
+          activity: (() => { const m = activityMsgByConvo.get(c.id); return m ? { type: m.type, text: (m.text || "").slice(0, 200), senderId: m.senderId, createdAt: m.createdAt, startISO: m.startISO, timezone: m.timezone, callOutcome: m.callOutcome } : null; })(),
+          lastApptAll: apptAllByConvo.get(c.id) || null,
+          lastApptMine: apptMineByConvo.get(c.id) || null,
           lastInbound: (() => { const m = inboundByConvo.get(c.id); return m ? { type: m.type, text: m.type === "text" || m.type === "gif" ? (m.text || "") : (m.text || "").slice(0, 200), senderId: m.senderId, createdAt: m.createdAt } : null; })(),
           favorite: favoriteIds.has(c.id),
           pinned: pinnedIds.has(c.id),

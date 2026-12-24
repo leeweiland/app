@@ -515,6 +515,7 @@
   .bubble.appt { position: relative; display: flex; align-items: center; gap: 10px; border: 1px solid var(--pra-blue); background: rgba(0,155,255,0.08); white-space: normal; }
   .bubble.appt .appt-icon svg { width: 22px; height: 22px; overflow: visible; }
   .status-icon svg { width: 15px; height: 15px; overflow: visible; vertical-align: -3px; }
+  .convo-preview-who { font-weight: 600; color: #cfe3f2; }
   .preview-icon svg { width: 13px; height: 13px; overflow: visible; vertical-align: -2px; }
   .bubble.appt .appt-title { font-weight: 700; font-size: .85rem; }
   .bubble.appt .appt-when { font-family: var(--font-secondary); font-size: .74rem; color: var(--pra-dim); margin-top: 2px; }
@@ -1727,13 +1728,14 @@
           <option value="admin">Admins</option>
         </select>
         <!-- Third item (Lee 2026-12-14): what the LAST message was, newest first. -->
-        <button type="button" class="chat-type-btn chat-last-btn" id="chatLastBtn" title="Newest inbound / videos / katas / scheduled" style="display:none"><span id="chatLastLabel">All</span><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button type="button" class="chat-type-btn chat-last-btn" id="chatLastBtn" title="Newest Student Inbound / Videos / Katas / Scheduled" style="display:none"><span id="chatLastLabel">All</span><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         <select class="pra-select" id="chatLastFilter" style="display:none" aria-hidden="true" tabindex="-1" data-native="1">
           <option value="">All</option>
-          <option value="inbound">Newest inbound</option>
-          <option value="videos">Newest videos</option>
-          <option value="katas">Recent katas</option>
-          <option value="scheduled">Newest scheduled</option>
+          <option value="inbound">Newest Student Inbound</option>
+          <option value="videos">Newest Student Videos</option>
+          <option value="katas">Newest Student Katas</option>
+          <option value="scheduled">Newest Scheduled All Coaches</option>
+          <option value="scheduledMe">Newest Scheduled Me</option>
         </select>
       </div>
       <div class="bulk-select-bar" id="bulkSelectBar">
@@ -3242,7 +3244,9 @@ function buildDirectory() {
       key: 'c:' + c.id, convoId: c.id, virtual: false, isSelfRow: c.autoGroupType === 'self',
       isOwnGroup: c.autoGroupType === 'student' && !!me && c.autoGroupUserId === me.id,
       name: convoDisplayName(c), avatarUser: convoAvatarUser(c), isGroup: c.type === 'group' && c.autoGroupType !== 'self',
-      preview: previewText(c.lastMessage),
+      // "Name: what they sent" -- whoever sent the newest message that wasn't
+      // a group send, the same message the row's time is (Lee 2026-12-24).
+      preview: namedPreview(c, c.activity || c.lastMessage),
       // Order by the newest message that wasn't a group send, so a group
       // message never jumps chats to the top (Lee 2026-12-23).
       timestamp: c.activityAt !== undefined ? (c.activityAt || c.createdAt) : (c.lastMessage?.createdAt || c.createdAt),
@@ -3267,12 +3271,17 @@ function buildDirectory() {
       // after it (Lee 2026-12-23: every chat by its newest text/video/photo
       // from the student, not only ones whose last word was theirs).
       inboundAt: c.lastInbound?.createdAt || null,
-      inboundPreview: (() => { const m = c.lastInbound; if (!m) return ''; const s = c.participants.find(p => p.id === m.senderId); const pv = previewText(m); return c.type === 'group' && s?.first ? `${escapeHtml(s.first)}: ${pv}` : pv; })(),
-      lastScheduled: c.lastMessage?.type === 'appointment',
+      inboundPreview: namedPreview(c, c.lastInbound),
+      // Newest booked session in this chat (any coach) and the newest booked
+      // with me: the row shows the coach and the session's date.
+      apptAll: c.lastApptAll ? { at: c.lastApptAll.at, preview: namedPreview(c, { type: 'appointment', startISO: c.lastApptAll.startISO, timezone: c.lastApptAll.timezone, senderId: (c.lastApptAll.coachIds || [])[0] }) } : null,
+      apptMine: c.lastApptMine ? { at: c.lastApptMine.at, preview: namedPreview(c, { type: 'appointment', startISO: c.lastApptMine.startISO, timezone: c.lastApptMine.timezone, senderId: me?.id }) } : null,
       // Newest video a student/user sent here, answered or not ("Newest videos").
       lastVideoAt: c.lastVideoAt || null,
+      videoPreview: c.lastVideoAt ? namedPreview(c, { type: 'video', senderId: c.lastVideoSenderId }) : '',
       // Same, for videos sent with the Kata Level Test switch on ("Recent katas").
       lastKataAt: c.lastKataAt || null,
+      kataPreview: c.lastKataAt ? namedPreview(c, { type: 'video', senderId: c.lastKataSenderId }, 'Kata') : '',
     };
   });
   const dmContactIds = new Set(
@@ -4098,9 +4107,10 @@ function renderConvoList() {
   if (lastF === 'inbound') items = items.filter(i => i.inboundAt).map(i => ({ ...i, timestamp: i.inboundAt, preview: i.inboundPreview }));
   // Newest videos: everyone who has sent one, by when they last did; the row
   // shows that time (Lee 2026-12-19).
-  else if (lastF === 'videos') items = items.filter(i => i.lastVideoAt).map(i => ({ ...i, timestamp: i.lastVideoAt }));
-  else if (lastF === 'katas') items = items.filter(i => i.lastKataAt).map(i => ({ ...i, timestamp: i.lastKataAt }));
-  else if (lastF === 'scheduled') items = items.filter(i => i.lastScheduled);
+  else if (lastF === 'videos') items = items.filter(i => i.lastVideoAt).map(i => ({ ...i, timestamp: i.lastVideoAt, preview: i.videoPreview }));
+  else if (lastF === 'katas') items = items.filter(i => i.lastKataAt).map(i => ({ ...i, timestamp: i.lastKataAt, preview: i.kataPreview }));
+  else if (lastF === 'scheduled') items = items.filter(i => i.apptAll).map(i => ({ ...i, timestamp: i.apptAll.at, preview: i.apptAll.preview }));
+  else if (lastF === 'scheduledMe') items = items.filter(i => i.apptMine).map(i => ({ ...i, timestamp: i.apptMine.at, preview: i.apptMine.preview }));
   if (typeF) items = items.filter(i => chatTypeMatches(i, typeF));
   // Newest inbound: straight by time, newest first (no pinned/favorite jumps).
   if (lastF) items = items.slice().sort((a, b) => new Date(b.timestamp || 0) - new Date(a.timestamp || 0));
@@ -4180,6 +4190,15 @@ async function startConvo(otherUserId) {
   if (d.conversation) openConvo(d.conversation.id);
 }
 
+// Sidebar preview with who sent it: "Alfred: Video", "You: see you Monday".
+function namedPreview(c, m, label) {
+  if (!m) return previewText(null);
+  const pv = label || (m.type === 'text' || m.type === 'voice' ? escapeHtml(previewText(m)) : previewText(m));
+  let who = '';
+  if (m.senderId && me && m.senderId === me.id) who = 'You';
+  else { const p = (c.participants || []).find(x => x.id === m.senderId); who = p?.first || ''; }
+  return who ? `<b class="convo-preview-who">${escapeHtml(who)}:</b> ${pv}` : pv;
+}
 function previewText(m) {
   if (!m) return 'No messages yet';
   if (m.type === 'text') return String(m.text || '').replace(MD_LINK_RE, '$1');
