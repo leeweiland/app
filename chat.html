@@ -4018,6 +4018,34 @@ function loadConvoSearchNames() {
     if (d && d.names) { convoSearchNames = d.names; convoSearchNamesAt = Date.now(); if (document.getElementById('chatSearchInput').value.trim()) renderConvoList(); }
   }).catch(() => {}).finally(() => { convoSearchNamesBusy = false; });
 }
+// Name search that forgives how people type (Lee 2026-12-24: "Joe stephen"
+// found nothing; the student is "Joe Stephan", and some names carry double
+// spaces). Every typed word has to match a word of the name: the start of
+// it, inside it, or the same word with one letter off (two for long words).
+function normName(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9@.' ]+/g, ' ').replace(/\s+/g, ' ').trim(); }
+function editDistance(a, b) {
+  const m = a.length, n = b.length; if (Math.abs(m - n) > 2) return 3;
+  let prev = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    const cur = [i];
+    for (let j = 1; j <= n; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[n];
+}
+function nameMatches(name, q) {
+  const qWords = normName(q).split(' ').filter(Boolean);
+  if (!qWords.length) return true;
+  const n = normName(name), words = n.split(' ');
+  if (n.includes(qWords.join(' '))) return true;
+  return qWords.every(w => words.some(x => {
+    if (x.startsWith(w) || (w.length >= 3 && x.includes(w))) return true;
+    if (w.length < 4) return false;
+    const allow = w.length >= 7 ? 2 : 1;
+    // compare to the whole word, and to its start (still typing "stepha" for "stephanie")
+    return editDistance(w, x) <= allow || (x.length > w.length && editDistance(w, x.slice(0, w.length)) <= allow);
+  }));
+}
 function renderConvoList() {
   if (!conversationsLoaded) return; // still showing Loading… (see conversationsLoaded)
   setupChatTypeFilter();
@@ -4028,7 +4056,7 @@ function renderConvoList() {
   if (favoritesOnlyView) items = items.filter(i => i.favorite);
   if (unreadOnlyView) items = items.filter(i => i.unread || i.renewal?.unhandled || i.futureStart);
   if (channelsOnlyView) items = items.filter(i => i.isChannel);
-  if (q) { loadConvoSearchNames(); items = items.filter(i => i.name.toLowerCase().includes(q) || (i.convoId && (convoSearchNames[i.convoId] || '').includes(q))); }
+  if (q) { loadConvoSearchNames(); items = items.filter(i => nameMatches(i.name, q) || (i.convoId && (convoSearchNames[i.convoId] || '').includes(q))); }
   const typeF = isStaffMe() ? (document.getElementById('chatTypeFilter')?.value || '') : '';
   const lastF = isStaffMe() ? (document.getElementById('chatLastFilter')?.value || '') : '';
   if (lastF === 'inbound') items = items.filter(i => i.inboundAt).map(i => ({ ...i, timestamp: i.inboundAt, preview: i.inboundPreview }));
@@ -10793,7 +10821,7 @@ document.getElementById('forwardNote').addEventListener('input', (e) => {
 });
 function renderForwardConvoList() {
   const q = document.getElementById('forwardSearchInput').value.trim().toLowerCase();
-  const visible = q ? forwardConvoItems.filter(c => c.name.toLowerCase().includes(q)) : forwardConvoItems;
+  const visible = q ? forwardConvoItems.filter(c => nameMatches(c.name, q)) : forwardConvoItems;
   const list = document.getElementById('forwardConvoList');
   list.innerHTML = visible.map(c => `<div class="forward-convo-row" data-convo-id="${c.id}">
       <div class="pra-avatar${c.avatarUser ? avatarRoleClass(c.avatarUser, c.isGroup) : ''}">${c.avatarUser ? avatarHtml(c.avatarUser) : '#'}</div>
