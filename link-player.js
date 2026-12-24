@@ -51,6 +51,12 @@
     @keyframes lpFlash { 0% { opacity: 0; transform: scale(.7); } 20% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(1.18); } }
     .lc-player.lp-fs { position: fixed !important; inset: 0; z-index: 9990; width: 100vw !important; height: 100vh !important; max-height: none !important; aspect-ratio: auto !important; border-radius: 0; }
     .lc-player.lp-fs .lp-expand, .lc-player.lp-fs ~ .lc-close { z-index: 9991; }
+    .lc-player.lp-fs { height: 100dvh !important; background: #000; }
+    .lc-player.lp-fs .lp-btn { top: calc(env(safe-area-inset-top, 0px) + 12px); }
+    .lc-player.lp-fs .lp-bar { left: 16px; right: 16px; bottom: calc(env(safe-area-inset-bottom, 0px) + 16px); }
+    /* The phone refused real full screen: keep clear of its status bar and nav buttons. */
+    .lc-player.lp-fs.lp-pad .lp-btn { top: max(calc(env(safe-area-inset-top, 0px) + 12px), 40px); }
+    .lc-player.lp-fs.lp-pad .lp-bar { bottom: max(calc(env(safe-area-inset-bottom, 0px) + 16px), 64px); }
   `;
   document.head.appendChild(css);
 
@@ -93,16 +99,18 @@
     const setSoundIcon = () => { $('.lp-sound').innerHTML = muted ? SOUND_OFF : SOUND_ON; };
     setSpeedLabel();
 
+    // No YouTube captions over the video (they sat on top of the bar).
+    const noCc = () => { try { p.unloadModule('captions'); } catch {} try { p.unloadModule('cc'); } catch {} };
     api().then((YT) => {
       if (dead) return;
       p = new YT.Player(box.querySelector('.lp-frame > div'), {
         videoId: id, host: 'https://www.youtube-nocookie.com',
         playerVars: { autoplay: 1, mute: 1, controls: 0, cc_load_policy: 0, disablekb: 1, fs: 0, iv_load_policy: 3, modestbranding: 1, playsinline: 1, rel: 0, start: opts.start || 0, origin: location.origin },
         events: {
-          onReady: () => { if (dead) return; ready = true; try { p.mute(); p.setPlaybackRate(rate); p.playVideo(); } catch {} },
+          onReady: () => { if (dead) return; ready = true; noCc(); try { p.mute(); p.setPlaybackRate(rate); p.playVideo(); } catch {} },
           onStateChange: (e) => {
             playing = e.data === 1;
-            if (playing) { box.classList.add('started'); dur = p.getDuration() || dur; try { if (p.getPlaybackRate() !== (held ? 2 : rate)) p.setPlaybackRate(held ? 2 : rate); } catch {} }
+            if (playing) { noCc(); box.classList.add('started'); dur = p.getDuration() || dur; try { if (p.getPlaybackRate() !== (held ? 2 : rate)) p.setPlaybackRate(held ? 2 : rate); } catch {} }
             if (e.data === 0) { try { p.seekTo(0, true); p.pauseVideo(); } catch {} }
             wake();
           },
@@ -231,7 +239,21 @@
     $('.lp-expand').addEventListener('click', (e) => {
       e.stopPropagation();
       const pl = host.closest('.lc-player') || host;
-      pl.classList.toggle('lp-fs');
+      // Real full screen (Android/desktop hide the status bar and nav
+      // buttons); iPhone has none for a page element, so the CSS covers it.
+      const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+      if (pl.classList.contains('lp-fs')) {
+        pl.classList.remove('lp-fs', 'lp-pad');
+        if (fsEl) { try { (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch {} }
+      } else {
+        pl.classList.add('lp-fs');
+        const req = pl.requestFullscreen || pl.webkitRequestFullscreen;
+        let pr = null; try { pr = req ? req.call(pl) : null; } catch { pr = null; }
+        if (!req) pl.classList.add('lp-pad');
+        else if (pr && pr.catch) pr.catch(() => pl.classList.add('lp-pad'));
+        const off = () => { if (!(document.fullscreenElement || document.webkitFullscreenElement) && !pl.classList.contains('lp-pad')) { pl.classList.remove('lp-fs'); document.removeEventListener('fullscreenchange', off); document.removeEventListener('webkitfullscreenchange', off); } };
+        document.addEventListener('fullscreenchange', off); document.addEventListener('webkitfullscreenchange', off);
+      }
       wake();
     });
     box.addEventListener('pointermove', wake);
