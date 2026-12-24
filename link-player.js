@@ -22,9 +22,10 @@
 
   const css = document.createElement('style');
   css.textContent = `
-    .lp-box { position: absolute; inset: 0; overflow: hidden; background: #000; line-height: normal; user-select: none; -webkit-user-select: none; }
+    .lp-box { position: absolute; inset: 0; overflow: hidden; background: #000; line-height: normal; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
     .lp-box .lp-frame, .lp-box .lp-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; pointer-events: none; }
-    .lp-box .lp-tap { position: absolute; inset: 0; z-index: 2; touch-action: manipulation; }
+    .lp-box .lp-tap { position: absolute; inset: 0; z-index: 2; touch-action: pan-y; -webkit-touch-callout: none; }
+    .lp-flash.hold { top: 14px; margin-top: 0; height: 32px; line-height: 32px; border-radius: 16px; animation: none; opacity: 1; }
     .lp-box .lp-cover { position: absolute; inset: 0; z-index: 1; background: #000 center / cover no-repeat; transition: opacity .3s; }
     .lp-box.started .lp-cover { opacity: 0; pointer-events: none; }
     .lp-box .lp-ui { transition: opacity .3s; }
@@ -110,34 +111,96 @@
       tickT = setInterval(() => { if (ready && !dragging) { try { dur = p.getDuration() || dur; paint(p.getCurrentTime()); } catch {} } }, 250);
     });
 
-    // Tap = play/pause; double-tap a side = 5s; hold the right side = 2x.
+    // Gestures, same as pra-player.js: tap the middle = play/pause; double-tap
+    // a side = 5s back / forward; hold the right side = 2x while held; hold
+    // the left side = rewind at 2x while held; slide sideways = scrub (whole
+    // width = whole video). A finger here never opens the chat's long-press
+    // menu or scrolls the thread sideways.
     const tap = $('.lp-tap');
-    let lastTap = 0, tapT = 0, holdT = 0, downX = 0, downAt = 0;
+    let lastTap = 0, tapT = 0, press = null, badgeEl = null;
+    const now = () => { try { return p.getCurrentTime() || 0; } catch { return 0; } };
+    const badge = (html) => { badgeEl && badgeEl.remove(); badgeEl = document.createElement('div'); badgeEl.className = 'lp-flash txt hold'; badgeEl.style.animation = 'none'; badgeEl.innerHTML = html; box.appendChild(badgeEl); };
+    const start2x = () => {
+      if (!press || press.moved) return;
+      press.hold = '2x'; held = true; press.wasPlaying = playing;
+      try { p.setPlaybackRate(2); if (!playing) p.playVideo(); } catch {}
+      badge('2x &#9654;&#9654;');
+      try { navigator.vibrate && navigator.vibrate(10); } catch {}
+    };
+    const startRew = () => {
+      if (!press || press.moved) return;
+      press.hold = 'rew'; press.wasPlaying = playing;
+      try { p.pauseVideo(); } catch {}
+      let t = now();
+      press.rewT = setInterval(() => { t = Math.max(0, t - 0.25); try { p.seekTo(t, true); } catch {} paint(t); if (t <= 0) clearInterval(press && press.rewT); }, 125);
+      badge('&#9664;&#9664; 2x');
+      try { navigator.vibrate && navigator.vibrate(10); } catch {}
+    };
+    const endHold = (pr) => {
+      if (!pr || !pr.hold) return false;
+      if (pr.hold === '2x') { held = false; try { p.setPlaybackRate(rate); if (!pr.wasPlaying) p.pauseVideo(); } catch {} }
+      else { clearInterval(pr.rewT); try { if (pr.wasPlaying) p.playVideo(); } catch {} }
+      badgeEl && badgeEl.remove(); badgeEl = null;
+      return true;
+    };
     tap.addEventListener('pointerdown', (e) => {
-      downX = e.clientX; downAt = Date.now(); wake();
-      const r = tap.getBoundingClientRect();
-      if (e.clientX > r.left + r.width * 0.66) holdT = setTimeout(() => { held = true; try { p.setPlaybackRate(2); } catch {} flash('2x', 'r'); }, 450);
+      if (!ready || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      wake();
+      const r = tap.getBoundingClientRect(), fx = (e.clientX - r.left) / (r.width || 1);
+      press = { id: e.pointerId, x0: e.clientX, y0: e.clientY, w: r.width || 1, t0: now(), moved: false, scrub: false, wasPlaying: playing, fx };
+      if (fx > 0.5 || (fx >= 0.34 && playing)) press.timer = setTimeout(start2x, 420);
+      else if (fx < 0.34) press.timer = setTimeout(startRew, 420);
     });
-    const endHold = () => { clearTimeout(holdT); if (held) { held = false; try { p.setPlaybackRate(rate); } catch {} return true; } return false; };
-    tap.addEventListener('pointerup', (e) => {
-      if (endHold()) return;
-      if (!ready) return;
-      const r = tap.getBoundingClientRect(), now = Date.now();
-      const side = e.clientX < r.left + r.width / 3 ? 'l' : e.clientX > r.left + r.width * 2 / 3 ? 'r' : '';
-      if (side && now - lastTap < 300) {
-        clearTimeout(tapT); lastTap = 0;
-        const t = p.getCurrentTime() + (side === 'l' ? -5 : 5);
-        p.seekTo(Math.max(0, Math.min(dur || t, t)), true); paint(t);
-        flash(side === 'l' ? '-5s' : '+5s', side);
+    tap.addEventListener('pointermove', (e) => {
+      if (!press || e.pointerId !== press.id) return;
+      const dx = e.clientX - press.x0, dy = e.clientY - press.y0;
+      if (!press.moved && Math.hypot(dx, dy) > 10) { press.moved = true; clearTimeout(press.timer); }
+      if (press.hold) return;
+      if (!press.scrub) {
+        if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy)) return;
+        press.scrub = true;
+        try { tap.setPointerCapture(e.pointerId); } catch {}
+        if (press.wasPlaying) { try { p.pauseVideo(); } catch {} }
+        dragging = true; bar.classList.add('dragging'); wake();
+      }
+      if (!dur) return;
+      const t = Math.min(dur, Math.max(0, press.t0 + dx / press.w * dur));
+      press.to = t; paint(t);
+      try { p.seekTo(t, false); } catch {}
+    });
+    const endPress = (e) => {
+      if (!press || e.pointerId !== press.id) return;
+      const pr = press; press = null;
+      clearTimeout(pr.timer);
+      if (endHold(pr)) return;
+      if (pr.scrub) {
+        dragging = false; bar.classList.remove('dragging');
+        try { p.seekTo(pr.to != null ? pr.to : pr.t0, true); if (pr.wasPlaying) p.playVideo(); } catch {}
+        wake();
         return;
       }
-      lastTap = now;
+      if (e.type === 'pointercancel' || pr.moved) return;
+      const side = pr.fx < 1 / 3 ? 'l' : pr.fx > 2 / 3 ? 'r' : '', t1 = Date.now();
+      if (side && t1 - lastTap < 320) {
+        clearTimeout(tapT); lastTap = 0;
+        const t = now() + (side === 'l' ? -5 : 5);
+        try { p.seekTo(Math.max(0, Math.min(dur || t, t)), true); } catch {}
+        paint(t); flash(side === 'l' ? '-5s' : '+5s', side);
+        return;
+      }
+      lastTap = t1;
+      clearTimeout(tapT);
       tapT = setTimeout(() => {
-        if (playing) { p.pauseVideo(); flash(PAUSE); } else { p.playVideo(); flash(PLAY); }
+        try { if (playing) { p.pauseVideo(); flash(PAUSE); } else { p.playVideo(); flash(PLAY); } } catch {}
       }, side ? 260 : 0);
-    });
-    tap.addEventListener('pointercancel', endHold);
-    tap.addEventListener('pointerleave', endHold);
+    };
+    tap.addEventListener('pointerup', endPress);
+    tap.addEventListener('pointercancel', endPress);
+    // Keep the chat's long-press menu, the phone's own menu and page scrolling
+    // out of the player.
+    box.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
+    box.addEventListener('touchmove', (e) => { e.stopPropagation(); if (press && (press.hold || press.scrub) && e.cancelable) e.preventDefault(); }, { passive: false });
+    box.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); });
 
     // Scrub on the bar.
     const seekAt = (x) => { const r = track.getBoundingClientRect(); const t = Math.max(0, Math.min(1, (x - r.left) / r.width)) * (dur || 0); paint(t); return t; };
