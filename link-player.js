@@ -23,7 +23,23 @@
   const css = document.createElement('style');
   css.textContent = `
     .lp-box { position: absolute; inset: 0; overflow: hidden; background: #000; line-height: normal; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-    .lp-box .lp-frame, .lp-box .lp-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; pointer-events: none; }
+    /* YouTube's title bar, logo and "more videos" strip sit outside the box:
+       the frame is 180px taller than it, same as pra-video.js on the website. */
+    .lp-box .lp-frame { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+    .lp-box .lp-frame iframe { position: absolute; left: 0; top: -90px; width: 100%; height: calc(100% + 180px); border: 0; pointer-events: none; }
+    .lc-player.lp-fs .lp-frame, .lc-player.lp-fs .lp-cover { inset: auto; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(100vw, 177.78dvh); height: min(100dvh, 56.25vw); }
+    /* Paused: our play circle sits over YouTube's own play button. */
+    .lp-box .lp-paused { position: absolute; left: 50%; top: 50%; z-index: 3; width: 78px; height: 78px; margin: -39px 0 0 -39px; border-radius: 50%; background: #0b0b0e; box-shadow: 0 0 18px rgba(255,255,255,.35); display: none; align-items: center; justify-content: center; pointer-events: none; }
+    .lp-box .lp-paused svg { width: 30px; height: 30px; margin-left: 4px; display: block; }
+    .lp-box.started.paused .lp-paused { display: flex; }
+    /* Sideways phone with no real full screen: clear of the nav buttons on the side. */
+    @media (orientation: landscape) {
+      .lc-player.lp-fs.lp-pad .lp-expand { right: max(calc(env(safe-area-inset-right, 0px) + 16px), 76px); }
+      .lc-player.lp-fs.lp-pad .lp-bar { left: max(calc(env(safe-area-inset-left, 0px) + 16px), 28px); right: max(calc(env(safe-area-inset-right, 0px) + 16px), 76px); bottom: max(calc(env(safe-area-inset-bottom, 0px) + 12px), 24px); }
+      .lc-player.lp-fs.lp-pad .lp-sound { left: max(calc(env(safe-area-inset-left, 0px) + 12px), 28px); }
+      .lc-player.lp-fs.lp-pad .lp-speed { left: max(calc(env(safe-area-inset-left, 0px) + 50px), 66px); }
+    }
+    .lc-player.lp-fs.tall .lp-frame, .lc-player.lp-fs.tall .lp-cover { width: min(100vw, 56.25dvh); height: min(100dvh, 177.78vw); }
     .lp-box .lp-tap { position: absolute; inset: 0; z-index: 2; touch-action: pan-y; -webkit-touch-callout: none; }
     .lp-flash.hold { top: 14px; margin-top: 0; height: 32px; line-height: 32px; border-radius: 16px; animation: none; opacity: 1; }
     .lp-box .lp-cover { position: absolute; inset: 0; z-index: 1; background: #000 center / cover no-repeat; transition: opacity .3s; }
@@ -75,6 +91,7 @@
   function youtube(host, id, opts = {}) {
     host.innerHTML = `<div class="lp-box">
       <div class="lp-frame"><div></div></div>
+      <div class="lp-paused">${PLAY}</div>
       <div class="lp-cover" style="background-image:url('https://i.ytimg.com/vi/${encodeURIComponent(id)}/hqdefault.jpg')"></div>
       <div class="lp-tap"></div>
       <div class="lp-ui">
@@ -110,7 +127,8 @@
           onReady: () => { if (dead) return; ready = true; noCc(); try { p.mute(); p.setPlaybackRate(rate); p.playVideo(); } catch {} },
           onStateChange: (e) => {
             playing = e.data === 1;
-            if (playing) { noCc(); box.classList.add('started'); dur = p.getDuration() || dur; try { if (p.getPlaybackRate() !== (held ? 2 : rate)) p.setPlaybackRate(held ? 2 : rate); } catch {} }
+            if (e.data === 1) box.classList.remove('paused'); else if (e.data === 2) box.classList.add('paused');
+            if (playing) { noCc(); if (!box._uncover) box._uncover = setTimeout(() => box.classList.add('started'), 3000); dur = p.getDuration() || dur; try { if (p.getPlaybackRate() !== (held ? 2 : rate)) p.setPlaybackRate(held ? 2 : rate); } catch {} }
             if (e.data === 0) { try { p.seekTo(0, true); p.pauseVideo(); } catch {} }
             wake();
           },
@@ -151,15 +169,18 @@
       badgeEl && badgeEl.remove(); badgeEl = null;
       return true;
     };
-    tap.addEventListener('pointerdown', (e) => {
-      if (!ready || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    // Fingers use touch events (Android's WebView cancels pointer events
+    // inside the scrolling chat, so holds and slides never arrived -- Lee
+    // 2026-12-24); the mouse uses pointer events. Same handlers for both.
+    const down = (e) => {
+      if (!ready) return;
       wake();
       const r = tap.getBoundingClientRect(), fx = (e.clientX - r.left) / (r.width || 1);
       press = { id: e.pointerId, x0: e.clientX, y0: e.clientY, w: r.width || 1, t0: now(), moved: false, scrub: false, wasPlaying: playing, fx };
       if (fx > 0.5 || (fx >= 0.34 && playing)) press.timer = setTimeout(start2x, 420);
       else if (fx < 0.34) press.timer = setTimeout(startRew, 420);
-    });
-    tap.addEventListener('pointermove', (e) => {
+    };
+    const move = (e) => {
       if (!press || e.pointerId !== press.id) return;
       const dx = e.clientX - press.x0, dy = e.clientY - press.y0;
       if (!press.moved && Math.hypot(dx, dy) > 10) { press.moved = true; clearTimeout(press.timer); }
@@ -167,7 +188,7 @@
       if (!press.scrub) {
         if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy)) return;
         press.scrub = true;
-        try { tap.setPointerCapture(e.pointerId); } catch {}
+        if (e.pointerType === 'mouse') { try { tap.setPointerCapture(e.pointerId); } catch {} }
         if (press.wasPlaying) { try { p.pauseVideo(); } catch {} }
         dragging = true; bar.classList.add('dragging'); wake();
       }
@@ -175,7 +196,7 @@
       const t = Math.min(dur, Math.max(0, press.t0 + dx / press.w * dur));
       press.to = t; paint(t);
       try { p.seekTo(t, false); } catch {}
-    });
+    };
     const endPress = (e) => {
       if (!press || e.pointerId !== press.id) return;
       const pr = press; press = null;
@@ -202,8 +223,26 @@
         try { if (playing) { p.pauseVideo(); flash(PAUSE); } else { p.playVideo(); flash(PLAY); } } catch {}
       }, side ? 260 : 0);
     };
-    tap.addEventListener('pointerup', endPress);
-    tap.addEventListener('pointercancel', endPress);
+    const mouseOnly = (fn) => (e) => { if (e.pointerType === 'mouse' && (e.type !== 'pointerdown' || e.button === 0)) fn(e); };
+    tap.addEventListener('pointerdown', mouseOnly(down));
+    tap.addEventListener('pointermove', mouseOnly(move));
+    tap.addEventListener('pointerup', mouseOnly(endPress));
+    tap.addEventListener('pointercancel', mouseOnly(endPress));
+    const fing = (e, t, type) => ({ pointerId: 'touch', pointerType: 'touch', clientX: t.clientX, clientY: t.clientY, type });
+    tap.addEventListener('touchstart', (e) => {
+      if (e.touches.length > 1) { if (press) endPress({ pointerId: 'touch', type: 'pointercancel' }); return; }
+      down(fing(e, e.changedTouches[0], 'pointerdown'));
+    }, { passive: true });
+    tap.addEventListener('touchmove', (e) => {
+      if (!press) return;
+      const t = e.changedTouches[0];
+      move(fing(e, t, 'pointermove'));
+      // Holding (2x / rewind), sliding sideways, or not yet clearly scrolling: the page stays put.
+      const dx = Math.abs(t.clientX - press.x0), dy = Math.abs(t.clientY - press.y0);
+      if (press && (press.hold || press.scrub || dx >= dy) && e.cancelable) e.preventDefault();
+    }, { passive: false });
+    tap.addEventListener('touchend', (e) => { if (press) { const t = e.changedTouches[0]; endPress(fing(e, t, 'pointerup')); if (e.cancelable) e.preventDefault(); } }, { passive: false });
+    tap.addEventListener('touchcancel', () => { if (press) endPress({ pointerId: 'touch', type: 'pointercancel' }); });
     // Keep the chat's long-press menu, the phone's own menu and page scrolling
     // out of the player.
     box.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
