@@ -4109,16 +4109,18 @@ function renderConvoList() {
   if (q) { loadConvoSearchNames(); items = items.filter(i => nameMatches(i.name, q) || (i.convoId && (convoSearchNames[i.convoId] || '').includes(q))); }
   const typeF = isStaffMe() ? (document.getElementById('chatTypeFilter')?.value || '') : '';
   const lastF = isStaffMe() ? (document.getElementById('chatLastFilter')?.value || '') : '';
-  if (lastF === 'inbound') items = items.filter(i => i.inboundAt).map(i => ({ ...i, timestamp: i.inboundAt, preview: i.inboundPreview }));
+  // Every pick keeps its own order (sortAt) but the row shows the chat's last
+  // message -- coach or student -- and its time, same as All (Lee 2026-12-24).
+  if (lastF === 'inbound') items = items.filter(i => i.inboundAt).map(i => ({ ...i, sortAt: i.inboundAt }));
   // Newest videos: everyone who has sent one, by when they last did; the row
   // shows that time (Lee 2026-12-19).
-  else if (lastF === 'videos') items = items.filter(i => i.lastVideoAt).map(i => ({ ...i, timestamp: i.lastVideoAt, preview: i.videoPreview }));
-  else if (lastF === 'katas') items = items.filter(i => i.lastKataAt).map(i => ({ ...i, timestamp: i.lastKataAt, preview: i.kataPreview }));
-  else if (lastF === 'scheduled') items = items.filter(i => i.apptAll).map(i => ({ ...i, timestamp: i.apptAll.at, preview: i.apptAll.preview }));
-  else if (lastF === 'scheduledMe') items = items.filter(i => i.apptMine).map(i => ({ ...i, timestamp: i.apptMine.at, preview: i.apptMine.preview }));
+  else if (lastF === 'videos') items = items.filter(i => i.lastVideoAt).map(i => ({ ...i, sortAt: i.lastVideoAt }));
+  else if (lastF === 'katas') items = items.filter(i => i.lastKataAt).map(i => ({ ...i, sortAt: i.lastKataAt }));
+  else if (lastF === 'scheduled') items = items.filter(i => i.apptAll).map(i => ({ ...i, sortAt: i.apptAll.at }));
+  else if (lastF === 'scheduledMe') items = items.filter(i => i.apptMine).map(i => ({ ...i, sortAt: i.apptMine.at }));
   if (typeF) items = items.filter(i => chatTypeMatches(i, typeF));
   // Newest inbound: straight by time, newest first (no pinned/favorite jumps).
-  if (lastF) items = items.slice().sort((a, b) => new Date(b.timestamp || 0) - new Date(a.timestamp || 0));
+  if (lastF) items = items.slice().sort((a, b) => new Date(b.sortAt || b.timestamp || 0) - new Date(a.sortAt || a.timestamp || 0));
   // One-to-one chats with students/users stay out of the list unless
   // "Individuals" (or one of their kinds) is picked, or a name is searched
   // (Lee 2026-12-12). One with an unread message still shows, so nothing
