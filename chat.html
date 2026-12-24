@@ -516,7 +516,7 @@
   .bubble.appt { position: relative; display: flex; align-items: center; gap: 10px; border: 1px solid var(--pra-blue); background: rgba(0,155,255,0.08); white-space: normal; }
   .bubble.appt .appt-icon svg { width: 22px; height: 22px; overflow: visible; }
   .status-icon svg { width: 15px; height: 15px; overflow: visible; vertical-align: -3px; }
-  .convo-preview-who { font-weight: 600; color: #cfe3f2; }
+  .convo-preview-who { font-weight: inherit; color: inherit; }
   .preview-icon svg { width: 13px; height: 13px; overflow: visible; vertical-align: -2px; }
   .bubble.appt .appt-title { font-weight: 700; font-size: .85rem; }
   .bubble.appt .appt-when { font-family: var(--font-secondary); font-size: .74rem; color: var(--pra-dim); margin-top: 2px; }
@@ -4202,7 +4202,7 @@ function namedPreview(c, m, label) {
   let who = '';
   if (m.senderId && me && m.senderId === me.id) who = 'You';
   else { const p = (c.participants || []).find(x => x.id === m.senderId); who = p?.first || ''; }
-  return who ? `<b class="convo-preview-who">${escapeHtml(who)}:</b> ${pv}` : pv;
+  return who ? `<span class="convo-preview-who">${escapeHtml(who)}:</span> ${pv}` : pv;
 }
 function previewText(m) {
   if (!m) return 'No messages yet';
@@ -4219,7 +4219,7 @@ function previewText(m) {
     // forever even though the underlying fetch had already succeeded).
     // Falling back to undefined lets Intl use the browser's local zone.
     const tz = m.timezone || undefined;
-    if (start.getTime() <= Date.now()) return 'Last Session · ' + start.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: tz });
+    if (start.getTime() <= Date.now()) return 'Video Call · ' + start.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: tz });
     const when = start.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: tz }) + ' at ' +
       start.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: tz });
     return `<span class="convo-preview-appt"><span class="preview-icon">${svgCalendar()}</span> ${when}</span>`; // no "Upcoming Session" label: one line (Lee, 2026-12-15)
@@ -7040,25 +7040,14 @@ function setupComposer() {
   }));
   document.getElementById('mkExpand').addEventListener('click', (e) => { e.stopPropagation(); mkFull = !mkFull; mkSearchFull = null; mkAnimFull(); });
 
-  // Swipe on the top of the panel (chevron, search box, filter chips): up =
-  // full screen, down = back to keyboard size (Lee 2026-12-24). Taps still
-  // work as taps -- only a clear vertical swipe counts.
-  (() => {
-    const pnl = document.getElementById('mkPanel');
-    if (!pnl) return;
-    let sw = null;
-    pnl.addEventListener('touchstart', (e) => {
-      const t = e.touches[0];
-      sw = e.touches.length === 1 && e.target.closest('.mk-expand, .mk-search-wrap, .mk-search, .mk-vfilter, .emoji-tabs') ? { x: t.clientX, y: t.clientY } : null;
-    }, { passive: true });
-    pnl.addEventListener('touchend', (e) => {
-      if (!sw) return;
-      const t = e.changedTouches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y;
-      sw = null;
-      if (Math.abs(dy) < 40 || Math.abs(dy) < Math.abs(dx) * 1.5) return;
-      const want = dy < 0; if (want === mkFull) return; mkFull = want; mkSearchFull = null; if (!want && document.activeElement?.matches?.('#mkPanel .mk-search')) document.activeElement.blur(); mkAnimFull();
-    }, { passive: true });
-  })();
+  // Drag the top strip (chevron, search, filter chips): the panel follows the
+  // finger up to full screen or down to keyboard size and finishes on release
+  // (Lee 2026-12-24). mk-preview.js PRAMkDrag.
+  if (window.PRAMkDrag) PRAMkDrag(document.getElementById('mkPanel'), {
+    isFull: () => mkFull,
+    set: (v) => { mkFull = v; mkSearchFull = null; applyMkFull(); },
+    after: (full) => { if (!full && document.activeElement?.matches?.('#mkPanel .mk-search')) document.activeElement.blur(); },
+  });
   // Tapping a search box (GIF / Videos / Saved / Links) on a phone opens the
   // panel full screen so the results aren't squeezed above the phone
   // keyboard; it shrinks back when the keyboard goes down (mkRefit).
