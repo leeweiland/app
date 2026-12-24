@@ -88,7 +88,12 @@
   }
   const fmt = (t) => { t = Math.max(0, Math.floor(t || 0)); const m = Math.floor(t / 60), s = t % 60; return `${m}:${String(s).padStart(2, '0')}`; };
 
+  // Temporary gesture log (2026-12-24) -> server log "[client-log]".
+  const LPV = 'lp6';
+  let logN = 0;
+  const lplog = (ev, extra) => { if (logN++ > 60) return; try { fetch('/api/chat/client-log', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ v: LPV, ev, ...(extra || {}), ua: navigator.userAgent.slice(0, 90) }), keepalive: true }).catch(() => {}); } catch {} };
   function youtube(host, id, opts = {}) {
+    lplog('mount', { id });
     host.innerHTML = `<div class="lp-box">
       <div class="lp-frame"><div></div></div>
       <div class="lp-paused">${PLAY}</div>
@@ -124,7 +129,7 @@
         videoId: id, host: 'https://www.youtube-nocookie.com',
         playerVars: { autoplay: 1, mute: 1, controls: 0, cc_load_policy: 0, disablekb: 1, fs: 0, iv_load_policy: 3, modestbranding: 1, playsinline: 1, rel: 0, start: opts.start || 0, origin: location.origin },
         events: {
-          onReady: () => { if (dead) return; ready = true; noCc(); try { p.mute(); p.setPlaybackRate(rate); p.playVideo(); } catch {} },
+          onReady: () => { if (dead) return; ready = true; lplog('ready'); noCc(); try { p.mute(); p.setPlaybackRate(rate); p.playVideo(); } catch {} },
           onStateChange: (e) => {
             playing = e.data === 1;
             if (e.data === 1) box.classList.remove('paused'); else if (e.data === 2) box.classList.add('paused');
@@ -147,6 +152,7 @@
     const now = () => { try { return p.getCurrentTime() || 0; } catch { return 0; } };
     const badge = (html) => { badgeEl && badgeEl.remove(); badgeEl = document.createElement('div'); badgeEl.className = 'lp-flash txt hold'; badgeEl.style.animation = 'none'; badgeEl.innerHTML = html; box.appendChild(badgeEl); };
     const start2x = () => {
+      lplog('2x', { ok: !!(press && !press.moved) });
       if (!press || press.moved) return;
       press.hold = '2x'; held = true; press.wasPlaying = playing;
       try { p.setPlaybackRate(2); if (!playing) p.playVideo(); } catch {}
@@ -154,6 +160,7 @@
       try { navigator.vibrate && navigator.vibrate(10); } catch {}
     };
     const startRew = () => {
+      lplog('rew', { ok: !!(press && !press.moved) });
       if (!press || press.moved) return;
       press.hold = 'rew'; press.wasPlaying = playing;
       try { p.pauseVideo(); } catch {}
@@ -187,7 +194,7 @@
       if (press.hold) return;
       if (!press.scrub) {
         if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy)) return;
-        press.scrub = true;
+        press.scrub = true; lplog('scrub', { dur });
         if (e.pointerType === 'mouse') { try { tap.setPointerCapture(e.pointerId); } catch {} }
         if (press.wasPlaying) { try { p.pauseVideo(); } catch {} }
         dragging = true; bar.classList.add('dragging'); wake();
@@ -230,6 +237,7 @@
     tap.addEventListener('pointercancel', mouseOnly(endPress));
     const fing = (e, t, type) => ({ pointerId: 'touch', pointerType: 'touch', clientX: t.clientX, clientY: t.clientY, type });
     tap.addEventListener('touchstart', (e) => {
+      lplog('touchstart', { ready, n: e.touches.length });
       if (e.touches.length > 1) { if (press) endPress({ pointerId: 'touch', type: 'pointercancel' }); return; }
       down(fing(e, e.changedTouches[0], 'pointerdown'));
     }, { passive: true });
@@ -242,7 +250,8 @@
       if (press && (press.hold || press.scrub || dx >= dy) && e.cancelable) e.preventDefault();
     }, { passive: false });
     tap.addEventListener('touchend', (e) => { if (press) { const t = e.changedTouches[0]; endPress(fing(e, t, 'pointerup')); if (e.cancelable) e.preventDefault(); } }, { passive: false });
-    tap.addEventListener('touchcancel', () => { if (press) endPress({ pointerId: 'touch', type: 'pointercancel' }); });
+    tap.addEventListener('touchcancel', () => {
+      lplog('touchcancel'); if (press) endPress({ pointerId: 'touch', type: 'pointercancel' }); });
     // Keep the chat's long-press menu, the phone's own menu and page scrolling
     // out of the player.
     box.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });

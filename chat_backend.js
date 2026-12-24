@@ -10937,6 +10937,11 @@ export async function handleChatRequest(req, res, url) {
       }
     }
 
+    // Temporary (2026-12-24): link-player.js gesture events from real phones, read in the Railway log.
+    if (p === "/api/chat/client-log" && req.method === "POST") {
+      try { const b = await readJsonBody(req); console.log("[client-log]", user.first || user.id, JSON.stringify(b).slice(0, 400)); } catch {}
+      return sendJson(res, 200, { ok: true });
+    }
     // ─── Link preview card (thumbnail + title + site) for any URL in a message ─
     if (p === "/api/chat/link-preview" && req.method === "GET") {
       try { return sendJson(res, 200, await getLinkPreview(url.searchParams.get("url"))); }
