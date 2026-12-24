@@ -1015,6 +1015,15 @@
   /* Link preview card (any URL in a text message) — thumbnail, site, title,
      description, like WhatsApp/iMessage. Filled from /api/chat/link-preview. */
   .link-card { display: block; margin-top: 8px; width: 300px; max-width: 100%; border-radius: 10px; overflow: hidden; background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.12); color: inherit !important; text-decoration: none !important; }
+  /* A video link tapped in a message plays right in the bubble (Lee 2026-12-24:
+     "need youtube videos or ig videos or any videos to play inside our app"). */
+  .link-card.lc-play { position: relative; padding: 0; }
+  .lc-player { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; }
+  .lc-player.tall { aspect-ratio: 9 / 16; max-height: 70vh; }
+  .lc-player.ig { aspect-ratio: auto; height: 560px; max-height: 75vh; background: #fff; }
+  .lc-player iframe, .lc-player video { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; background: #000; }
+  .lc-close { position: absolute; top: 6px; right: 6px; z-index: 3; width: 28px; height: 28px; border-radius: 50%; border: 0; padding: 0; background: rgba(0,0,0,.65); color: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+  .lc-close svg { width: 13px; height: 13px; }
   .link-card-img { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; }
   .link-card-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .link-card-meta { display: block; padding: 8px 10px 9px; }
@@ -6425,6 +6434,56 @@ function linkCardHtml(url) {
   const href = ytId ? `https://youtu.be/${ytId}` : url;
   return `<a class="link-card" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer"${d === undefined ? ` data-lp-pending="1" data-lp-url="${escapeHtml(url)}"` : ''}>${img ? `<span class="link-card-img"><img src="${escapeHtml(img)}" loading="lazy" alt=""/>${play}</span>` : ''}<span class="link-card-meta">${meta}</span></a>`;
 }
+// Which player a link gets, or null for a link that isn't a video.
+function inlineVideoFor(url) {
+  let u; try { u = new URL(url); } catch { return null; }
+  const host = u.hostname.replace(/^(www\.|m\.)/, '');
+  const yt = (url.match(LP_YT_RE) || [])[1];
+  if (yt) {
+    const short = /\/shorts\//.test(u.pathname);
+    const t = parseInt(u.searchParams.get('t') || u.searchParams.get('start') || '0', 10) || 0;
+    return { kind: 'frame', tall: short, src: `https://www.youtube-nocookie.com/embed/${yt}?autoplay=1&playsinline=1&rel=0&modestbranding=1${t ? '&start=' + t : ''}` };
+  }
+  let m;
+  if (host === 'instagram.com' && (m = u.pathname.match(/^\/(?:[\w.]+\/)?(p|reel|reels|tv)\/([\w-]+)/)))
+    return { kind: 'frame', ig: true, src: `https://www.instagram.com/${m[1] === 'reels' ? 'reel' : m[1]}/${m[2]}/embed/` };
+  if (host === 'tiktok.com' && (m = u.pathname.match(/\/video\/(\d+)/)))
+    return { kind: 'frame', tall: true, src: `https://www.tiktok.com/player/v1/${m[1]}?autoplay=1&rel=0` };
+  if (host === 'vimeo.com' && (m = u.pathname.match(/^\/(\d+)/)))
+    return { kind: 'frame', src: `https://player.vimeo.com/video/${m[1]}?autoplay=1&playsinline=1` };
+  if ((host === 'facebook.com' || host === 'fb.watch') && /\/(videos|reel|watch)\b|fb\.watch/.test(host + u.pathname))
+    return { kind: 'frame', src: `https://www.facebook.com/plugins/video.php?autoplay=1&href=${encodeURIComponent(url)}` };
+  if (host === 'drive.google.com' && (m = u.pathname.match(/\/file\/d\/([\w-]+)/) || [null, u.searchParams.get('id')])[1])
+    return { kind: 'frame', src: `https://drive.google.com/file/d/${m[1]}/preview` };
+  if (/\.(mp4|m4v|mov|webm)$/i.test(u.pathname)) return { kind: 'video', src: url };
+  return null;
+}
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('a.link-card[href], a.bubble-link[href]');
+  if (!a || a.closest('.composer-link-preview, #bulkLinkPreview')) return;
+  const url = a.dataset.lpUrl || a.getAttribute('href');
+  const v = inlineVideoFor(url);
+  if (!v) return;
+  e.preventDefault();
+  e.stopPropagation();
+  // A plain link in the text plays in its message's card when there is one.
+  let card = a.classList.contains('link-card') ? a : null;
+  if (!card) {
+    const bubble = a.closest('.bubble, .msg-bubble, .message, [data-msg-id]') || a.parentElement;
+    card = [...bubble.querySelectorAll('a.link-card[href]')].find(c => inlineVideoFor(c.dataset.lpUrl || c.getAttribute('href'))?.src === v.src) || null;
+  }
+  const box = document.createElement('div');
+  box.className = 'link-card lc-play';
+  box.innerHTML = `<button type="button" class="lc-close" title="Close"><svg viewBox="0 0 24 24" fill="none"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button><span class="lc-player${v.tall ? ' tall' : ''}${v.ig ? ' ig' : ''}">${v.kind === 'video'
+    ? `<video controls autoplay playsinline src="${escapeHtml(v.src)}"></video>`
+    : `<iframe src="${escapeHtml(v.src)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`}</span>`;
+  // Stop any other video already playing in the chat -- one at a time.
+  document.querySelectorAll('.link-card.lc-play').forEach(p => p._lcClose && p._lcClose());
+  if (card) { box._lcCard = card; card.replaceWith(box); }
+  else a.insertAdjacentElement('afterend', box);
+  box._lcClose = () => { if (box._lcCard) box.replaceWith(box._lcCard); else box.remove(); };
+  box.querySelector('.lc-close').addEventListener('click', (ev) => { ev.preventDefault(); ev.stopPropagation(); box._lcClose(); });
+}, true);
 function fetchLinkPreview(url) {
   if (lpCache.has(url)) return Promise.resolve(lpCache.get(url));
   if (!lpPending.has(url)) {
