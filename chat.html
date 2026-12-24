@@ -8,6 +8,7 @@
 <script src="/chat-app/pra-badges.js"></script>
 <script src="/chat-app/pra-player.js"></script>
 <script src="/chat-app/profile-panel.js"></script>
+<script src="/chat-app/mk-preview.js"></script>
 <script src="/chat-app/crm-details.js?v=7"></script>
 <script src="/chat-app/call-bg-effects.js"></script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&display=swap"/>
@@ -8224,6 +8225,10 @@ function mkMarkPicked() {
 // card plays it there, muted, with one plain play bar along the bottom --
 // click or drag it to scrub. YouTube plays with its own buttons hidden
 // (a clear layer sits over it) and the same bar drives it. Mouse only.
+// Phones/tablets: the Videos tiles on screen play a muted moving preview
+// (mk-preview.js, same file as the CRM). Mouse users get the hover preview below.
+if (window.PRAMkPreview && !window.matchMedia('(hover: hover) and (pointer: fine)').matches)
+  PRAMkPreview.attach(document.getElementById('mkVideoList'), { item: (c) => mkVideoItems[Number(c.dataset.i)], driveSrc: (id) => '/api/chat/media/' + encodeURIComponent(id) });
 (function setupMkVideoHover() {
   if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
   let cur = null, timer = null, onMsg = null;
