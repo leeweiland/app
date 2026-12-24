@@ -168,6 +168,7 @@
     const isSelf = !!(me && hasAccount && user.id === me.id);
     const staff = isStaff(me);
     const state = { user, isSelf, me, entries: [], archetype: { title: null, image: null, gender: null } };
+    root._ppState = state; // a later open of the same popup wins over this one's slow requests
     // The Levels page renders hundreds of these at once (opts.preload) -- no kata thumbnails there.
     state.noKatas = !!opts.preload;
     // Opened from the shield on a chat video: a level-up saved here also puts
@@ -244,20 +245,33 @@
     if (opts.preload) {
       profile = opts.preload.profile || null;
       state.entries = opts.preload.entries || [];
-    } else {
-      const [profileRes, levelsRes] = await Promise.all([
-        hasAccount ? fetch('/api/chat/profile/' + encodeURIComponent(user.id)) : Promise.resolve(null),
-        fetch('/api/chat/levels/lookup?' + (hasAccount ? 'userId=' + encodeURIComponent(user.id) + '&' : '') + 'first=' + encodeURIComponent(user.first || '') + '&last=' + encodeURIComponent(user.last || '')),
-      ]);
-      profile = profileRes && profileRes.ok ? (await profileRes.json()).profile : null;
-      state.entries = levelsRes.ok ? (await levelsRes.json()).entries || [] : [];
+    }
+    const applyProfile = (pr) => {
+      const loc = pr?.location ? [pr.location.city, pr.location.region, pr.location.country].filter(Boolean).join(', ')
+        : (user.location ? [user.location.city, user.location.region, user.location.country].filter(Boolean).join(', ') : '');
+      q('.pp-location').textContent = loc;
+      state.archetype = pr ? { title: pr.archetypeTitle, image: pr.archetypeImage, gender: pr.gender }
+        : { title: user.archetypeTitle || null, image: user.archetypeImage || null, gender: user.gender || null };
+    };
+    if (!opts.preload) {
+      // Levels show as soon as they're in (fast); the profile card (location,
+      // personality) can take seconds on a cold server and fills in after,
+      // instead of holding the levels on "Loading…" (Lee 2026-12-24).
+      const profileP = hasAccount ? fetch('/api/chat/profile/' + encodeURIComponent(user.id)).then(r => r.ok ? r.json() : null).then(d => d?.profile || null).catch(() => null) : Promise.resolve(null);
+      const levelsRes = await fetch('/api/chat/levels/lookup?' + (hasAccount ? 'userId=' + encodeURIComponent(user.id) + '&' : '') + 'first=' + encodeURIComponent(user.first || '') + '&last=' + encodeURIComponent(user.last || '')).catch(() => null);
+      state.entries = levelsRes && levelsRes.ok ? (await levelsRes.json()).entries || [] : [];
+      if (root._ppState !== state) return;
+      q('.pp-msg').textContent = levelsRes && levelsRes.ok ? '' : 'Levels didn\'t load -- close and open again.';
+      applyProfile(null);
+      renderBody(root, state, staff);
+      profile = await profileP;
+      if (!profile || root._ppState !== state) return;
+      applyProfile(profile);
+      if (!root.querySelector('.pp-chip-input')) renderBody(root, state, staff);
+      return;
     }
     q('.pp-msg').textContent = '';
-    const loc = profile?.location ? [profile.location.city, profile.location.region, profile.location.country].filter(Boolean).join(', ')
-      : (user.location ? [user.location.city, user.location.region, user.location.country].filter(Boolean).join(', ') : '');
-    q('.pp-location').textContent = loc;
-    state.archetype = profile ? { title: profile.archetypeTitle, image: profile.archetypeImage, gender: profile.gender }
-      : { title: user.archetypeTitle || null, image: user.archetypeImage || null, gender: user.gender || null };
+    applyProfile(profile);
     renderBody(root, state, staff);
   }
 
@@ -381,7 +395,7 @@
     // A student (online/gym, so they have a student group) with nothing on
     // the Levels sheet yet is at Foundation -- show that row (and its kata).
     const foundationOnly = !state.entries.length && isClientRole(state.user.role)
-      ? `<div class="pp-program"><div class="pp-col"><div class="pp-chip"><span class="cat sized"><span>Foundation</span></span>${stripes(0)}<span class="chip-val" data-idx="-1" data-cat="FOUNDATION" style="color:#fff">In Progress</span></div></div></div>` : '';
+      ? `<div class="pp-program"><div class="pp-col"><div class="pp-chip"><span class="cat sized"><span>Foundation</span></span>${stripes(0)}<span class="chip-val${editCls}" data-idx="new" data-cat="FOUNDATION" style="color:#fff">In Progress</span></div></div></div>` : '';
     const missing = staff ? ['Gym', 'Online'].filter(p => !state.entries.some(e => e.program === p)) : [];
     const addBtns = missing.map(p => `<button class="pra-btn pra-btn-ghost pp-add-program" data-program="${p}" style="width:100%;margin-bottom:8px;font-size:.8rem">+ Add ${p} Levels</button>`).join('');
     const body = root.querySelector('.pp-body');
@@ -456,6 +470,15 @@
     return true;
   }
   async function editChip(root, state, staff, el) {
+    // The placeholder Foundation row of a student with nothing on the Levels
+    // sheet yet (Lee 2026-12-24: couldn't pass Kenil's Foundation): tapping it
+    // starts their row on their own program's tab, then saves as usual.
+    const created = el.dataset.idx === 'new';
+    if (created) {
+      const u = state.user;
+      state.entries.push({ first: u.first, last: u.last, program: u.role === 'gym' ? 'Gym' : 'Online', team: false, levels: {} });
+      el.dataset.idx = String(state.entries.length - 1);
+    }
     const idx = Number(el.dataset.idx), cat = el.dataset.cat, e = state.entries[idx];
     if (!e) return;
     if (cat === 'FOUNDATION' || cat === 'TEAM') {
@@ -465,6 +488,7 @@
       const ok = await saveField(root, state, idx, cat, next);
       el.style.opacity = '';
       if (ok) renderBody(root, state, staff);
+      else if (created) { state.entries.pop(); el.dataset.idx = 'new'; }
       return;
     }
     const input = document.createElement('input');
