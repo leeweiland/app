@@ -996,6 +996,16 @@
   .composer.vn-busy .vn-trash { opacity: .4; pointer-events: none; }
   .composer.mk-dock > #mkPanel.show { position: static; order: 99; flex: 0 0 calc(100% + 24px); margin: 0 -12px; width: auto; height: var(--mk-h, 300px); border-radius: 0; border-width: 1px 0 0; box-shadow: none; padding-bottom: env(safe-area-inset-bottom); }
   .composer.mk-dock > #mkPanel .mk-tabs { margin-bottom: 8px; }
+  /* Full-screen keyboard, same as the CRM (Lee 2026-12-24): the chevron at
+     the top blows the panel up to the whole screen; tapping a search box on
+     a phone does it too and it shrinks back when the phone keyboard goes
+     down. */
+  .mk-expand { flex-shrink: 0; align-self: center; width: 64px; height: 22px; margin: -6px 0 4px; padding: 0; border: 0; background: none; color: var(--pra-dim); cursor: pointer; display: flex; align-items: center; justify-content: center; }
+  .mk-expand:hover { color: #fff; }
+  .mk-expand svg { transition: transform .2s; }
+  #mkPanel.mk-full .mk-expand svg { transform: rotate(180deg); }
+  #mkPanel.show.mk-full { position: fixed; left: max(3vw, calc(50vw - 560px)); top: 4vh; bottom: auto; width: min(1120px, 94vw); max-width: none; height: 92vh; max-height: none; z-index: 1200; }
+  .composer.mk-dock > #mkPanel.show.mk-full { position: fixed; left: 0; right: 0; top: var(--mk-ft, 0px); bottom: auto; width: 100%; margin: 0; height: var(--mk-fh, 100vh); border-width: 0; padding-top: calc(10px + env(safe-area-inset-top)); z-index: 1200; }
   /* A picked video waits in the staging strip like a GIF does. */
   .paste-preview-item.pp-video { width: 112px; }
   .pp-play { position: absolute; left: 6px; bottom: 6px; width: 20px; height: 20px; border-radius: 50%; background: rgba(0,0,0,.7); display: flex; align-items: center; justify-content: center; pointer-events: none; }
@@ -1873,6 +1883,7 @@
             <button type="button" data-cam="upload"><svg viewBox="0 0 24 24" fill="none"><path d="M12 15V4.5M7.5 9 12 4.5 16.5 9" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.5 14.5v3a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>Upload</button>
           </div>
           <div class="pra-panel mk-panel" id="mkPanel" data-tab="emoji">
+            <button type="button" class="mk-expand" id="mkExpand" title="Full screen"><svg viewBox="0 0 24 24" width="22" height="22" fill="none"><path d="M6 15l6-6 6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
             <div class="mk-sec" data-sec="emoji">
               <div class="emoji-tabs" id="mkEmojiTabs"></div>
               <div class="mk-scroll"><div class="emoji-grid" id="mkEmojiGrid"></div></div>
@@ -6932,6 +6943,15 @@ function setupComposer() {
     e.stopPropagation();
     if (b.dataset.mk !== mkWhich) openMediaKb(b.dataset.mk);
   }));
+  document.getElementById('mkExpand').addEventListener('click', (e) => { e.stopPropagation(); mkFull = !mkFull; mkSearchFull = null; applyMkFull(); });
+  // Tapping a search box (GIF / Videos / Saved / Links) on a phone opens the
+  // panel full screen so the results aren't squeezed above the phone
+  // keyboard; it shrinks back when the keyboard goes down (mkRefit).
+  document.getElementById('mkPanel').addEventListener('focusin', (e) => {
+    if (!e.target.matches?.('.mk-search') || mkFull || !document.querySelector('.composer.mk-dock')) return;
+    mkSearchFull = { base: window.visualViewport ? visualViewport.height : innerHeight, kbSeen: false };
+    mkFull = true; applyMkFull();
+  });
   setupMkEmoji(textInput);
   setupMkLinks(textInput);
   document.getElementById('mkAttachFiles').onclick = () => { closeMediaKb(false); fileInput.click(); };
@@ -7950,12 +7970,38 @@ function mkHeight() {
   // Keyboard up (searching) -> as much as fits; keyboard down -> full size.
   return Math.max(150, Math.min(h || 300, Math.round(vh * 0.5)));
 }
+let mkFull = false;
+let mkSearchFull = null;   // { base: viewport height before the keyboard, kbSeen } -- full screen from a search tap
 function mkRefit() {
   const c = document.querySelector('.composer.mk-dock');
-  if (c) c.style.setProperty('--mk-h', mkHeight() + 'px');
+  if (!c) return;
+  if (mkSearchFull) {
+    const h = window.visualViewport ? visualViewport.height : innerHeight;
+    if (h < mkSearchFull.base - 120) mkSearchFull.kbSeen = true;
+    else if (mkSearchFull.kbSeen && h >= mkSearchFull.base - 60) {
+      // Phone keyboard went down: back to the docked size.
+      mkSearchFull = null;
+      if (document.activeElement?.matches?.('#mkPanel .mk-search')) document.activeElement.blur();
+      mkFull = false;
+      applyMkFull();
+      return;
+    }
+  }
+  c.style.setProperty('--mk-h', mkHeight() + 'px');
+  const vv = window.visualViewport;
+  c.style.setProperty('--mk-fh', Math.round(vv ? vv.height : innerHeight) + 'px');
+  c.style.setProperty('--mk-ft', Math.round(vv ? vv.offsetTop : 0) + 'px');
+}
+function applyMkFull() {
+  const panel = document.getElementById('mkPanel');
+  if (!panel) return;
+  panel.classList.toggle('mk-full', mkFull);
+  const b = document.getElementById('mkExpand');
+  if (b) b.title = mkFull ? 'Shrink' : 'Full screen';
+  mkRefit();
 }
 window.addEventListener('resize', mkRefit);
-if (window.visualViewport) visualViewport.addEventListener('resize', mkRefit);
+if (window.visualViewport) { visualViewport.addEventListener('resize', mkRefit); visualViewport.addEventListener('scroll', mkRefit); }
 function openMediaKb(tab) {
   const composer = document.querySelector('.composer');
   const panel = document.getElementById('mkPanel');
@@ -7985,6 +8031,7 @@ function openMediaKb(tab) {
   if (tab === 'video') { const q = document.getElementById('mkVideoSearch').value.trim(); if (mkVideoQuery !== mkVideoKey(q)) loadMkVideos(q); }
   if (tab === 'saved') loadTemplates(document.getElementById('templateSearchInput').value || '');
   if (tab === 'link') renderMkLinks();
+  applyMkFull();
 }
 
 // Link tab (staff): the CRM's student pages (quizzes, homework, intake).
@@ -8038,7 +8085,8 @@ function setupMkLinks(textInput) {
 function closeMediaKb(focusText) {
   const composer = document.querySelector('.composer');
   const textInput = document.getElementById('textInput');
-  document.getElementById('mkPanel').classList.remove('show');
+  document.getElementById('mkPanel').classList.remove('show', 'mk-full');
+  mkFull = false; mkSearchFull = null;
   const wasDocked = composer.classList.contains('mk-dock');
   composer.classList.remove('mk-dock');
   mkWhich = null;
