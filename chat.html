@@ -9,6 +9,7 @@
 <script src="/chat-app/pra-player.js"></script>
 <script src="/chat-app/profile-panel.js"></script>
 <script src="/chat-app/mk-preview.js"></script>
+<script src="/chat-app/link-player.js"></script>
 <script src="/chat-app/crm-details.js?v=7"></script>
 <script src="/chat-app/call-bg-effects.js"></script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&display=swap"/>
@@ -1022,7 +1023,11 @@
   .lc-player { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; }
   .lc-player.tall { aspect-ratio: 9 / 16; max-height: 70vh; }
   .lc-player.ig { aspect-ratio: auto; height: 560px; max-height: 75vh; background: #fff; }
-  .lc-player iframe, .lc-player video { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; background: #000; }
+  .lc-yt { position: absolute; inset: 0; display: block; }
+  .lc-vwrap { display: block; background: #000; }
+  .lc-vwrap .vbox { display: block; width: 100%; }
+  .lc-vwrap video { display: block; width: 100%; max-height: 70vh; background: #000; }
+  .lc-player > iframe, .lc-player > video { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; background: #000; }
   .lc-close { position: absolute; top: 6px; right: 6px; z-index: 3; width: 28px; height: 28px; border-radius: 50%; border: 0; padding: 0; background: rgba(0,0,0,.65); color: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer; }
   .lc-close svg { width: 13px; height: 13px; }
   .link-card-img { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; }
@@ -6461,7 +6466,7 @@ function inlineVideoFor(url) {
   if (yt) {
     const short = /\/shorts\//.test(u.pathname);
     const t = parseInt(u.searchParams.get('t') || u.searchParams.get('start') || '0', 10) || 0;
-    return { kind: 'frame', tall: short, src: `https://www.youtube-nocookie.com/embed/${yt}?autoplay=1&playsinline=1&rel=0&modestbranding=1${t ? '&start=' + t : ''}` };
+    return { kind: 'yt', id: yt, start: t, tall: short, src: 'yt:' + yt };
   }
   let m;
   if (host === 'instagram.com' && (m = u.pathname.match(/^\/(?:[\w.]+\/)?(p|reel|reels|tv)\/([\w-]+)/)))
@@ -6473,11 +6478,14 @@ function inlineVideoFor(url) {
   if ((host === 'facebook.com' || host === 'fb.watch') && /\/(videos|reel|watch)\b|fb\.watch/.test(host + u.pathname))
     return { kind: 'frame', src: `https://www.facebook.com/plugins/video.php?autoplay=1&href=${encodeURIComponent(url)}` };
   if (host === 'drive.google.com' && (m = u.pathname.match(/\/file\/d\/([\w-]+)/) || [null, u.searchParams.get('id')])[1])
-    return { kind: 'frame', src: `https://drive.google.com/file/d/${m[1]}/preview` };
+    return { kind: 'video', src: '/api/chat/link-media/' + encodeURIComponent(m[1]) };
   if (/\.(mp4|m4v|mov|webm)$/i.test(u.pathname)) return { kind: 'video', src: url };
   return null;
 }
 document.addEventListener('click', (e) => {
+  // Expand on a linked Drive/mp4 video: the app's full-screen player.
+  const ex = e.target.closest('.lc-vbox .expand-video-btn');
+  if (ex) { e.preventDefault(); e.stopPropagation(); ex.parentElement.querySelector('video')?.pause(); window.praOpenVideo && window.praOpenVideo(ex.dataset.src); return; }
   const a = e.target.closest('a.link-card[href], a.bubble-link[href]');
   if (!a || a.closest('.composer-link-preview, #bulkLinkPreview')) return;
   const url = a.dataset.lpUrl || a.getAttribute('href');
@@ -6493,14 +6501,22 @@ document.addEventListener('click', (e) => {
   }
   const box = document.createElement('div');
   box.className = 'link-card lc-play';
-  box.innerHTML = `<button type="button" class="lc-close" title="Close"><svg viewBox="0 0 24 24" fill="none"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button><span class="lc-player${v.tall ? ' tall' : ''}${v.ig ? ' ig' : ''}">${v.kind === 'video'
-    ? `<video controls autoplay playsinline src="${escapeHtml(v.src)}"></video>`
-    : `<iframe src="${escapeHtml(v.src)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`}</span>`;
+  const X = `<button type="button" class="lc-close" title="Close"><svg viewBox="0 0 24 24" fill="none"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>`;
+  // Drive / mp4: a real video in the chat's own player (bar, sound, speed,
+  // gestures, expand). YouTube: link-player.js, same look on YouTube's API.
+  // Instagram / TikTok / Vimeo / Facebook only allow their own embed.
+  if (v.kind === 'video') box.innerHTML = X + `<span class="lc-vwrap"><div class="vbox vbox-full lc-vbox"><video src="${escapeHtml(v.src)}" autoplay muted playsinline preload="auto"></video><button class="expand-video-btn" title="Expand" data-src="${escapeHtml(v.src)}">${EXPAND_SVG}</button><div class="vc"><button type="button" class="vc-play" aria-label="Play"></button><div class="vc-track"><div class="vc-fill"></div><div class="vc-knob"></div></div></div></div></span>`;
+  else if (v.kind === 'yt') box.innerHTML = X + `<span class="lc-player${v.tall ? ' tall' : ''}"><span class="lc-yt"></span></span>`;
+  else box.innerHTML = X + `<span class="lc-player${v.tall ? ' tall' : ''}${v.ig ? ' ig' : ''}"><iframe src="${escapeHtml(v.src)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></span>`;
   // Stop any other video already playing in the chat -- one at a time.
   document.querySelectorAll('.link-card.lc-play').forEach(p => p._lcClose && p._lcClose());
   if (card) { box._lcCard = card; card.replaceWith(box); }
   else a.insertAdjacentElement('afterend', box);
-  box._lcClose = () => { if (box._lcCard) box.replaceWith(box._lcCard); else box.remove(); };
+  let yp = null;
+  if (v.kind === 'yt' && window.PRALinkPlayer) yp = PRALinkPlayer.youtube(box.querySelector('.lc-yt'), v.id, { start: v.start, tall: v.tall });
+  const vid = box.querySelector('video');
+  if (vid) { vid.muted = true; vid.play().catch(() => {}); }
+  box._lcClose = () => { try { yp && yp.destroy(); } catch {} try { vid && vid.pause(); } catch {} if (box._lcCard) box.replaceWith(box._lcCard); else box.remove(); };
   box.querySelector('.lc-close').addEventListener('click', (ev) => { ev.preventDefault(); ev.stopPropagation(); box._lcClose(); });
 }, true);
 function fetchLinkPreview(url) {
@@ -8326,7 +8342,7 @@ function mkMarkPicked() {
 // Phones/tablets: the Videos tiles on screen play a muted moving preview
 // (mk-preview.js, same file as the CRM). Mouse users get the hover preview below.
 if (window.PRAMkPreview && !window.matchMedia('(hover: hover) and (pointer: fine)').matches)
-  PRAMkPreview.attach(document.getElementById('mkVideoList'), { item: (c) => mkVideoItems[Number(c.dataset.i)], driveSrc: (id) => '/api/chat/media/' + encodeURIComponent(id) });
+  PRAMkPreview.attach(document.getElementById('mkVideoList'), { item: (c) => mkVideoItems[Number(c.dataset.i)], driveSrc: (id) => '/api/chat/link-media/' + encodeURIComponent(id) });
 (function setupMkVideoHover() {
   if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
   let cur = null, timer = null, onMsg = null;

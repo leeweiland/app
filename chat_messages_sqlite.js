@@ -342,6 +342,13 @@ export function getLastActivityTimes(conversationIds) {
   return map;
 }
 
+// Conversations with a message whose text holds this string (a Drive link's
+// file id) -- who may play a Drive video linked in a message.
+export function conversationsMentioning(needle) {
+  if (!needle || needle.length < 10) return [];
+  return db.prepare("SELECT DISTINCT conversationId FROM messages WHERE text LIKE ? LIMIT 200").all('%' + needle + '%').map(r => r.conversationId);
+}
+
 // Each conversation's newest message that was NOT a group send, whole --
 // the sidebar's "All" row shows who sent it and what (Lee 2026-12-24).
 export function getLastActivityMessages(conversationIds) {

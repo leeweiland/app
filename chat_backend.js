@@ -27,7 +27,8 @@ import { gzipSync } from "zlib";
 import { sendApnsPush, sendApnsVoipPush, apnsConfigured } from "./apns.js";
 import { logActivity } from "./activity_log_backend.js";
 import * as MessagesDB from "./chat_messages_sqlite.js";
-import { searchYouTube, contentFilterFromUrl, matchesQuery, searchDriveVideos as searchDriveVideosShared } from "./content_library.js";
+import { searchYouTube, contentFilterFromUrl, matchesQuery, searchDriveVideos as searchDriveVideosShared, DRIVE_SKIP_FOLDERS, isPrivateDriveName } from "./content_library.js";
+const linkMediaOk = new Map(); // fileId -> { at, allowed, mime } for /api/chat/link-media
 import { getLinkPreview } from "./link_preview.js";
 import { transcribeRequestAudio, readRequestAudio, transcribeAudioBuffer } from "./transcribe.js";
 import { buildFromCustomPage } from "./protocol_import.js";
@@ -8427,6 +8428,50 @@ export async function handleChatRequest(req, res, url) {
   // ─── Media streaming proxy (Range-aware) ─────────────────────────────────
   // Handled before the generic /api/chat/ prefix guard below, since that
   // guard's own catch-all 404 would otherwise swallow this route first.
+  // A Drive video LINKED in a message (or a Drive tile's moving preview in
+  // the Videos tab) plays in the app's own player (Lee 2026-12-24): streamed
+  // here with Range, after the same checks the CRM uses -- a video, not a
+  // call recording or student upload. Students only for a file linked in a
+  // chat they're in; staff any library video.
+  const linkMediaMatch = p.match(/^\/api\/chat\/link-media\/([\w-]{10,})$/);
+  if (linkMediaMatch && (req.method === "GET" || req.method === "HEAD")) {
+    const lmUser = getSessionUser(req);
+    if (!lmUser) { res.writeHead(401); res.end(); return true; }
+    const fileId = linkMediaMatch[1];
+    if (!isStaff(lmUser)) {
+      const mine = new Set(readJson(CONVOS_FILE, []).filter(c => c.participantIds.includes(lmUser.id)).map(c => c.id));
+      if (!MessagesDB.conversationsMentioning(fileId).some(id => mine.has(id))) { res.writeHead(403); res.end(); return true; }
+    }
+    try {
+      const auth = { Authorization: "Bearer " + await getDriveAccessToken() };
+      let ok = linkMediaOk.get(fileId);
+      if (!ok || ok.at < Date.now() - 3600e3) {
+        const fr = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?supportsAllDrives=true&fields=name,mimeType,parents`, { headers: auth, signal: AbortSignal.timeout(15000) });
+        const fm = await fr.json().catch(() => ({}));
+        const allowed = fr.ok && String(fm.mimeType || "").startsWith("video/") && !isPrivateDriveName(fm.name) && !(fm.parents || []).some(pid => DRIVE_SKIP_FOLDERS.includes(pid));
+        ok = { at: Date.now(), allowed, mime: fm.mimeType || "video/mp4" };
+        linkMediaOk.set(fileId, ok);
+        if (linkMediaOk.size > 2000) linkMediaOk.delete(linkMediaOk.keys().next().value);
+      }
+      if (!ok.allowed) { res.writeHead(403); res.end(); return true; }
+      const headers = { ...auth };
+      if (req.headers.range) headers.Range = req.headers.range;
+      const r = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media&supportsAllDrives=true`, { headers });
+      if (!r.ok && r.status !== 206) { res.writeHead(502); res.end(); return true; }
+      const out = { "Content-Type": ok.mime, "Cache-Control": "private, max-age=3600", "Accept-Ranges": "bytes" };
+      for (const h of ["content-length", "content-range"]) { const v = r.headers.get(h); if (v) out[h] = v; }
+      res.writeHead(r.status, out);
+      if (req.method === "HEAD") { try { r.body.cancel(); } catch {} res.end(); return true; }
+      req.on("close", () => { try { r.body.cancel(); } catch {} });
+      const reader = r.body.getReader();
+      for (;;) { const { done, value } = await reader.read(); if (done || res.destroyed) break; if (!res.write(value)) await new Promise(k => res.once("drain", k)); }
+      res.end();
+    } catch (e) {
+      if (!res.headersSent) res.writeHead(502);
+      res.end();
+    }
+    return true;
+  }
   const mediaMatch = p.match(/^\/api\/chat\/media\/([^/]+)$/);
   if (mediaMatch && (req.method === "GET" || req.method === "HEAD")) {
     const mediaUser = getSessionUser(req);
