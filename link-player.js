@@ -89,7 +89,7 @@
   const fmt = (t) => { t = Math.max(0, Math.floor(t || 0)); const m = Math.floor(t / 60), s = t % 60; return `${m}:${String(s).padStart(2, '0')}`; };
 
   // Temporary gesture log (2026-12-24) -> server log "[client-log]".
-  const LPV = 'lp6';
+  const LPV = 'lp7';
   let logN = 0;
   const lplog = (ev, extra) => { if (logN++ > 60) return; try { fetch('/api/chat/client-log', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ v: LPV, ev, ...(extra || {}), ua: navigator.userAgent.slice(0, 90) }), keepalive: true }).catch(() => {}); } catch {} };
   function youtube(host, id, opts = {}) {
@@ -242,14 +242,15 @@
       down(fing(e, e.changedTouches[0], 'pointerdown'));
     }, { passive: true });
     tap.addEventListener('touchmove', (e) => {
-      if (!press) return;
+      if (!press) { if (!tap._lgNo) { tap._lgNo = 1; lplog('move-nopress'); } return; }
       const t = e.changedTouches[0];
+      if (!press.lg) { press.lg = 1; lplog('move', { dx: Math.round(t.clientX - press.x0), dy: Math.round(t.clientY - press.y0), c: e.cancelable }); }
       move(fing(e, t, 'pointermove'));
       // Holding (2x / rewind), sliding sideways, or not yet clearly scrolling: the page stays put.
       const dx = Math.abs(t.clientX - press.x0), dy = Math.abs(t.clientY - press.y0);
       if (press && (press.hold || press.scrub || dx >= dy) && e.cancelable) e.preventDefault();
     }, { passive: false });
-    tap.addEventListener('touchend', (e) => { if (press) { const t = e.changedTouches[0]; endPress(fing(e, t, 'pointerup')); if (e.cancelable) e.preventDefault(); } }, { passive: false });
+    tap.addEventListener('touchend', (e) => { if (press) { lplog('end', { moved: press.moved, scrub: press.scrub, hold: press.hold || '', fx: Math.round(press.fx * 100), dx: Math.round(e.changedTouches[0].clientX - press.x0) }); const t = e.changedTouches[0]; endPress(fing(e, t, 'pointerup')); if (e.cancelable) e.preventDefault(); } }, { passive: false });
     tap.addEventListener('touchcancel', () => {
       lplog('touchcancel'); if (press) endPress({ pointerId: 'touch', type: 'pointercancel' }); });
     // Keep the chat's long-press menu, the phone's own menu and page scrolling
