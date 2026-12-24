@@ -787,6 +787,21 @@
   .forward-note { width: 100%; box-sizing: border-box; resize: none; max-height: 132px; line-height: 1.4; margin-bottom: 10px; font-family: inherit; }
   .forward-status { font-size: .76rem; margin-bottom: 10px; }
   .forward-status:empty { display: none; }
+  /* Forward popup above the keyboard (Lee 2026-12-24: "you have to close the
+     keyboard to see it"). The backdrop ends where the keyboard starts
+     (--keyboard-inset, chat-header.js), and while the search box is focused
+     on a phone the title, groups button, note and Cancel fold away so the
+     matching names sit right under the search. */
+  #forwardModal.modal-backdrop { bottom: var(--keyboard-inset, 0px); }
+  #forwardModal .modal-box { max-height: min(80dvh, 100%); }
+  @media (max-width: 768px) {
+    #forwardModal.fw-typing.modal-backdrop { align-items: flex-start; padding-top: max(10px, env(safe-area-inset-top)); padding-bottom: 8px; }
+    #forwardModal.fw-typing .pra-h2, #forwardModal.fw-typing .forward-pick-btn, #forwardModal.fw-typing .forward-note, #forwardModal.fw-typing .fw-cancel { display: none !important; }
+    #forwardModal.fw-typing .fw-head { padding: 12px 14px 8px !important; }
+    #forwardModal.fw-typing .fw-list { padding: 0 14px !important; }
+    #forwardModal.fw-typing .fw-foot { padding: 8px 14px 12px !important; }
+    #forwardModal.fw-typing .forward-convo-row { padding: 6px 4px; }
+  }
   .msg-edited { font-size: .7em; color: var(--pra-dim); margin-left: 4px; }
   .bubble-edit-wrap { display: flex; flex-direction: column; gap: 6px; min-width: 160px; }
   .bubble-edit-textarea { font-size: .88rem; line-height: 1.4; padding: 5px 7px; border-radius: 6px; border: 1px solid var(--pra-blue); background: rgba(0,0,0,0.3); color: var(--pra-text); resize: vertical; width: 100%; box-sizing: border-box; font-family: inherit; }
@@ -2265,19 +2280,19 @@
        (checkbox multi-select — Forward sends to everything checked at once). -->
   <div class="modal-backdrop" id="forwardModal">
     <div class="pra-panel modal-box modal-box-flex" style="padding:0">
-      <div style="padding:22px 22px 14px;flex-shrink:0">
+      <div class="fw-head" style="padding:22px 22px 14px;flex-shrink:0">
         <div class="pra-h2" style="margin-bottom:12px">Forward Message</div>
         <button type="button" class="chat-type-btn bulk-pick-btn forward-pick-btn" id="forwardPickBtn" title="Select everyone in a category" style="display:none"><span id="forwardPickLabel">Select groups…</span><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         <input class="pra-input" id="forwardSearchInput" placeholder="Search contacts…"/>
       </div>
-      <div style="flex:1 1 auto;overflow-y:auto;min-height:0;padding:0 22px">
+      <div class="fw-list" style="flex:1 1 auto;overflow-y:auto;min-height:0;padding:0 22px">
         <div id="forwardConvoList"></div>
       </div>
-      <div style="padding:14px 22px 22px;flex-shrink:0">
+      <div class="fw-foot" style="padding:14px 22px 22px;flex-shrink:0">
         <textarea class="pra-input forward-note" id="forwardNote" rows="2" placeholder="Add a message…" style="display:none"></textarea>
         <div class="pra-muted forward-status" id="forwardStatus"></div>
         <button class="pra-btn" style="width:100%" id="forwardSubmitBtn">Forward</button>
-        <button class="pra-btn pra-btn-ghost" style="margin-top:8px;width:100%" onclick="closeModal('forwardModal')">Cancel</button>
+        <button class="pra-btn pra-btn-ghost fw-cancel" style="margin-top:8px;width:100%" onclick="closeModal('forwardModal')">Cancel</button>
       </div>
     </div>
   </div>
@@ -10841,6 +10856,13 @@ function renderForwardConvoList() {
   });
 }
 document.getElementById('forwardSearchInput').addEventListener('input', renderForwardConvoList);
+{
+  const fwInput = document.getElementById('forwardSearchInput'), fwModal = document.getElementById('forwardModal');
+  let fwBlurTimer = null;
+  fwInput.addEventListener('focus', () => { clearTimeout(fwBlurTimer); fwModal.classList.add('fw-typing'); });
+  // Held a moment so a tap on a name lands before the layout opens back up.
+  fwInput.addEventListener('blur', () => { fwBlurTimer = setTimeout(() => fwModal.classList.remove('fw-typing'), 250); });
+}
 
 document.getElementById('forwardSubmitBtn').onclick = async () => {
   if (!forwardMessageId || !forwardSelectedIds.size) return;
