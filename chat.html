@@ -7038,7 +7038,7 @@ function setupComposer() {
     e.stopPropagation();
     if (b.dataset.mk !== mkWhich) openMediaKb(b.dataset.mk);
   }));
-  document.getElementById('mkExpand').addEventListener('click', (e) => { e.stopPropagation(); mkFull = !mkFull; mkSearchFull = null; applyMkFull(); });
+  document.getElementById('mkExpand').addEventListener('click', (e) => { e.stopPropagation(); mkFull = !mkFull; mkSearchFull = null; mkAnimFull(); });
 
   // Swipe on the top of the panel (chevron, search box, filter chips): up =
   // full screen, down = back to keyboard size (Lee 2026-12-24). Taps still
@@ -7056,7 +7056,7 @@ function setupComposer() {
       const t = e.changedTouches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y;
       sw = null;
       if (Math.abs(dy) < 40 || Math.abs(dy) < Math.abs(dx) * 1.5) return;
-      const want = dy < 0; if (want === mkFull) return; mkFull = want; mkSearchFull = null; if (!want && document.activeElement?.matches?.('#mkPanel .mk-search')) document.activeElement.blur(); applyMkFull();
+      const want = dy < 0; if (want === mkFull) return; mkFull = want; mkSearchFull = null; if (!want && document.activeElement?.matches?.('#mkPanel .mk-search')) document.activeElement.blur(); mkAnimFull();
     }, { passive: true });
   })();
   // Tapping a search box (GIF / Videos / Saved / Links) on a phone opens the
@@ -8107,6 +8107,8 @@ function mkRefit() {
   c.style.setProperty('--mk-fh', Math.round(vv ? vv.height : innerHeight) + 'px');
   c.style.setProperty('--mk-ft', Math.round(vv ? vv.offsetTop : 0) + 'px');
 }
+// Chevron / swipe: same switch, animated (mk-preview.js PRAMkAnimate).
+function mkAnimFull() { const pnl = document.getElementById('mkPanel'), on = mkFull; if (window.PRAMkAnimate && pnl) window.PRAMkAnimate(pnl, (v) => { mkFull = v; applyMkFull(); }, on); else applyMkFull(); }
 function applyMkFull() {
   const panel = document.getElementById('mkPanel');
   if (!panel) return;
