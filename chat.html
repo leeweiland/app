@@ -10858,8 +10858,33 @@ function renderForwardConvoList() {
 document.getElementById('forwardSearchInput').addEventListener('input', renderForwardConvoList);
 {
   const fwInput = document.getElementById('forwardSearchInput'), fwModal = document.getElementById('forwardModal');
-  let fwBlurTimer = null;
-  fwInput.addEventListener('focus', () => { clearTimeout(fwBlurTimer); fwModal.classList.add('fw-typing'); });
+  let fwBlurTimer = null, fwFullH = 0;
+  // The tall layout (title, groups, note, Cancel) comes back whenever the
+  // keyboard goes down, even with the search box still focused -- Android's
+  // back/hide key closes the keyboard without a blur (Lee 2026-12-24).
+  const fwViewH = () => window.visualViewport ? window.visualViewport.height : window.innerHeight;
+  const fwKbUp = () => fwViewH() < fwFullH - 120;
+  const fwSync = () => {
+    if (!fwKbUp()) fwFullH = Math.max(fwFullH, fwViewH());
+    const typing = document.activeElement === fwInput && fwModal.classList.contains('show') && fwKbUp();
+    fwModal.classList.toggle('fw-typing', typing);
+  };
+  addEventListener('orientationchange', () => { fwFullH = 0; setTimeout(() => { fwFullH = fwViewH(); fwSync(); }, 400); });
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', fwSync);
+  addEventListener('resize', fwSync);
+  const kb = window.Capacitor?.Plugins?.Keyboard;
+  if (kb?.addListener) {
+    kb.addListener('keyboardDidShow', fwSync);
+    kb.addListener('keyboardWillHide', () => fwModal.classList.remove('fw-typing'));
+    kb.addListener('keyboardDidHide', fwSync);
+  }
+  fwInput.addEventListener('focus', () => {
+    clearTimeout(fwBlurTimer);
+    fwFullH = Math.max(fwFullH, fwViewH());
+    fwModal.classList.add('fw-typing');
+    // No keyboard came up after all (desktop, a hardware keyboard): back to full size.
+    setTimeout(fwSync, 700);
+  });
   // Held a moment so a tap on a name lands before the layout opens back up.
   fwInput.addEventListener('blur', () => { fwBlurTimer = setTimeout(() => fwModal.classList.remove('fw-typing'), 250); });
 }
