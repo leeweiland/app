@@ -28,6 +28,9 @@ import { sendApnsPush, sendApnsVoipPush, apnsConfigured } from "./apns.js";
 import { logActivity } from "./activity_log_backend.js";
 import * as MessagesDB from "./chat_messages_sqlite.js";
 import { searchYouTube, contentFilterFromUrl, matchesQuery, searchDriveVideos as searchDriveVideosShared, DRIVE_SKIP_FOLDERS, isPrivateDriveName } from "./content_library.js";
+// Which deploy is running: open apps compare it and reload into the new
+// code when it changes (chat.html checkAppBuild).
+const APP_BUILD = process.env.RAILWAY_DEPLOYMENT_ID || String(Date.now());
 const linkMediaOk = new Map(); // fileId -> { at, allowed, mime } for /api/chat/link-media
 import { getLinkPreview } from "./link_preview.js";
 import { transcribeRequestAudio, readRequestAudio, transcribeAudioBuffer } from "./transcribe.js";
@@ -4761,6 +4764,26 @@ if (CHUNK_UPLOAD_VOL_DIR) {
     const n = MessagesDB.failUnfinishedVideos(resumed);
     if (n) console.log("[chat video] marked", n, "unfinished video(s) from before restart as failed");
   } catch (e) { console.error("[chat video] boot check", e.message); }
+}
+// Uploads still on their way into a chat (Lee 2026-12-24: "i dont know if
+// robert mackay just wrote 'day 2' with nothing, or if a video is coming").
+// Everyone else in the chat sees "Robert is sending a video... 45%" while it
+// comes in. Per sender: how many files, overall %, video or photo. One that
+// hasn't moved in 5 minutes (phone closed mid-send) stops showing.
+function uploadsInConvo(convoId, excludeUserId) {
+  const bySender = new Map();
+  const now = Date.now();
+  for (const st of chunkUploads.values()) {
+    if (st.convoId !== convoId || st.userId === excludeUserId || st.messageId || st.failed) continue;
+    if (now - (st.updatedAt || st.createdAt || 0) > 5 * 60e3) continue;
+    const got = (st.received.split("1").length - 1);
+    const u = bySender.get(st.userId) || { userId: st.userId, files: 0, chunks: 0, got: 0, video: false, finishing: false };
+    u.files++; u.chunks += st.chunks; u.got += got;
+    if (String(st.mimeType || "").startsWith("video/")) u.video = true;
+    if (st.finishing || got === st.chunks) u.finishing = true;
+    bySender.set(st.userId, u);
+  }
+  return [...bySender.values()].map(u => ({ userId: u.userId, files: u.files, video: u.video, pct: u.chunks ? Math.min(99, Math.round(u.got / u.chunks * 100)) : 0, finishing: u.finishing }));
 }
 function chunkUploadStatus(st) {
   const missing = [];
@@ -11630,6 +11653,7 @@ export async function handleChatRequest(req, res, url) {
           lastKataSenderId: lastKataByConvo.get(c.id)?.senderId || null,
           activityAt: activityByConvo.get(c.id) || null,
           activity: (() => { const m = activityMsgByConvo.get(c.id); return m ? { type: m.type, text: (m.text || "").slice(0, 200), senderId: m.senderId, createdAt: m.createdAt, startISO: m.startISO, timezone: m.timezone, callOutcome: m.callOutcome } : null; })(),
+          uploading: (() => { const up = uploadsInConvo(c.id, user.id); return up.length ? up[0] : null; })(),
           lastApptAll: apptAllByConvo.get(c.id) || null,
           lastApptMine: apptMineByConvo.get(c.id) || null,
           lastInbound: (() => { const m = inboundByConvo.get(c.id); return m ? { type: m.type, text: m.type === "text" || m.type === "gif" ? (m.text || "") : (m.text || "").slice(0, 200), senderId: m.senderId, createdAt: m.createdAt } : null; })(),
@@ -11661,7 +11685,7 @@ export async function handleChatRequest(req, res, url) {
         const cv = convos.find(x => x.id === c.conversationId);
         return cv?.autoGroupType !== "student" || cv.autoGroupUserId === user.id || (cv.sharedUserIds || []).includes(user.id);
       });
-      return sendJson(res, 200, { conversations: enriched, incomingCall: incomingCall ? { ...publicCall(incomingCall), fromConversation: enriched.find(c => c.id === incomingCall.conversationId) } : null });
+      return sendJson(res, 200, { build: APP_BUILD, conversations: enriched, incomingCall: incomingCall ? { ...publicCall(incomingCall), fromConversation: enriched.find(c => c.id === incomingCall.conversationId) } : null });
     }
 
     // A coach's "favorites" are effectively their caseload — a quick-access
@@ -12033,7 +12057,7 @@ export async function handleChatRequest(req, res, url) {
           return n ? { ...m, videoNo: n } : m;
         });
 
-        return sendJson(res, 200, { messages: msgs, typingUserIds: getTypingUserIds(convoId, user.id), activeCall: publicCall(findOpenCall(convoId)) });
+        return sendJson(res, 200, { messages: msgs, typingUserIds: getTypingUserIds(convoId, user.id), uploads: uploadsInConvo(convoId, user.id), activeCall: publicCall(findOpenCall(convoId)) });
       }
 
       if (sub === "/uploads" && req.method === "POST") {

@@ -608,6 +608,15 @@
   .new-msg-pill-arrow { display: inline-block; animation: newMsgPulse 1.1s ease-in-out infinite; }
   @keyframes newMsgPulse { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(3px); } }
 
+  .upload-bubble { display: flex; align-items: center; gap: 10px; padding: 10px 14px; min-width: 220px; }
+  .upload-bubble .upl-ico { flex: 0 0 auto; width: 30px; height: 30px; border-radius: 50%; background: rgba(0,155,255,.18); color: #39b2ff; display: flex; align-items: center; justify-content: center; }
+  .upload-bubble .upl-ico svg { width: 16px; height: 16px; }
+  .upload-bubble .upl-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+  .upload-bubble .upl-line { font-size: .85rem; }
+  .upload-bubble .upl-bar { position: relative; display: block; height: 4px; border-radius: 2px; background: rgba(255,255,255,.15); overflow: hidden; }
+  .upload-bubble .upl-bar > span { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; background: #009bff; box-shadow: 0 0 6px rgba(0,155,255,.8); transition: width .6s ease; }
+  .upload-bubble .upl-bar::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255,255,255,.35), transparent); transform: translateX(-100%); animation: uplShine 1.4s infinite; }
+  @keyframes uplShine { to { transform: translateX(100%); } }
   .typing-bubble { display: flex; align-items: center; gap: 4px; padding: 11px 14px; }
   .typing-bubble span { width: 6px; height: 6px; border-radius: 50%; background: var(--pra-dim); display: inline-block; animation: typingBounce 1.2s infinite ease-in-out; }
   .typing-bubble span:nth-child(2) { animation-delay: .15s; }
@@ -3196,10 +3205,43 @@ async function init() {
   contactsPollTimer = setInterval(() => { loadContacts().then(renderConvoList); }, 30000);
 }
 
+// New version live (Lee 2026-12-24: phones kept running yesterday's code
+// until the app was killed): an open app reloads itself into the new one the
+// next time it comes back to the front -- or after a minute untouched -- as
+// long as nothing would be lost (no text typed, no call, no upload running).
+// It reopens the same chat.
+let appBuild = null, appBuildStale = false, appLastTouch = Date.now();
+['pointerdown', 'keydown'].forEach(t => addEventListener(t, () => { appLastTouch = Date.now(); }, true));
+function appSafeToReload() {
+  if (typeof dailyCallObject !== 'undefined' && dailyCallObject) return false;
+  if (document.querySelector('textarea:focus, input:focus')) return false;
+  const ti = document.getElementById('textInput');
+  if (ti && ti.value.trim()) return false;
+  if (document.querySelector('.modal-backdrop.show, #staged:not(:empty), .staged-strip:not(:empty)')) return false;
+  try { if (window.PRAUploads && PRAUploads.pendingCount() > 0) return false; } catch {}
+  return true;
+}
+function appReloadNow() {
+  if (!appBuildStale || !appSafeToReload()) return;
+  const u = new URL(location.href);
+  if (activeConvoId) u.searchParams.set('convo', activeConvoId); else u.searchParams.delete('convo');
+  u.searchParams.delete('answerCall');
+  location.replace(u.toString());
+}
+function checkAppBuild(b) {
+  if (!b) return;
+  if (!appBuild) { appBuild = b; return; }
+  if (b === appBuild || appBuildStale) return;
+  appBuildStale = true;
+  if (document.visibilityState === 'hidden') return; // reloads when it comes back
+  setInterval(() => { if (Date.now() - appLastTouch > 60000) appReloadNow(); }, 15000);
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') appReloadNow(); });
 async function loadConversations() {
   const r = await fetch('/api/chat/conversations');
   const raw = await r.text();
   const d = JSON.parse(raw);
+  checkAppBuild(d.build);
   // Nothing changed since the last 3s poll: skip rebuilding the whole list
   // (hundreds of rows) -- that constant re-render kept phones busy enough
   // that taps lagged. The open thread / incoming call still get checked.
@@ -3251,7 +3293,7 @@ function buildDirectory() {
       name: convoDisplayName(c), avatarUser: convoAvatarUser(c), isGroup: c.type === 'group' && c.autoGroupType !== 'self',
       // "Name: what they sent" -- whoever sent the newest message that wasn't
       // a group send, the same message the row's time is (Lee 2026-12-24).
-      preview: namedPreview(c, c.activity || c.lastMessage),
+      preview: c.uploading ? namedPreview(c, { senderId: c.uploading.userId }, `<span class="preview-icon">${svgVideoCam()}</span> ${c.uploading.finishing ? 'Sent ' : 'Sending '}${c.uploading.video ? 'a video' : 'a photo'}${c.uploading.finishing ? '' : '... ' + c.uploading.pct + '%'}`) : namedPreview(c, c.activity || c.lastMessage),
       // Order by the newest message that wasn't a group send, so a group
       // message never jumps chats to the top (Lee 2026-12-23).
       timestamp: c.activityAt !== undefined ? (c.activityAt || c.createdAt) : (c.lastMessage?.createdAt || c.createdAt),
@@ -5575,6 +5617,7 @@ async function refreshThread(scrollDown) {
   // vice versa), and renderMessages's replaceChildren would wipe a
   // separately-tracked typing row anyway, so this just re-applies fresh
   // every single tick regardless of what else did or didn't change.
+  renderUploadIndicator(d.uploads || []);
   renderTypingIndicator(d.typingUserIds || []);
   handleActiveCallPoll(d.activeCall, activeConvoId);
 }
@@ -5875,6 +5918,30 @@ function renderTypingIndicator(typingUserIds) {
     + (who ? `<div class="bubble-time" style="text-align:left">${escapeHtml(who)}</div>` : '') + '</div>';
   body.appendChild(row);
   if (wasAtBottom) body.scrollTop = body.scrollHeight;
+}
+
+// Someone else's video/photo still uploading into this chat (Lee
+// 2026-12-24): a bubble on their side with a moving bar and the % so a
+// "Day 2" with nothing under it reads as "the video is on its way".
+function renderUploadIndicator(uploads) {
+  const body = document.getElementById('threadBody');
+  const existing = document.getElementById('uploadIndicatorRow');
+  if (!uploads.length) { existing?.remove(); return; }
+  const wasAtBottom = body.scrollTop + body.clientHeight >= body.scrollHeight - 40;
+  const convo = conversations.find(c => c.id === activeConvoId);
+  const html = uploads.map(u => {
+    const who = convo?.participants.find(p => p.id === u.userId)?.first || 'Someone';
+    const what = u.video ? (u.files > 1 ? u.files + ' videos' : 'a video') : (u.files > 1 ? u.files + ' photos' : 'a photo');
+    const line = u.finishing ? `${escapeHtml(who)} sent ${what}, almost ready...` : `${escapeHtml(who)} is sending ${what}... ${u.pct}%`;
+    return `<div class="bubble upload-bubble"><span class="upl-ico">${svgVideoCam()}</span><span class="upl-main"><span class="upl-line">${line}</span><span class="upl-bar"><span style="width:${u.finishing ? 100 : Math.max(4, u.pct)}%"></span></span></span></div>`;
+  }).join('');
+  const row = existing || document.createElement('div');
+  row.id = 'uploadIndicatorRow';
+  row.className = 'bubble-row';
+  if (row._html !== html) { row.innerHTML = '<div>' + html + '</div>'; row._html = html; }
+  if (row !== body.lastElementChild && row.nextElementSibling?.id !== 'typingIndicatorRow') body.appendChild(row);
+  if (!existing && wasAtBottom) body.scrollTop = body.scrollHeight;
+  else if (wasAtBottom) body.scrollTop = body.scrollHeight;
 }
 
 // Pings the server on keystrokes so the other participant(s) see the
