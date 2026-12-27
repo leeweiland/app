@@ -106,6 +106,24 @@
   .pv-cta p.pv-cta-solve { color: ${NEON}; font-weight: 700; }
   .pv-cta-btn { display: inline-flex; align-items: center; gap: 8px; margin-top: 4px; padding: 11px 20px; border-radius: 10px; border: 0; background: ${NEON}; color: #fff; text-decoration: none; font-family: var(--font-primary); font-weight: 700; font-size: .85rem; letter-spacing: .03em; transition: box-shadow .18s, transform .12s; }
   .pv-cta-btn:hover { box-shadow: 0 0 18px var(--pra-blue-glow, rgba(0,155,255,0.55)); transform: translateY(-1px); }
+  .pv-cta-btn[data-call-open] { cursor: pointer; }
+  .pv-cta-arrow { display: inline-block; transition: transform .25s ease; }
+  .pv-cta-btn[aria-expanded="true"] .pv-cta-arrow { transform: rotate(90deg); }
+  /* The call page's content, opened under its button: same width as every video and picture in the lesson. */
+  .pv-call { display: flex; flex-direction: column; gap: 14px; margin-top: 14px; animation: pv-call-in .25s ease; }
+  .pv-call[hidden] { display: none; }
+  @keyframes pv-call-in { from { opacity: 0; transform: translateY(-8px); } }
+  @media (prefers-reduced-motion: reduce) { .pv-call { animation: none; } .pv-cta-arrow { transition: none; } }
+  .pv-call-h { font-family: var(--font-primary); font-weight: 800; font-size: 1.35rem; line-height: 1.25; text-align: center; color: #fff; margin-top: 14px; }
+  .pv-call-h span { color: ${NEON}; }
+  .pv-call > .pv-text { text-align: center; }
+  .pv-call-label { text-align: center; color: ${NEON}; }
+  .pv-call-cap { font-weight: 700; font-size: .95rem; line-height: 1.45; color: #fff; margin-top: 10px; }
+  .pv-step .pv-call-img { width: 100%; height: auto; }
+  .pv-call-cal { text-align: center; }
+  .pv-call-cal iframe { display: block; width: 100%; height: 700px; border: 0; border-radius: 12px; }
+  .pv-call-wait { opacity: .6; cursor: default; }
+  .pv-call-wait:hover { box-shadow: none; transform: none; }
   .pv-levels { position: relative; margin: 4px 0 2px; padding-left: 26px; }
   .pv-levels::before { content: ''; position: absolute; left: 9px; top: 10px; bottom: 18px; width: 2px; background: linear-gradient(var(--pra-border), ${NEON}); }
   .pv-levels-title { margin: 0 0 8px -26px; }
@@ -287,9 +305,95 @@
     if (compact) return `<div class="step-type">Button</div><div class="pv-compact pv-compact-cta">${esc(s.agitate || s.problem || '')}<br><b>${esc(s.buttonText || 'Book your free Fast Track Call')} →</b></div>`;
     return `<div class="pv-cta">
       ${s.agitate ? `<p>${esc(s.agitate)}</p>` : ''}${s.solve ? `<p class="pv-cta-solve">${esc(s.solve)}</p>` : ''}
-      ${href ? `<a class="pv-cta-btn" href="${esc(href)}" target="_blank" rel="noopener">${esc(s.buttonText || 'Book your free Fast Track Call')} <span aria-hidden="true">→</span></a>` : ''}
+      ${!href ? '' : callPath(href)
+        ? `<button type="button" class="pv-cta-btn" data-call-open="${esc(callPath(href))}" aria-expanded="false">${esc(s.buttonText || 'Book your free Fast Track Call')} <span class="pv-cta-arrow" aria-hidden="true">→</span></button>`
+        : `<a class="pv-cta-btn" href="${esc(href)}" target="_blank" rel="noopener">${esc(s.buttonText || 'Book your free Fast Track Call')} <span aria-hidden="true">→</span></a>`}
     </div>`;
   }
+
+  // ── "Book My ..." opens the website's call page right here (Lee, 2026-12-27) ──
+  // A button that links to one of our Framer call / booking pages opens that
+  // page's content under it, full width, in the protocol's own look. The server
+  // reads the live page (framer_call_page.js), so a Framer edit shows here.
+  function callPath(href) {
+    try {
+      const u = new URL(href, location.href), path = u.pathname.replace(/\/+$/, '').toLowerCase();
+      return /(^|\.)pacificrimathletics\.com$/.test(u.hostname) && /^\/[a-z0-9-]+-(call|booking)$/.test(path) ? path : '';
+    } catch { return ''; }
+  }
+  const callUrl = (path) => new URL('/api/chat/call-page?path=' + encodeURIComponent(path), self || location.href).href;
+  function callBlockHtml(b, i, path) {
+    const lines = (t) => esc(t).replace(/\n/g, '<br>');
+    if (b.t === 'h') { const L = String(b.text).split('\n'); return `<div class="pv-call-h">${L.map((x, k) => (k && k === L.length - 1 ? `<span>${esc(x)}</span>` : esc(x))).join('<br>')}</div>`; }
+    if (b.t === 'label') return `<div class="pv-label pv-call-label">${lines(b.text)}</div>`;
+    if (b.t === 'cap') return `<div class="pv-call-cap">${lines(b.text)}</div>`;
+    if (b.t === 'p') return `<div class="pv-text"><p>${lines(b.text)}</p></div>`;
+    if (b.t === 'yt') return `<div class="pv-yt" data-call-yt="${esc(b.id)}"></div>`;
+    if (b.t === 'img') return `<img class="pv-call-img" loading="lazy" src="${esc(b.src)}"${b.w && b.h ? ` width="${Number(b.w)}" height="${Number(b.h)}"` : ''} alt="${esc(b.alt || '')}"/>`;
+    if (b.t === 'cal') return `<div class="pv-call-cal" data-url="${esc(b.url)}" data-seconds="${Number(b.seconds) || 0}" data-path="${esc(path)}">${b.seconds ? `<button type="button" class="pv-cta-btn pv-call-wait" disabled>${esc(b.wait || 'Next Step Loads After Video')}</button>` : ''}</div>`;
+    return '';
+  }
+  // Same rule as the page: the calendar shows once the video's length has passed.
+  function mountCalendar(box) {
+    const secs = Number(box.dataset.seconds) || 0, key = 'pra_cal_' + box.dataset.path;
+    let start = Date.now();
+    if (secs) try { const was = Number(localStorage.getItem(key)); if (was > 0 && was <= start) start = was; else localStorage.setItem(key, String(start)); } catch {}
+    const show = () => {
+      if (!box.isConnected) return;
+      const vid = /(?:^|; )crm_vid=([^;]*)/.exec(document.cookie);
+      const f = document.createElement('iframe');
+      f.title = 'Pick your time';
+      f.src = box.dataset.url + (vid ? (box.dataset.url.includes('?') ? '&' : '?') + 'vid=' + vid[1] : '');
+      window.addEventListener('message', function on(e) {
+        if (!f.isConnected) return window.removeEventListener('message', on);
+        if (e.source === f.contentWindow && e.data && e.data.type === 'bk-resize' && e.data.height) f.style.height = (Number(e.data.height) + 30) + 'px';
+      });
+      box.replaceChildren(f);
+      // The booking page keeps an empty margin around its card (24px, or 2px once it is
+      // 640px or narrower); hang that outside so the card lines up with the videos.
+      const fit = () => { const w = box.clientWidth, m = w + 48 > 640 ? 24 : 2; if (w) { f.style.width = (w + 2 * m) + 'px'; f.style.margin = `-${m}px`; } };
+      fit();
+      if ('ResizeObserver' in window) new ResizeObserver(fit).observe(box);
+    };
+    const left = secs * 1000 - (Date.now() - start);
+    if (left > 0) setTimeout(show, left); else show();
+  }
+  async function fillCall(panel, path) {
+    panel.innerHTML = '<div class="pv-text pv-call-note">Loading…</div>';
+    try {
+      const r = await fetch(callUrl(path));
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const page = await r.json();
+      if (!panel.isConnected) return;
+      panel.innerHTML = page.blocks.map((b, i) => callBlockHtml(b, i, path)).join('');
+      panel.dataset.ready = '1';
+      panel.querySelectorAll('.pv-call-cal').forEach(mountCalendar);
+      const boxes = [...panel.querySelectorAll('[data-call-yt]')];
+      await loadPlayer();
+      panel._players = boxes.map((b, i) => PRAVideo.mount(b, b.dataset.callYt, { preview: i === 0, hero: false }));
+      if (panel.hidden) panel._players.forEach(v => v.pause());
+    } catch (e) {
+      if (panel.dataset.ready) return;
+      panel.innerHTML = `<div class="pv-text pv-call-note">This didn't load. <a class="bubble-link" href="https://www.pacificrimathletics.com${esc(path)}" target="_blank" rel="noopener">Open the page</a></div>`;
+    }
+  }
+  function toggleCall(btn, open) {
+    const box = btn.closest('.pv-cta');
+    let panel = box.nextElementSibling;
+    if (!panel || !panel.classList.contains('pv-call')) {
+      panel = document.createElement('div');
+      panel.className = 'pv-call'; panel.hidden = true;
+      box.after(panel);
+    }
+    btn.setAttribute('aria-expanded', String(open));
+    panel.hidden = !open;
+    if (open && !panel.dataset.ready) fillCall(panel, btn.dataset.callOpen);
+    if (!open) (panel._players || []).forEach(v => { try { v.pause(); } catch {} });
+  }
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest && e.target.closest('[data-call-open]');
+    if (btn) toggleCall(btn, btn.getAttribute('aria-expanded') !== 'true');
+  });
 
   // Shared with training-protocol.html's renderStepContent for the step
   // types it doesn't know (compact = the coach Flow canvas card).
@@ -423,6 +527,8 @@
     const blockKey = (d) => d.id || (d.dataset.bump ? 'bump:' + d.dataset.bump : '') || (d.querySelector(':scope > .pv-body[data-section]') ? 'sec:' + d.querySelector(':scope > .pv-body[data-section]').dataset.section : '');
     const hadView = !!container.querySelector('.pv');
     const prevOpen = hadView ? new Map([...container.querySelectorAll('details.pv-block')].map(d => [blockKey(d), d.open]).filter(([k]) => k)) : null;
+    const ctaKey = (b) => { const h = b.closest('[data-step-id], [data-bump]'); return h ? h.dataset.stepId || 'bump:' + h.dataset.bump : ''; };
+    const openCalls = new Set([...container.querySelectorAll('[data-call-open][aria-expanded="true"]')].map(ctaKey));
     let scroller = container.parentElement;
     while (scroller && scroller !== document.body && !(scroller.scrollHeight > scroller.clientHeight && /(auto|scroll)/.test(getComputedStyle(scroller).overflowY))) scroller = scroller.parentElement;
     if (scroller === document.body) scroller = null;
@@ -452,6 +558,7 @@
 
     if (prevOpen) {
       container.querySelectorAll('details.pv-block').forEach(d => { const k = blockKey(d); if (prevOpen.has(k)) d.open = prevOpen.get(k); });
+      container.querySelectorAll('[data-call-open]').forEach(b => { if (openCalls.has(ctaKey(b))) toggleCall(b, true); });
       window.scrollTo(0, prevScroll.win);
       if (scroller) scroller.scrollTop = prevScroll.el;
       requestAnimationFrame(() => { window.scrollTo(0, prevScroll.win); if (scroller) scroller.scrollTop = prevScroll.el; });

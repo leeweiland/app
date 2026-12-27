@@ -25,6 +25,7 @@ import { JSDOM } from "jsdom";
 import ffmpegPath from "ffmpeg-static";
 import { gzipSync } from "zlib";
 import { sendApnsPush, sendApnsVoipPush, apnsConfigured } from "./apns.js";
+import { getCallPage, CALL_PAGE_RE } from "./framer_call_page.js";
 import { logActivity } from "./activity_log_backend.js";
 import * as MessagesDB from "./chat_messages_sqlite.js";
 import { searchYouTube, contentFilterFromUrl, matchesQuery, searchDriveVideos as searchDriveVideosShared, DRIVE_SKIP_FOLDERS, isPrivateDriveName } from "./content_library.js";
@@ -7584,6 +7585,15 @@ export async function handleChatRequest(req, res, url) {
     publicLevelsCache = null;
     console.log(`[bridge no-media] ${first} ${last} -> ${noMedia ? "on" : "off"} | app users ${hits.length} | ${levels}`);
     return sendJson(res, 200, { ok: true, appUsers: hits.length, action: `${hits.length ? "app account updated" : "saved for sign-up"}; ${levels}` });
+  }
+  // A protocol's "Book My ..." button opens the website's own call page inside the
+  // protocol (Lee, 2026-12-27): its content, read live from Framer. No login -- the
+  // page is public, and the website's protocol pages use this too.
+  if (p === "/api/chat/call-page" && req.method === "GET") {
+    const path = String(url.searchParams.get("path") || "").toLowerCase();
+    if (!CALL_PAGE_RE.test(path)) return sendJson(res, 400, { error: "Not a call page" });
+    try { return sendJson(res, 200, await getCallPage(path)); }
+    catch { return sendJson(res, 502, { error: "The page didn't load" }); }
   }
   // The app's protocol is the master copy (Lee, 2026-11-26): the CRM's no-login
   // members page mirrors it. GET /api/bridge/protocol-template?sku=hc21|jsk6|bmss-gym.
