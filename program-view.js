@@ -41,8 +41,8 @@
   /* Only on a computer -- on a phone they're already holding the device. */
   @media (max-width: 760px), (hover: none) { .pv-app { display: none; } }
   .pv-app-row { display: flex; justify-content: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
-  .pv-app-btn { display: inline-flex; align-items: center; gap: 7px; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--pra-border); background: rgba(255,255,255,0.03); color: #fff; font-size: .78rem; font-weight: 700; text-decoration: none; transition: border-color .15s, color .15s; }
-  .pv-app-btn:hover { border-color: var(--pra-blue); color: var(--pra-blue); }
+  .pv-app-btn { display: inline-flex; align-items: center; gap: 7px; padding: 8px 14px; border-radius: 10px; border: 0; background: ${NEON}; color: #fff; font-size: .78rem; font-weight: 700; text-decoration: none; }
+  .pv-app-btn:hover { box-shadow: 0 0 18px var(--pra-blue-glow, rgba(0,155,255,0.55)); }
   .pv-app-btn svg { width: 16px; height: 16px; }
   .pv-note { max-width: 760px; margin: 0 auto 16px; padding: 10px 14px; border-radius: 10px; border: 1px dashed rgba(0,155,255,0.45); background: var(--pra-blue-dim); color: #cfe9ff; font-size: .8rem; font-weight: 600; line-height: 1.5; text-align: center; }
   .pv-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
@@ -109,6 +109,7 @@
   .pv-cta-btn[data-call-open] { cursor: pointer; }
   .pv-cta-arrow { display: inline-block; transition: transform .25s ease; }
   .pv-cta-btn[aria-expanded="true"] .pv-cta-arrow { transform: rotate(90deg); }
+  .pv-cta-btn[aria-expanded="true"] { background: transparent; box-shadow: 0 0 0 2px ${NEON}, 0 0 16px rgba(0,155,255,.5); }
   /* The call page's content, opened under its button: same width as every video and picture in the lesson. */
   .pv-call { display: flex; flex-direction: column; gap: 14px; margin-top: 14px; animation: pv-call-in .25s ease; }
   .pv-call[hidden] { display: none; }
@@ -144,6 +145,10 @@
   .pv-lv-top .pv-lv-name { font-weight: 800; color: #fff; margin: 0 0 8px; }
   .pv-bonus-block .pv-num { border-color: rgba(0,155,255,0.45); }
   .pv-bonus-block .pv-num small { color: ${NEON}; }
+  /* The Body Mastery Call card pulses blue until it's opened, then stays lit (Lee, 2026-12-27). */
+  @keyframes pv-call-glow { from { box-shadow: 0 0 0 1px rgba(0,155,255,.45), 0 0 8px rgba(0,155,255,.2); } to { box-shadow: 0 0 0 1.5px ${NEON}, 0 0 26px 3px rgba(0,155,255,.6); } }
+  .pv-call-block { border-color: ${NEON}; animation: pv-call-glow 1.3s ease-in-out infinite alternate; }
+  .pv-call-block[open] { animation: none; box-shadow: 0 0 0 1px ${NEON}, 0 0 18px rgba(0,155,255,.35); }
   .pv-locked { display: flex; align-items: center; gap: 14px; padding: 16px; border-radius: 16px; border: 1px dashed var(--pra-border); background: rgba(255,255,255,0.015); }
   .pv-locked .pv-num { opacity: .7; }
   .pv-lock-ico { width: 22px; height: 22px; flex-shrink: 0; color: var(--pra-dim); }
@@ -207,6 +212,11 @@
   .pv-feature { margin: 0 0 14px; }
   .pv-feature .pv-step { margin: 0; }
   .pv-section-badge { text-align: center; font-family: var(--font-secondary); font-size: 1.1rem; color: ${NEON}; padding: 6px 0; letter-spacing: .08em; text-transform: uppercase; }`;
+  // Glow and pulse on scrolls, taps and accordions: pra-hits.js, shared with the website funnels.
+  const HITS_SRC = document.currentScript && document.currentScript.src.replace(/program-view\.js.*$/, 'pra-hits.js');
+  if (HITS_SRC && !window.PRAHits && !document.getElementById('pra-hits-js')) {
+    const h = document.createElement('script'); h.id = 'pra-hits-js'; h.src = HITS_SRC; document.head.appendChild(h);
+  }
   function injectCss() {
     if (document.getElementById('pv-css')) return;
     const st = document.createElement('style');
@@ -496,7 +506,7 @@
         return `<div class="pv-block pv-open-block" id="pv-day-${d.dayNumber}"><div class="pv-head"><div class="pv-head-text"><div class="pv-head-title" data-edit="title">${esc(d.title || L + ' ' + d.dayNumber)}</div><div class="pv-chips">${chips}</div></div></div>
         <div class="pv-body" data-day="${esc(d.dayNumber)}">${body}</div></div>`;
       }
-      return `<details class="pv-block${isToday ? ' pv-today-block' : ''}${d.bonus ? ' pv-bonus-block' : ''}" id="pv-day-${d.dayNumber}">
+      return `<details class="pv-block${isToday ? ' pv-today-block' : ''}${d.bonus ? ' pv-bonus-block' : ''}${callDay ? ' pv-call-block' : ''}" id="pv-day-${d.dayNumber}">
         <summary class="pv-head">${d.bonus ? numBox(d.bonusIndex || 1, d.chip || 'BONUS') : numBox(d.dayNumber)}<div class="pv-head-text"><div class="pv-head-title" data-edit="title">${esc(d.title || L + ' ' + d.dayNumber)}</div><div class="pv-chips">${chips}</div></div><span class="pv-caret">▾</span></summary>
         <div class="pv-body" data-day="${esc(d.dayNumber)}">${body}</div></details>`;
     };
