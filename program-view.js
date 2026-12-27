@@ -494,7 +494,7 @@
   function wireAutoYoutube(container) {
     const boxes = [...container.querySelectorAll('[data-yt]')];
     if (!boxes.length) return;
-    loadPlayer().then(() => boxes.forEach((b, i) => { if (container.contains(b)) PRAVideo.mount(b, b.dataset.yt, { preview: i === 0 || ALWAYS_MOVE.has(b.dataset.yt), auto: i === 0 && !PRAVideo.hasPreview(b.dataset.yt) }); }))
+    loadPlayer().then(() => boxes.forEach((b, i) => { if (container.contains(b)) PRAVideo.mount(b, b.dataset.yt, { preview: i === 0 || ALWAYS_MOVE.has(b.dataset.yt), auto: i === 0 && !PRAVideo.hasPreview(b.dataset.yt), hero: i === 0 && /-access\/?$/.test(location.pathname) }); }))
       .catch(() => boxes.forEach(b => { b.innerHTML = `<iframe style="position:absolute;inset:0;width:100%;height:100%;border:0" src="https://www.youtube-nocookie.com/embed/${b.dataset.yt}?rel=0&playsinline=1" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`; }));
   }
 

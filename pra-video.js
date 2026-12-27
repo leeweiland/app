@@ -12,6 +12,7 @@
 // shows on the website on the next load.
 //   * Tap = play / pause. Double-tap a side = 5s back / forward. Hold the
 //     right side = 2x. Slide sideways = scrub.
+//   * On a page's hero video the bar moves fast at first (see `ahead`).
 //   * Speeds stop at 2x (YouTube's limit). One video plays at a time.
 (function () {
   if (window.PRAVideo) return;
@@ -34,6 +35,11 @@
   // Framer's editor preview isn't on the live site's paths: there the highest video on the page moves (Lee, 2026-12-22).
   const PREVIEWING = !/pacificrimathletics\.com$/.test(location.hostname) && !(PAGE in TOP_VIDEO);
   const isTopVideo = (id) => PREVIEWING || TOP_VIDEO[PAGE] === id;
+  // Hero videos only (Lee, 2026-12-27): the bar runs ahead of the video, like Vidalytics. It starts at 3x
+  // speed and slows evenly to 1x where the bar reads 75% (37.5% into the video), then keeps easing so bar and
+  // video finish together. ahead = video position -> bar position, behind = the way back (for seeking). Both 0..1.
+  const ahead = (x) => { if (x <= 0.375) return 3 * x - (8 / 3) * x * x; const u = (x - 0.375) / 0.625; return 0.75 + 0.25 * 2.5 * u / (1 + 1.5 * u); };
+  const behind = (y) => { if (y <= 0.75) return (3 - Math.sqrt(9 - (32 / 3) * y)) * 3 / 16; const g = (y - 0.75) / 0.25; return 0.375 + 0.625 * g / (2.5 - 1.5 * g); };
   const RATES = [0.25, 0.5, 1, 1.5, 2];
   const label = (r) => `${r}x`.replace(/^0\./, '.');
   const fmt = (s) => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
@@ -161,6 +167,10 @@
     if (auto) muted = true;
     const call = (fn, ...a) => { try { return p && ready ? p[fn](...a) : undefined; } catch {} };
     const dur = () => call('getDuration') || 0;
+    // Hero = the page's top video (never a copy of it further down, a student story or a protocol lesson).
+    let hero = false;
+    const isHero = () => !auto && (opts.hero !== undefined ? !!opts.hero : isTopVideo(id) && !higherTwin() && !(PREVIEWING && higherAny()));
+    const toBar = (x) => hero ? ahead(Math.max(0, Math.min(1, x))) : x, fromBar = (f) => hero ? behind(f) : f;
 
     function make() {
       if (making) return making;
@@ -209,6 +219,7 @@
     function state(s) {
       if (s === 1) {
         if (!want) { call('pauseVideo'); return; }
+        if (!started && !full) hero = isHero();
         started = true; root.classList.add('live'); root.classList.remove('loading'); clipRun();
         if (rate !== 1 && call('getPlaybackRate') !== rate) call('setPlaybackRate', rate);
         clearInterval(tick); tick = setInterval(draw, 200); show();
@@ -220,7 +231,7 @@
       }
     }
     function paint(f) { f = Math.max(0, Math.min(1, f || 0)) * 100 + '%'; q('.prv-fill').style.width = f; q('.prv-knob').style.left = f; }
-    function draw() { if (!root.isConnected) return api.destroy(); if (dragT != null || !dur()) return; const t = call('getCurrentTime') || 0; if (auto && want && dur() - t < 0.4) call('seekTo', 0, true); paint(t / dur()); } // auto: back to the start just before YouTube's end screen
+    function draw() { if (!root.isConnected) return api.destroy(); if (dragT != null || !dur()) return; const t = call('getCurrentTime') || 0; if (auto && want && dur() - t < 0.4) call('seekTo', 0, true); paint(toBar(t / dur())); } // auto: back to the start just before YouTube's end screen
     function drawSound() { snd.innerHTML = muted ? SOUND_OFF : SOUND_ON; snd.title = muted ? 'Turn sound on' : 'Mute'; if (!muted) q('.prv-hear')?.remove(); }
     function setMuted(m) { muted = m; call(m ? 'mute' : 'unMute'); drawSound(); }
     function hear() {
@@ -290,7 +301,7 @@
 
     // ── Bar ──
     function dragTo(f) {
-      f = Math.max(0, Math.min(1, f)); dragT = f * dur(); paint(f);
+      f = Math.max(0, Math.min(1, f)); dragT = fromBar(f) * dur(); paint(f);
       const t = q('.prv-tip'); t.textContent = `${fmt(dragT)} / ${fmt(dur())}`; t.style.left = f * 100 + '%';
       call('seekTo', dragT, false);
     }
@@ -323,7 +334,7 @@
         press.scrub = started && Math.abs(dx) > Math.abs(dy);
         if (press.scrub) { root.classList.add('dragging'); try { tap.setPointerCapture(e.pointerId); } catch {} }
       }
-      if (press.scrub && dur()) dragTo(press.t / dur() + dx / press.w);
+      if (press.scrub && dur()) dragTo(toBar(press.t / dur()) + dx / press.w);
     });
     const up = (e) => {
       const o = press; press = null; if (!o) return;
