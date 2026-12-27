@@ -119,7 +119,9 @@
   .pv-call > .pv-text { text-align: center; }
   .pv-call-label { text-align: center; color: ${NEON}; }
   .pv-call-cap { font-weight: 700; font-size: .95rem; line-height: 1.45; color: #fff; margin-top: 10px; }
-  .pv-step .pv-call-img { width: 100%; height: auto; }
+  .pv-call-img { display: block; width: 100%; height: auto; border-radius: 12px; background: #000; }
+  .pv-call[data-call-day] { margin-top: 0; }
+  .pv-call[data-call-day] > .pv-call-h:first-child { margin-top: 0; }
   .pv-call-cal { text-align: center; }
   .pv-call-cal iframe { display: block; width: 100%; height: 700px; border: 0; border-radius: 12px; }
   .pv-call-wait { opacity: .6; cursor: default; }
@@ -359,6 +361,8 @@
     if (left > 0) setTimeout(show, left); else show();
   }
   async function fillCall(panel, path) {
+    if (panel.dataset.loading) return;
+    panel.dataset.loading = '1';
     panel.innerHTML = '<div class="pv-text pv-call-note">Loading…</div>';
     try {
       const r = await fetch(callUrl(path));
@@ -375,7 +379,7 @@
     } catch (e) {
       if (panel.dataset.ready) return;
       panel.innerHTML = `<div class="pv-text pv-call-note">This didn't load. <a class="bubble-link" href="https://www.pacificrimathletics.com${esc(path)}" target="_blank" rel="noopener">Open the page</a></div>`;
-    }
+    } finally { delete panel.dataset.loading; }
   }
   function toggleCall(btn, open) {
     const box = btn.closest('.pv-cta');
@@ -390,6 +394,19 @@
     if (open && !panel.dataset.ready) fillCall(panel, btn.dataset.callOpen);
     if (!open) (panel._players || []).forEach(v => { try { v.pause(); } catch {} });
   }
+  // The bonus call card (only a video, text and the call button) IS the call page:
+  // opening it shows that page's content, no second video and no button (Lee, 2026-12-27).
+  function callDayPath(d, settings) {
+    if (!d.bonus || !d.steps.length || !d.steps.every(s => ['youtube', 'text', 'cta'].includes(s.type))) return '';
+    const c = d.steps.find(s => s.type === 'cta');
+    return c ? callPath(ctaHref(c, settings, d.dayNumber)) : '';
+  }
+  document.addEventListener('toggle', (e) => {
+    const panel = e.target.matches && e.target.matches('details.pv-block') && e.target.querySelector('[data-call-day]');
+    if (!panel) return;
+    if (e.target.open) { if (!panel.dataset.ready) fillCall(panel, panel.dataset.callDay); }
+    else (panel._players || []).forEach(v => { try { v.pause(); } catch {} });
+  }, true);
   document.addEventListener('click', (e) => {
     const btn = e.target.closest && e.target.closest('[data-call-open]');
     if (btn) toggleCall(btn, btn.getAttribute('aria-expanded') !== 'true');
@@ -472,7 +489,8 @@
       const chips = [d.category ? `<span class="pv-chip" data-edit="category">${esc(d.category)}</span>` : '',
         isToday ? '<span class="pv-chip today">Today</span>' : '',
         staff && !opts.preview ? (d.unlocked ? '<span class="pv-chip on">Unlocked</span>' : `<span class="pv-chip off">Opens ${esc(fmtWhen(d.unlocksAt))}</span>`) : ''].join('');
-      const body = d.steps.map(s => programStepHtml(s, { ...ctxBase, dayNumber: d.dayNumber })).join('');
+      const callDay = callDayPath(d, pr.settings);
+      const body = callDay ? `<div class="pv-call" data-call-day="${esc(callDay)}"></div>` : d.steps.map(s => programStepHtml(s, { ...ctxBase, dayNumber: d.dayNumber })).join('');
       // One open panel, no accordion (settings.openPanel, e.g. Holiday Training -- Lee, 2026-12-22).
       if (pr.settings && pr.settings.openPanel) {
         return `<div class="pv-block pv-open-block" id="pv-day-${d.dayNumber}"><div class="pv-head"><div class="pv-head-text"><div class="pv-head-title" data-edit="title">${esc(d.title || L + ' ' + d.dayNumber)}</div><div class="pv-chips">${chips}</div></div></div>
