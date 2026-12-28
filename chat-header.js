@@ -503,6 +503,21 @@ window.PRABack = (function () {
         }
         #chat-app-bottom-bar div.cah-bottom-group { flex-wrap: nowrap; }
       }
+      /* Computers (Lee, 2026-12-27: they looked phone-sized): bigger logo and
+         buttons that keep growing with the window. Only the full-width bars;
+         the chat page's sidebar copy (chat.html .chat-side-chrome) keeps its own. */
+      @container pra-app (min-width: 1100px) {
+        :is(.pra-root, body) > #chat-app-header { --cah-fs: clamp(15px, .8cqi, 22px); }
+        :is(.pra-root, body) > #chat-app-bottom-bar { --cah-fs: clamp(15px, .8cqi, 22px); }
+        :is(.pra-root, body) > #chat-app-header .cah-logo { width: clamp(170px, 9cqi, 250px); }
+        :is(.pra-root, body) > #chat-app-header .cah-icons, :is(.pra-root, body) > #chat-app-bottom-bar div.cah-bottom-group { gap: clamp(8px, .6cqi, 14px); }
+        :is(.pra-root, body) > #chat-app-header .cah-icon, :is(.pra-root, body) > #chat-app-bottom-bar .cah-bottom-item.cah-bottom-text {
+          height: 2.7em; padding: 0 1em; font-size: var(--cah-fs);
+        }
+        :is(.pra-root, body) > #chat-app-header .ptu-launch.in-bar { transform: translate(-50%, -50%); }
+        :is(.pra-root, body) > #chat-app-header .ptu-launch { height: 2.6em; padding: 0 1.1em; border-radius: 1.3em; font-size: var(--cah-fs); }
+        :is(.pra-root, body) > #chat-app-header .ptu-launch .ptu-coin { width: 1.15em; height: 1.15em; }
+      }
       #chat-app-header .cah-icon svg {
         width: 19px; height: 19px; overflow: visible;
         filter: drop-shadow(0 0 3px rgba(255,255,255,.7));
