@@ -47,17 +47,21 @@ document.addEventListener('click', (e) => {
 }, true);
 
 // ── Our website links stay IN the app (Lee, 2026-12-27) ──────────────────
-// A low-ticket access link (.../handstand-challenge-access etc.) opens that
-// protocol on the Protocol page when the person has it. Any other page of our
+// A low-ticket access link (.../handstand-challenge-access etc.), or an old
+// link to that protocol inside the app, opens the person's own access page on
+// the website (Lee, 2026-12-27: always the access page). Any page of our
 // website, tapped in the phone app, opens as a sheet inside the app (Done
 // returns here) instead of the phone's browser. App-store links still go to
 // the store. On a computer other pages open in a new tab as before.
 (() => {
-  const ACCESS = { 'handstand-challenge': 'hc21', 'online-foundation': 'jsk6', 'gym-master-session': 'bmss-gym' };
   const parse = (href) => { try { return new URL(String(href || '').replace(/&amp;/g, '&'), location.href); } catch { return null; } };
-  const accessSku = (u) => {
-    const m = /^(?:www\.)?pacificrimathletics\.com$/i.test(u.hostname) && /^\/([a-z-]+)-access\/?$/i.exec(u.pathname);
-    return (m && ACCESS[m[1].toLowerCase()]) || null;
+  // What to ask the server for: ?page= an access page without its private
+  // code, ?program= an old in-app link to a program.
+  const accessAsk = (u) => {
+    const m = /^(?:www\.)?pacificrimathletics\.com$/i.test(u.hostname) && /^\/((?:handstand-challenge|online-foundation|gym-master-session)-access)\/?$/i.exec(u.pathname);
+    if (m) return u.searchParams.get('lt') ? null : 'page=' + m[1].toLowerCase();
+    if (u.origin === location.origin && u.pathname === '/chat-app/training-protocol.html' && u.searchParams.get('view') === 'program' && u.searchParams.get('program')) return 'program=' + encodeURIComponent(u.searchParams.get('program'));
+    return null;
   };
   const isOurs = (u) => /^https?:$/.test(u.protocol) && u.origin !== location.origin
     && (/(^|\.)pacificrimathletics\.com$/i.test(u.hostname) || /^crm-app-production[\w-]*\.up\.railway\.app$/i.test(u.hostname))
@@ -74,15 +78,19 @@ document.addEventListener('click', (e) => {
     const a = e.target && e.target.closest && e.target.closest('a[href]');
     if (!a || a.closest('[contenteditable="true"], .composer-link-preview, #bulkLinkPreview')) return;
     const u = parse(a.getAttribute('href'));
-    if (!u || !isOurs(u)) return;
-    const sku = accessSku(u);
-    if (!sku && !sheet()) return;
+    if (!u) return;
+    const ask = accessAsk(u);
+    if (!ask && (!isOurs(u) || !sheet())) return;
     e.preventDefault();
     e.stopPropagation();
-    if (!sku) { openPage(u.href); return; }
-    fetch('/api/chat/my-program?sku=' + sku).then(r => r.ok ? r.json() : null).catch(() => null).then(d => {
-      if (d && d.templateId) location.href = '/chat-app/training-protocol.html?view=program&program=' + encodeURIComponent(d.templateId);
-      else openPage(u.href);
+    if (!ask) { openPage(u.href); return; }
+    // On a computer the tab opens on the tap itself, or the browser blocks it.
+    const tab = sheet() ? null : window.open('', '_blank');
+    if (tab) tab.opener = null;
+    fetch('/api/chat/my-program?' + ask).then(r => r.ok ? r.json() : null).catch(() => null).then(d => {
+      if (d && d.url) { const to = d.url + u.hash; if (tab) tab.location.href = to; else openPage(to); }
+      else if (isOurs(u)) { if (tab) tab.location.href = u.href; else openPage(u.href); }
+      else { if (tab) tab.close(); location.href = u.href; } // a program that isn't a low ticket
     });
   }, true);
 })();

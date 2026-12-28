@@ -9,7 +9,7 @@
   const LINKS = [
     { label: 'Quick Start game', path: '/chat-app/chat.html?tutorial=1' },
     { label: 'Their Training Protocol', path: '/chat-app/training-protocol.html?userId={{userId}}' },
-    { label: 'Their Low Ticket Program', path: '/chat-app/training-protocol.html?userId={{userId}}&view=program&program={{programId}}' },
+    { label: 'Their Low Ticket Program', path: 'https://www.pacificrimathletics.com/{{accessPage}}' },
     { label: 'Levels', path: '/chat-app/levels.html' },
     { label: 'Body Mastery Builder', path: '/chat-app/body-scan.html' },
     { label: 'Training Videos', path: '/chat-app/moves-dictionary.html' },
@@ -49,7 +49,7 @@
     if (!MD.test(v)) { box.innerHTML = ''; return; }
     MD.lastIndex = 0;
     let out = '', last = 0, m;
-    while ((m = MD.exec(v))) { out += esc(v.slice(last, m.index)) + `<a href="${esc(m[2].replace('{{userId}}', 'me').replace('{{programId}}', ''))}" target="_blank" rel="noopener">${esc(m[1])}</a>`; last = m.index + m[0].length; }
+    while ((m = MD.exec(v))) { out += esc(v.slice(last, m.index)) + `<a href="${esc(m[2].replace('{{userId}}', 'me').replace('{{programId}}', '').replace('{{accessPage}}', 'handstand-challenge-access'))}" target="_blank" rel="noopener">${esc(m[1])}</a>`; last = m.index + m[0].length; }
     MD.lastIndex = 0;
     box.innerHTML = '<span class="lt-hint">Shows as: </span>' + out + esc(v.slice(last));
   }
@@ -95,7 +95,7 @@
         ta.focus(); ta.setSelectionRange(caret, caret);
         ta.dispatchEvent(new Event('input', { bubbles: true }));
       };
-      pop.querySelectorAll('.lt-item').forEach(b => b.addEventListener('click', () => apply(ORIGIN + LINKS[+b.dataset.i].path)));
+      pop.querySelectorAll('.lt-item').forEach(b => b.addEventListener('click', () => apply(new URL(LINKS[+b.dataset.i].path, ORIGIN).href.replace(/%7B/gi, "{").replace(/%7D/gi, "}"))));
       const inp = pop.querySelector('.lt-custom input');
       const addCustom = () => {
         let u = inp.value.trim();

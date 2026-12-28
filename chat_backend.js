@@ -5464,6 +5464,13 @@ const PRODUCTS = {
   // The 6-Day Powerbatics Foundation: Body Mastery Jump Start (2026-12-15): $27 online low ticket. Bumps: the 3 Rebuilds.
   jsk6: { templateName: "Powerbatics Foundation Body Mastery Jump Start", bumps: ["jsk_knees", "jsk_wrist_shoulder", "jsk_spine_hips"] },
 };
+// Each product's access page on the website (the buyer's own link adds ?lt=<code>;
+// field = where the CRM contact keeps it).
+const ACCESS_PAGES = {
+  hc21: { page: "handstand-challenge-access", field: "hcAccessUrl" },
+  jsk6: { page: "online-foundation-access", field: "jsAccessUrl" },
+  "bmss-gym": { page: "gym-master-session-access", field: "ssAccessUrl" },
+};
 const productOf = (sku) => PRODUCTS[String(sku || "hc21")] ? String(sku || "hc21") : null;
 // Refund (CRM -> /api/bridge/trainee/revoke, or the Admin Panel's Refund):
 // the Handstand Protocol and its add-ons come off the account; a Trainee
@@ -6314,9 +6321,10 @@ function syncDefaultGroups() {
         const sku = person.hcLastProduct || "hc21";
         const tpl = byProduct[sku] !== undefined ? byProduct[sku] : (sku === "hc21" ? tcfg.traineeWelcomeText : "");
         if (!String(tpl || "").trim()) return;
-        // {{programId}}: the Link tool's "Their Low Ticket Program" opens the one they just bought.
+        // {{accessPage}}: the Link tool's "Their Low Ticket Program" opens the access page of the one they
+        // just bought ({{programId}}: the same link saved before 2026-12-27).
         const programId = findProductTemplate(readJson(PROTOCOL_TEMPLATES_FILE, []), sku)?.id || "";
-        const text = fillTemplate(tpl, { firstName: person.first, lastName: person.last, userId: person.id, programId });
+        const text = fillTemplate(tpl, { firstName: person.first, lastName: person.last, userId: person.id, programId, accessPage: ACCESS_PAGES[sku]?.page || "" });
         MessagesDB.insertMessage({ id: randomUUID(), conversationId: convo.id, senderId, type: "text", text, createdAt: new Date().toISOString() });
         notifyParticipants(convo.id, senderId, { title: "New message", body: pushText(text).slice(0, 120), conversationId: convo.id }).catch(() => {});
       });
@@ -10328,10 +10336,27 @@ export async function handleChatRequest(req, res, url) {
 
     // A tapped access link (chat-header.js): this person's own program for that product, or null.
     if (p === "/api/chat/my-program" && req.method === "GET") {
-      const want = PRODUCTS[url.searchParams.get("sku")] ? findProductTemplate(readJson(PROTOCOL_TEMPLATES_FILE, []), url.searchParams.get("sku")) : null;
-      const templates = want ? readJson(PROTOCOL_TEMPLATES_FILE, []) : [];
-      const has = want && (readJson(TRAINING_PROTOCOLS_FILE, {})[user.id]?.programs || []).some(e => findProgramTemplate(templates, e)?.id === want.id);
-      return sendJson(res, 200, { templateId: has ? want.id : null });
+      // The person's own access page on the website. Matched by email only:
+      // the link is private, and a phone number can be shared.
+      const page = url.searchParams.get("page"), program = url.searchParams.get("program");
+      const templates = program ? readJson(PROTOCOL_TEMPLATES_FILE, []) : [];
+      const sku = Object.keys(ACCESS_PAGES).find(k => page ? ACCESS_PAGES[k].page === page : program && findProductTemplate(templates, k)?.id === program);
+      if (!sku) return sendJson(res, 200, { url: null });
+      const { page: path, field } = ACCESS_PAGES[sku];
+      const base = `https://www.pacificrimathletics.com/${path}`;
+      try {
+        for (const email of [...new Set([user.email, ...(user.purchaseEmails || [])].filter(Boolean).map(x => String(x).toLowerCase()))]) {
+          const signal = AbortSignal.timeout(5000);
+          const r = await crmFetch(`/api/contacts?q=${encodeURIComponent(email)}&limit=5`, { signal });
+          if (!r.ok) continue;
+          for (const c of ((await r.json()).contacts || []).filter(x => String(x.email || "").toLowerCase() === email)) {
+            const cr = await crmFetch(`/api/contacts/${encodeURIComponent(c.id)}`, { signal });
+            const code = cr.ok && /(?:[?&]l?t=|\/access\/)([a-f0-9]{32})/.exec(String((await cr.json()).contact?.customFields?.[field] || ""))?.[1];
+            if (code) return sendJson(res, 200, { url: `${base}?lt=${code}` });
+          }
+        }
+      } catch (e) { console.error("[my-program] CRM lookup failed:", e.message); }
+      return sendJson(res, 200, { url: base }); // the page asks for their email and sends their link
     }
 
     const TRAINING_PROTOCOL_RESERVED_SUBPATHS = ["upload-image", "upload-video", "search-videos", "video-folders", "label-video", "ai-generate", "apply", "default-protocol", "video-error"];
