@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
+<title>Your Protocol — PRA</title>
+<link rel="stylesheet" href="/chat-app/pra-design-system.css"/>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  body { display: flex; flex-direction: column; }
+  .pra-root { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .frame-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .frame-head { padding: 14px 20px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--pra-border); }
+  .frame-head .pra-h2 { flex: 1; }
+  iframe { flex: 1; width: 100%; border: 0; display: block; background: #000; }
+  .frame-wrap { position: relative; }
+  .fallback { display: none; position: absolute; left: 12px; right: 12px; bottom: 12px; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border-radius: 10px; background: rgba(13,13,17,.92); border: 1px solid var(--pra-border); }
+  .fallback.show { display: flex; }
+  /* Same cover as shop.html: hidden until the website page has settled. */
+  iframe.pending { visibility: hidden; }
+  .frame-cover { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 10px; background: var(--pra-black, #0b0b0f); color: var(--pra-dim); font-family: var(--font-secondary, sans-serif); font-size: .8rem; letter-spacing: .14em; text-transform: uppercase; transition: opacity .25s; }
+  .frame-cover.gone { opacity: 0; pointer-events: none; }
+  .frame-cover i { width: 7px; height: 7px; border-radius: 50%; background: var(--pra-blue, #009bff); animation: fcDot 1s infinite ease-in-out; }
+  .frame-cover i:nth-child(3) { animation-delay: .15s; } .frame-cover i:nth-child(4) { animation-delay: .3s; }
+  @keyframes fcDot { 0%, 100% { opacity: .25; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-3px); } }
+</style>
+</head>
+<body>
+<div class="pra-root">
+  <script src="/nav.js"></script>
+  <script src="/chat-app/chat-header.js"></script>
+  <div class="frame-wrap">
+    <iframe class="pending" id="accessFrame" title="Your protocol" allow="autoplay; fullscreen; encrypted-media; picture-in-picture; clipboard-write" allowfullscreen></iframe>
+    <div class="frame-cover" id="frameCover"><span>Loading</span><i></i><i></i><i></i></div>
+    <div class="fallback" id="fallback">
+      <div class="pra-muted" style="font-size:.8rem">Still loading…</div>
+      <button type="button" class="pra-btn" onclick="location.reload()" style="padding:8px 14px;font-size:.75rem">Try again</button>
+    </div>
+  </div>
+</div>
+<script>
+  // A buyer's own access page (Handstand, Foundation, Master Session) from the
+  // website, shown inside the app so nobody leaves it (Lee, 2026-12-27).
+  // ?page=<access page> (&lt=<their code>) or ?program=<id> (an old in-app
+  // link); #day-3 opens that day. chat-header.js sends the links here.
+  (async function () {
+    const PAGES = ['handstand-challenge-access', 'online-foundation-access', 'gym-master-session-access'];
+    const q = new URLSearchParams(location.search), frame = document.getElementById('accessFrame'), fallback = document.getElementById('fallback');
+    const page = PAGES.includes(q.get('page')) ? q.get('page') : '', program = q.get('program') || '';
+    const lt = /^[a-f0-9]{32}$/.test(q.get('lt') || '') ? q.get('lt') : '';
+    let url = page && lt ? `https://www.pacificrimathletics.com/${page}?lt=${lt}` : '';
+    if (!url && (page || program)) {
+      const d = await fetch('/api/chat/my-program?' + (page ? 'page=' + page : 'program=' + encodeURIComponent(program))).then(r => r.ok ? r.json() : null).catch(() => null);
+      url = (d && d.url) || (page && `https://www.pacificrimathletics.com/${page}`) || '';
+    }
+    // Not a low-ticket program: it lives on the Protocol page.
+    if (!url) { location.replace('/chat-app/training-protocol.html' + (program ? '?view=program&program=' + encodeURIComponent(program) : '')); return; }
+    const u = new URL(url);
+    u.searchParams.set('app', '1'); // the website's app mode, as in the Shop
+    u.hash = location.hash;
+    let loaded = false;
+    const reveal = () => { frame.classList.remove('pending'); document.getElementById('frameCover').classList.add('gone'); };
+    frame.addEventListener('load', () => { loaded = true; fallback.classList.remove('show'); setTimeout(reveal, 900); });
+    frame.src = u.toString();
+    setTimeout(reveal, 10000);
+    setTimeout(() => { if (!loaded) fallback.classList.add('show'); }, 15000);
+  })();
+</script>
+</body>
+</html>
