@@ -5705,6 +5705,9 @@ function bridgeKeyOk(req) {
   const a = createHash("sha256").update(given).digest(), b = createHash("sha256").update(key).digest();
   return timingSafeEqual(a, b);
 }
+// Newest order first: that's the protocol a low-ticket buyer's app opens on.
+const newestFirst = (programs) => [...(programs || [])].sort((a, b) =>
+  String(b.orderedAt || b.assignedAt || b.startedAt || "").localeCompare(String(a.orderedAt || a.assignedAt || a.startedAt || "")));
 // Idempotent: adds a Handstand Protocol enrollment (startedAt = now) unless
 // one exists; an existing one keeps its startedAt. Works before the template
 // is installed (matched by name later). Returns the enrollment.
@@ -5724,8 +5727,9 @@ function enrollInHandstand(userId, source, sku = "hc21") {
     programs.push(enr);
     changed = true;
   } else {
-    if (!enr.startedAt) { enr.startedAt = new Date().toISOString(); changed = true; }
-    if (!enr.templateId && template) { enr.templateId = template.id; changed = true; }
+    enr.orderedAt = new Date().toISOString(); changed = true; // ordered again
+    if (!enr.startedAt) { enr.startedAt = enr.orderedAt; }
+    if (!enr.templateId && template) enr.templateId = template.id;
   }
   if (changed) { all[userId] = { ...rec, programs }; writeJson(TRAINING_PROTOCOLS_FILE, all); }
   return { enrollment: enr, templateInstalled: !!template };
@@ -10310,7 +10314,7 @@ export async function handleChatRequest(req, res, url) {
       const target = readJson(USERS_FILE, []).find(u => u.id === targetUserId);
       if (!target) return sendJson(res, 404, { error: "User not found" });
       const templates = readJson(PROTOCOL_TEMPLATES_FILE, []);
-      const programs = readJson(TRAINING_PROTOCOLS_FILE, {})[targetUserId]?.programs || [];
+      const programs = newestFirst(readJson(TRAINING_PROTOCOLS_FILE, {})[targetUserId]?.programs);
       const wanted = url.searchParams.get("templateId");
       const enr = (wanted && programs.find(e => findProgramTemplate(templates, e)?.id === wanted)) || programs.find(e => findProgramTemplate(templates, e)) || null;
       const template = findProgramTemplate(templates, enr);
@@ -10394,7 +10398,7 @@ export async function handleChatRequest(req, res, url) {
           // template via /api/chat/protocol-program/:userId.
           programs: (() => {
             const templates = readJson(PROTOCOL_TEMPLATES_FILE, []);
-            return (all[targetUserId]?.programs || []).map(e => {
+            return newestFirst(all[targetUserId]?.programs).map(e => {
               const t = findProgramTemplate(templates, e);
               return { templateId: t?.id || e.templateId || null, name: t?.name || e.templateName || "", startedAt: e.startedAt || null, installed: !!t };
             });

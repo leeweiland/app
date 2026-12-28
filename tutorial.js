@@ -106,7 +106,7 @@
       { area: 'nav_calendar', title: 'Calendar', text: 'Your sessions with your coaches live under Calendar.' },
       { area: 'calendar_connect', title: 'Connect your calendar', text: 'Tap Google or Apple to put your sessions in the calendar you already use.' },
       { area: 'nav_protocol', title: 'Train', text: 'Your training plan lives under Train. Tap it or hit Next.' },
-      { area: 'protocol_training', title: 'Your Training', text: 'Your custom training protocol, day by day.', traineeText: 'Your Handstand Protocol, day by day.' },
+      { area: 'protocol_training', title: 'Your Training', text: 'Your custom training protocol, day by day.', traineeText: 'Your training protocol, day by day.' },
       { area: 'protocol_katas', title: 'Katas', text: 'Flow routines to learn, film and level up.' },
     ],
     [
@@ -530,13 +530,22 @@
     halo.style.left = (r.left - e) + 'px'; halo.style.top = (r.top - e) + 'px';
     halo.style.width = (r.width + e * 2) + 'px'; halo.style.height = (r.height + e * 2) + 'px';
   }
+  // Low-ticket buyers go to their protocol when Quick Start ends. On the chat
+  // page the notifications / camera card shows first (0.8s after): wait for it.
+  function goHome() {
+    const home = window.PRA_HOME;
+    if (!home) return;
+    if (!PAGES.chat.test(path)) { location.href = home; return; }
+    const go = () => { if (window.PRA_PERMS_BUSY || document.getElementById('notifPrompt')) setTimeout(go, 300); else if (!(state && state.active)) location.href = home; };
+    setTimeout(go, 1500);
+  }
   function cancelConfirm() {
     const body = panel.querySelector('.ptu-body');
     const c = document.createElement('div'); c.className = 'ptu-confirm';
     c.innerHTML = '<div class="q">Really cancel?</div><div class="r"><button class="ptu-btn dark" data-a="yes">Yes, cancel</button><button class="ptu-btn" data-a="no">Keep going</button></div>';
     body.appendChild(c);
     c.querySelector('[data-a="no"]').onclick = () => c.remove();
-    c.querySelector('[data-a="yes"]').onclick = () => { state.active = false; state.cancelled = true; save(state); teardown(); mountLauncher(); window.dispatchEvent(new Event('pra-quickstart-done')); };
+    c.querySelector('[data-a="yes"]').onclick = () => { state.active = false; state.cancelled = true; save(state); teardown(); mountLauncher(); window.dispatchEvent(new Event('pra-quickstart-done')); goHome(); };
   }
   function render(sub, opts = {}) {
     teardown();
@@ -753,8 +762,8 @@
       requestAnimationFrame(frame);
     })();
     const close = () => { running = false; timers.forEach(id => { clearTimeout(id); clearInterval(id); }); wrap.remove(); if (preview) return; mountLauncher(); window.dispatchEvent(new Event('pra-quickstart-done')); };
-    // After the show, straight back to the chat.
-    later(() => { wrap.style.transition = 'opacity .5s'; wrap.style.opacity = '0'; setTimeout(() => { close(); if (!preview && !PAGES.chat.test(path)) location.href = PAGES.chat.url; }, 500); }, SHOW_MS);
+    // After the show: low-ticket buyers to their protocol, everyone else to chat.
+    later(() => { wrap.style.transition = 'opacity .5s'; wrap.style.opacity = '0'; setTimeout(() => { close(); if (preview) return; if (window.PRA_HOME) goHome(); else if (!PAGES.chat.test(path)) location.href = PAGES.chat.url; }, 500); }, SHOW_MS);
   }
 
   function markComplete() {

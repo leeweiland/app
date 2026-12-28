@@ -168,7 +168,7 @@ document.getElementById('profilePicInput').addEventListener('change', (e) => {
 // screen besides their group chat), unless sent somewhere specific.
 function redirectAfterAuth(user) {
   const params = new URLSearchParams(location.search);
-  const home = user?.role === 'trainee' ? '/chat-app/training-protocol.html?userId=' + encodeURIComponent(user.id) : '/chat-app/chat.html';
+  const home = user?.role === 'trainee' ? '/chat-app/training-protocol.html?userId=' + encodeURIComponent(user.id) + '&latest=1' : '/chat-app/chat.html';
   location.href = params.get('next') || home;
 }
 

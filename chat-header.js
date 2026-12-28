@@ -239,7 +239,7 @@ window.PRABack = (function () {
     if (window.PRAFeed) return Promise.resolve();
     if (!feedPromise) feedPromise = new Promise((resolve, reject) => {
       const sc = document.createElement('script');
-      sc.src = '/chat-app/feed.js?v=12';
+      sc.src = '/chat-app/feed.js?v=13';
       sc.onload = () => resolve();
       sc.onerror = () => { feedPromise = null; reject(new Error('feed.js failed to load')); };
       document.body.appendChild(sc);
@@ -1102,6 +1102,10 @@ window.PRABack = (function () {
     const allowed = (href) => { const f = featureFor(href); return !myAccess || !f || myAccess[f] !== false; };
     window.PRA_ACCESS = myAccess;
     window.PRA_ME = { id: myId, role: myRole };
+    // Low-ticket buyers' home is their protocol, the one ordered last: Quick
+    // Start and the Videos feed end there. Everyone else's is chat (Lee, 2026-12-28).
+    window.PRA_HOME = myRole === 'trainee' && myId && allowed('/chat-app/training-protocol.html')
+      ? '/chat-app/training-protocol.html?userId=' + encodeURIComponent(myId) + '&latest=1' : null;
     // Long-press any icon on a phone to see its label (icon-tips.js).
     if (!document.getElementById('pra-icon-tips-js')) {
       const it = document.createElement('script'); it.id = 'pra-icon-tips-js'; it.src = '/chat-app/icon-tips.js?v=1'; document.body.appendChild(it);
@@ -1116,7 +1120,7 @@ window.PRABack = (function () {
       window.PRA_QS_PROMISE.then(qs => {
         if (!qs || !qs.enabled) return;
         window.PRA_QS = qs;
-        const ts = document.createElement('script'); ts.id = 'pra-tutorial-js'; ts.src = '/chat-app/tutorial.js?v=4'; document.body.appendChild(ts);
+        const ts = document.createElement('script'); ts.id = 'pra-tutorial-js'; ts.src = '/chat-app/tutorial.js?v=5'; document.body.appendChild(ts);
       }).catch(() => {});
     }
     {

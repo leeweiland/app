@@ -1301,7 +1301,9 @@ async function init() {
   } else if (enrolledPrograms.length || assignedPages.length) {
     syncProgramBtn();
     let saved = null;
-    try { const k = localStorage.getItem('praProtocolChoice.' + targetUserId); saved = !canEdit && !pageSlug && !params.get('program') && k ? protocolChoices().find(c => c.key === k) : null; } catch {}
+    // App open / end of Quick Start (low ticket): the one ordered last, not the last one picked.
+    const openLatest = me.role === 'trainee' && (params.get('launch') === '1' || params.get('latest') === '1');
+    try { const k = localStorage.getItem('praProtocolChoice.' + targetUserId); saved = !canEdit && !pageSlug && !params.get('program') && !openLatest && k ? protocolChoices().find(c => c.key === k) : null; } catch {}
     if (saved) await showProgramView(saved.opt);
     else if (!pageSlug && (params.get('program') || params.get('view') === 'program' || !steps.length || me.role === 'trainee')) await showProgramView(enrolledPrograms.length ? {} : protocolChoices()[0].opt);
   }

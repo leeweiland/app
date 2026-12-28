@@ -502,6 +502,8 @@
   .coach-quota-badge { display: inline-block; font-family: var(--font-secondary); font-size: .66rem; font-weight: 700; letter-spacing: .02em; color: var(--pra-dim); background: rgba(255,255,255,0.06); border: 1px solid var(--pra-border); border-radius: 999px; padding: 1px 6px; white-space: nowrap; cursor: default; }
   .thread-protocol-link { font-family: var(--font-secondary); font-size: .728rem; letter-spacing: .04em; text-transform: uppercase; color: var(--pra-blue); text-decoration: underline; }
   .thread-protocol-link:hover { text-decoration: underline; }
+  .thread-protocol-link.as-btn { width: fit-content; margin-top: 6px; padding: 7px 16px; border-radius: 999px; background: var(--pra-blue); color: #fff; font-family: inherit; font-size: .86rem; font-weight: 600; letter-spacing: 0; text-transform: none; text-decoration: none; line-height: 1.2; box-shadow: 0 0 12px rgba(0,155,255,.45); }
+  .thread-protocol-link.as-btn:hover { text-decoration: none; filter: brightness(1.1); }
   .thread-appt-row { display: none; font-family: var(--font-secondary); font-size: .693rem; color: #39ff14; margin-top: 3px; gap: 8px; flex-wrap: wrap; align-items: center; }
   .thread-appt-link { color: #39ff14; text-decoration: underline; white-space: nowrap; }
   .thread-appt-link:hover { opacity: 0.75; }
@@ -3017,7 +3019,7 @@ function roleBadgeHtml(u) {
   if (u?.role === 'online') return '<span class="role-tag role-tag-online">Online</span>';
   if (u?.role === 'gym') return '<span class="role-tag role-tag-gym">Gym</span>';
   if (u?.role === 'user') return '<span class="role-tag role-tag-user">User</span>';
-  if (u?.role === 'trainee') return '<span class="role-tag role-tag-user" title="Handstand Protocol buyer, not a full student yet">Trainee</span>';
+  if (u?.role === 'trainee') return '<span class="role-tag role-tag-user" title="Low-ticket protocol buyer, not a full student yet">Trainee</span>';
   return '';
 }
 // "Renew by <end date>" (server sends `renewal` to coaches/admins only).
@@ -4413,15 +4415,9 @@ async function openConvo(id, { restoreScrollTop } = {}) {
     protocolLink.href = '/chat-app/training-protocol.html?userId=' + protocolStudent.id + '&convo=' + convo.id;
     protocolLink.textContent = 'Custom Training Protocol';
     protocolLink.style.display = 'block';
-    if (isTraineeRole(protocolStudent.role)) {
-      // Named after their protocol (e.g. "Foundation Body Mastery Jump Start").
-      protocolLink.textContent = 'Your Protocol';
-      const sid = protocolStudent.id, cid = convo.id;
-      fetch('/api/chat/training-protocol/' + encodeURIComponent(sid)).then(r => r.ok ? r.json() : null).then(d => {
-        const name = d && (d.programs || []).find(x => x.installed)?.name;
-        if (name && activeConvoId === cid) protocolLink.textContent = String(name).replace(/^Powerbatics\s+/i, '');
-      }).catch(() => {});
-    }
+    // Low ticket: a real button (Lee, 2026-12-28).
+    protocolLink.classList.toggle('as-btn', isTraineeRole(protocolStudent.role));
+    if (isTraineeRole(protocolStudent.role)) protocolLink.textContent = 'Go To Your Training';
   } else {
     protocolLink.style.display = 'none';
   }
@@ -11747,8 +11743,10 @@ async function renderPermsPrompt() {
   };
   const go = el.querySelector('.np-go');
   if (go) go.onclick = async () => {
+    window.PRA_PERMS_BUSY = true; // tutorial.js: don't leave the page while the phone is asking
     hideNotifPrompt();
     for (const a of askable) { try { await (a.onEnable && a.onEnable()); } catch {} }
+    setTimeout(() => { window.PRA_PERMS_BUSY = false; }, 1500);
   };
   // Straight to the right Settings page (app build 1.4+/1.11+ via PraSteps;
   // older iPhone builds fall back to the app's Settings page).

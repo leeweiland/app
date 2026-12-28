@@ -598,7 +598,7 @@
     arrow.innerHTML = '<svg viewBox="0 0 26 48"><path d="M13 1 L24 15 L2 15 Z" fill="rgb(255,43,214)"/><rect x="11" y="14" width="4" height="33" rx="2" fill="rgb(255,43,214)"/></svg>';
     arrow.style.cssText = `left:${r.left + r.width / 2 - 13}px;top:${r.bottom + 12}px`;
     const tip = document.createElement('div'); tip.className = 'pf-xtip';
-    tip.innerHTML = `<div class="k">Done watching?</div><div class="t">Tap the <b>X</b> to close the videos and go to ${me.groupConvoId ? 'your chat group' : 'your chats'}.</div><div class="f"><button type="button">Got it</button></div>`;
+    tip.innerHTML = `<div class="k">Done watching?</div><div class="t">Tap the <b>X</b> to close the videos and go to ${window.PRA_HOME ? 'your training' : me.groupConvoId ? 'your chat group' : 'your chats'}.</div><div class="f"><button type="button">Got it</button></div>`;
     root.append(ring, arrow, tip);
     const tw = tip.offsetWidth;
     tip.style.left = Math.max(12, Math.min(W - tw - 12, r.right - tw + 6)) + 'px';
@@ -789,6 +789,11 @@
     // Otherwise back to the page they were on (the feed sits over it).
     const auto = autoOpened;
     close();
+    // Low-ticket buyers: to their protocol (usually already right under the feed).
+    if (auto && window.PRA_HOME) {
+      if (location.pathname !== window.PRA_HOME.split('?')[0]) location.href = window.PRA_HOME;
+      return;
+    }
     // X tapped before their account info arrived: wait for it (it has the group).
     if (auto && !me.groupConvoId && mePending) { try { me.groupConvoId = (await mePending).groupConvoId || null; } catch {} }
     const toGroup = auto && me.groupConvoId;
