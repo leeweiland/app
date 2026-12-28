@@ -8205,7 +8205,7 @@ function openMediaKb(tab) {
   if (tab === 'gif') loadGifs(document.getElementById('gifSearchInput').value.trim());
   if (tab === 'video') { const q = document.getElementById('mkVideoSearch').value.trim(); if (mkVideoQuery !== mkVideoKey(q)) loadMkVideos(q); }
   if (tab === 'saved') loadTemplates(document.getElementById('templateSearchInput').value || '');
-  if (tab === 'link') renderMkLinks();
+  if (tab === 'link') { renderMkLinks(); mkRefreshLinks(); }
   applyMkFull();
 }
 
@@ -8213,6 +8213,9 @@ function openMediaKb(tab) {
 // The list lives in the CRM's student-pages.js -- add a page there and it
 // shows up here too. The copy below is only used if the CRM can't be reached.
 const MK_LINKS_FALLBACK = [
+  { label: 'Handstand Protocol – Access', url: 'https://www.pacificrimathletics.com/handstand-challenge-access' },
+  { label: 'Foundation Protocol – Access', url: 'https://www.pacificrimathletics.com/online-foundation-access' },
+  { label: 'Gym Master Session – Access', url: 'https://www.pacificrimathletics.com/gym-master-session-access' },
   { label: '10 Move Quiz', url: 'https://go.pacificrimathletics.com/quiz' },
   { label: '10 Move Quiz 2', url: 'https://go.pacificrimathletics.com/quiz2' },
   { label: 'Week 1 Homework', url: 'https://go.pacificrimathletics.com/homework' },
@@ -8220,23 +8223,20 @@ const MK_LINKS_FALLBACK = [
   { label: 'Week 1 Homework – Level 3', url: 'https://go.pacificrimathletics.com/homework3' },
   { label: 'Big Picture Intake', url: 'https://go.pacificrimathletics.com/intake' },
 ];
-let mkLinksLoad = null, mkLinkItems = [];
-function mkLoadLinks() {
-  if (window.PRA_STUDENT_PAGES) return Promise.resolve();
-  if (!mkLinksLoad) mkLinksLoad = new Promise((resolve) => {
-    const sc = document.createElement('script');
-    sc.src = 'https://crm-app-production-eb8f.up.railway.app/student-pages.js';
-    sc.onload = sc.onerror = () => { if (!Array.isArray(window.PRA_STUDENT_PAGES)) window.PRA_STUDENT_PAGES = MK_LINKS_FALLBACK; resolve(); };
-    setTimeout(() => sc.onload(), 5000);
-    document.head.appendChild(sc);
-  });
-  return mkLinksLoad;
+let mkLinkItems = [];
+// Asked for again every time the Links tab opens: the app can stay open for
+// days, and a list loaded once never showed links added since (Lee, 2026-12-27).
+function mkRefreshLinks() {
+  const sc = document.createElement('script');
+  sc.src = 'https://crm-app-production-eb8f.up.railway.app/student-pages.js?t=' + Date.now();
+  const done = () => { sc.remove(); renderMkLinks(); };
+  sc.onload = done; sc.onerror = done;
+  document.head.appendChild(sc);
 }
 function renderMkLinks() {
   const list = document.getElementById('mkLinkList');
-  if (!window.PRA_STUDENT_PAGES) { list.innerHTML = '<div class="mk-empty">Loading…</div>'; mkLoadLinks().then(renderMkLinks); return; }
   const q = document.getElementById('mkLinkSearch').value.trim().toLowerCase();
-  mkLinkItems = window.PRA_STUDENT_PAGES.filter(p => !q || p.label.toLowerCase().includes(q) || p.url.toLowerCase().includes(q));
+  mkLinkItems = (window.PRA_STUDENT_PAGES || MK_LINKS_FALLBACK).filter(p => !q || p.label.toLowerCase().includes(q) || p.url.toLowerCase().includes(q));
   list.innerHTML = mkLinkItems.length ? mkLinkItems.map((p, i) => `<div class="template-item mk-link-item" data-li="${i}"><div class="template-item-body"><div class="template-item-title">${escapeHtml(p.label)}</div><div class="template-item-text">${escapeHtml(p.url)}</div></div></div>`).join('') : '<div class="mk-empty">No match.</div>';
 }
 function setupMkLinks(textInput) {
