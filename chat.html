@@ -5777,7 +5777,7 @@ function vMediaSrc(m) { return `/api/chat/media/${m.driveFileId}` + (m.posterFil
 // screens, more rows below) so a batch reads as a batch -- every item shown,
 // never the old WhatsApp "+N" grid. A reply, forward or video-notes reply
 // stays its own bubble; a typed caption ends the cluster (shown under it).
-const CLUSTER_GAP_MS = 10 * 60 * 1000;
+const CLUSTER_WINDOW_MS = 24 * 60 * 60 * 1000; // from the panel's first item, so daily senders get a panel a day (Lee 2026-12-27)
 function clusterable(m) {
   // A kata level test stands alone too, with its label above it.
   return (m.type === 'image' || m.type === 'video') && !m.kata && !m.replyToId && !m.forwarded && !m.videoNotes?.length && (m.type === 'image' || m.driveFileId || !m.text);
@@ -5790,9 +5790,9 @@ function groupMessagesForRender(messages) {
     let j = i + 1;
     if (clusterable(m) && !m.text) {
       while (j < messages.length) {
-        const n = messages[j], prev = messages[j - 1];
-        if (!clusterable(n) || n.senderId !== m.senderId || new Date(n.createdAt) - new Date(prev.createdAt) > CLUSTER_GAP_MS) break;
-        // Separate sends within the gap share a panel too, whatever their batch id
+        const n = messages[j];
+        if (!clusterable(n) || n.senderId !== m.senderId || new Date(n.createdAt) - new Date(m.createdAt) > CLUSTER_WINDOW_MS) break;
+        // Separate sends within the window share a panel too, whatever their batch id
         // (Lee 2026-12-27: recording and sending one at a time flooded the chat).
         j++;
         if (n.text) break; // caption closes the cluster
