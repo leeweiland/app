@@ -5,7 +5,7 @@
 //   * Blue buttons: faint outer glow; a click pulses once and turns the inside
 //     transparent for a moment.
 //   * Order, detail, payment, FAQ and info boxes, form fields and accordions:
-//     one blue pulse around the box.
+//     one blue pulse around the box (gold on the white boxes, like their guarantee seal).
 //   * Checkout add-ons: the red arrows pulse in place, ticking one gives a red
 //     hit, and the box stays lit red while it's ticked.
 // Framer's PRAHits component (in the page layouts) and program-view.js load this,
@@ -18,10 +18,14 @@
   const html = document.documentElement;
 
   const CSS = `
-  #pra-edge { position: fixed; inset: 0; z-index: 2147483000; pointer-events: none; opacity: 0; will-change: opacity; box-shadow: inset 0 0 6px 1px rgba(0,155,255,.75), inset 0 0 34px 5px rgba(0,155,255,.5); }
+  /* Phones hide their address bar while scrolling, so the frame is taller than the screen and the
+     bottom edge is its own strip pinned to the real bottom: all four sides light from the first scroll. */
+  #pra-edge { position: fixed; top: 0; left: 0; right: 0; height: calc(100vh + 60px); height: calc(100lvh + 60px); z-index: 2147483000; pointer-events: none; opacity: 0; will-change: opacity; box-shadow: inset 0 0 6px 1px rgba(0,155,255,.75), inset 0 0 34px 5px rgba(0,155,255,.5); }
+  #pra-edge::after { content: ''; position: fixed; left: 0; right: 0; bottom: 0; height: 0; box-shadow: 0 0 6px 1px rgba(0,155,255,.75), 0 0 34px 5px rgba(0,155,255,.5); }
   @keyframes praBtnHit { 18%, 62% { background-color: transparent; box-shadow: 0 0 0 2px #009bff, 0 0 26px 5px rgba(0,155,255,.85); } }
   @keyframes praInkHit { 18%, 62% { color: #009bff; } }
   @keyframes praRingHit { 22% { box-shadow: 0 0 0 2px rgba(0,155,255,.95), 0 0 24px 4px rgba(0,155,255,.7); } }
+  @keyframes praGoldHit { 22% { box-shadow: 0 0 0 2px #f0c430, 0 0 26px 6px rgba(240,196,48,.75); } }
   @keyframes praRedHit { 20% { box-shadow: 0 0 0 3px #ff2a2a, 0 0 36px 8px rgba(255,42,42,.75); } }
   @keyframes praArrowGlow { from { filter: drop-shadow(0 0 2px rgba(255,42,42,.45)); } to { filter: drop-shadow(0 0 5px rgba(255,42,42,1)) drop-shadow(0 0 13px rgba(255,42,42,.85)); } }
   html[data-pra-fx] [data-pra-btn="glow"]:not([aria-expanded="true"]) { box-shadow: 0 0 14px rgba(0,155,255,.45); }
@@ -29,6 +33,7 @@
   html[data-pra-fx] [data-pra-hit="btn"][data-pra-light], html[data-pra-fx] [data-pra-hit="btn"][data-pra-light] * { animation: praInkHit .85s ease-out; }
   html[data-pra-fx] [data-pra-hit="btn"][data-pra-light] { animation: praBtnHit .85s ease-out, praInkHit .85s ease-out; }
   html[data-pra-fx] [data-pra-hit="ring"] { animation: praRingHit .9s ease-out; }
+  html[data-pra-fx] [data-pra-hit="gold"] { animation: praGoldHit .9s ease-out; }
   html[data-pra-fx] [data-pra-hit="red"] { animation: praRedHit .8s ease-out; }
   html[data-pra-fx] [data-pra-on] { box-shadow: 0 0 0 2px rgba(255,42,42,.9), 0 0 26px 4px rgba(255,42,42,.6); }
   html[data-pra-fx] [data-framer-name="Tick row"] [data-framer-name="Arrow"] { transform: none !important; opacity: 1 !important; overflow: visible; animation: praArrowGlow .9s ease-in-out infinite alternate; }
@@ -56,6 +61,7 @@
 
   // ── One pulse ──
   const timers = new WeakMap();
+  const ring = (box, field) => { if (box) hit(field || box, isLight(box) ? 'gold' : 'ring'); };
   function hit(el, kind) {
     if (!el) return;
     const prev = timers.get(el);
@@ -75,8 +81,9 @@
     return k && isBlue(k) && k.offsetHeight > btn.offsetHeight * .7 ? k : null;
   }
   // White card behind the button: white words would vanish while it's transparent.
-  function onLight(el) {
-    for (let p = el.parentElement; p; p = p.parentElement) {
+  const onLight = (el) => isLight(el.parentElement);
+  function isLight(el) {
+    for (let p = el; p; p = p.parentElement) {
       const m = getComputedStyle(p).backgroundColor.match(/[\d.]+/g);
       if (m && (m.length < 4 || +m[3] > .6)) return (+m[0] + +m[1] + +m[2]) / 3 > 170;
     }
@@ -130,21 +137,22 @@
       else if (btn.tagName !== 'A' || btn.offsetHeight > 26) hit(btn, 'ring');
       return;
     }
-    hit(t.closest(BOXES), 'ring');
+    ring(t.closest(BOXES));
   }, true);
 
   document.addEventListener('focusin', (e) => {
     const t = e.target;
     if (!t.matches || !t.matches('input:not([type="checkbox"]), textarea, select') || !active() || !inScope(t)) return;
-    hit(t, 'ring');
-    hit(t.closest(BOXES), 'ring');
+    const box = t.closest(BOXES);
+    ring(box || t, t);
+    ring(box);
   });
   // Card fields are the payment company's own frames: focus landing in one is the only sign.
   window.addEventListener('blur', () => setTimeout(() => {
     const f = document.activeElement;
     if (!f || f.tagName !== 'IFRAME' || !active()) return;
     hit(f.closest('.cf'), 'ring');
-    hit(f.closest(BOXES), 'ring');
+    ring(f.closest(BOXES));
   }, 0));
 
   // ── Scrolling ──
@@ -154,7 +162,7 @@
   function frame(now) {
     const dt = Math.min(60, now - prevT); prevT = now;
     if (now - lastMove > 60 || want < 1) want *= Math.exp(-dt / FADE);
-    shown += (want - shown) * (1 - Math.exp(-dt / 70));
+    shown += (want - shown) * (1 - Math.exp(-dt / 45));
     if (want < .01 && shown < .01) { want = shown = 0; edge.style.opacity = '0'; raf = 0; return; }
     edge.style.opacity = shown.toFixed(3);
     raf = requestAnimationFrame(frame);
@@ -171,7 +179,7 @@
     if (gone > 350) sum = STEP; // a fresh scroll pulses right away
     sum += d;
     if (d / Math.max(8, Math.min(gone, 100)) > 2.2) want = 1; // fast: stays lit
-    if (sum >= STEP && now - lastHit > GAP) { sum = 0; lastHit = now; want = Math.min(1, want + .65); }
+    if (sum >= STEP && now - lastHit > GAP) { sum = 0; lastHit = now; want = 1; }
     if (!raf && want) { prevT = now; raf = requestAnimationFrame(frame); }
   }, { capture: true, passive: true });
 
