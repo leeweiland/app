@@ -291,6 +291,7 @@
   // the iPhone/Android app they already have it.
   function appButtonsHtml(ab) {
     if (!ab || ab.enabled === false) return '';
+    if (/[?&]app=1(&|$)/.test(location.search)) return ''; // the website page shown inside the app (access.html)
     try { if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) return ''; } catch {}
     const ICONS = {
       ios: '<svg viewBox="0 0 24 24" fill="none"><rect x="7" y="2.5" width="10" height="19" rx="2.4" stroke="currentColor" stroke-width="1.6"/><path d="M10.5 18.5h3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
