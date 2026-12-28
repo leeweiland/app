@@ -46,6 +46,47 @@ document.addEventListener('click', (e) => {
   location.href = '/chat-app/training-protocol.html?page=' + encodeURIComponent(slug);
 }, true);
 
+// ── Our website links stay IN the app (Lee, 2026-12-27) ──────────────────
+// A low-ticket access link (.../handstand-challenge-access etc.) opens that
+// protocol on the Protocol page when the person has it. Any other page of our
+// website, tapped in the phone app, opens as a sheet inside the app (Done
+// returns here) instead of the phone's browser. App-store links still go to
+// the store. On a computer other pages open in a new tab as before.
+(() => {
+  const ACCESS = { 'handstand-challenge': 'hc21', 'online-foundation': 'jsk6', 'gym-master-session': 'bmss-gym' };
+  const parse = (href) => { try { return new URL(String(href || '').replace(/&amp;/g, '&'), location.href); } catch { return null; } };
+  const accessSku = (u) => {
+    const m = /^(?:www\.)?pacificrimathletics\.com$/i.test(u.hostname) && /^\/([a-z-]+)-access\/?$/i.exec(u.pathname);
+    return (m && ACCESS[m[1].toLowerCase()]) || null;
+  };
+  const isOurs = (u) => /^https?:$/.test(u.protocol) && u.origin !== location.origin
+    && (/(^|\.)pacificrimathletics\.com$/i.test(u.hostname) || /^crm-app-production[\w-]*\.up\.railway\.app$/i.test(u.hostname))
+    && !/^\/(android|ios|iphone|apple)\/?$/i.test(u.pathname);
+  const sheet = () => window.Capacitor?.isNativePlatform?.() && window.Capacitor.Plugins?.Browser;
+  // Same page the link would have opened, inside the app when it can.
+  const openPage = (href) => {
+    const B = sheet();
+    if (B) B.open({ url: href, presentationStyle: 'popover', toolbarColor: '#000000' }).catch(() => window.open(href, '_blank'));
+    else window.open(href, '_blank', 'noopener');
+  };
+  document.addEventListener('click', (e) => {
+    if (e.defaultPrevented || e.button > 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    const a = e.target && e.target.closest && e.target.closest('a[href]');
+    if (!a || a.closest('[contenteditable="true"], .composer-link-preview, #bulkLinkPreview')) return;
+    const u = parse(a.getAttribute('href'));
+    if (!u || !isOurs(u)) return;
+    const sku = accessSku(u);
+    if (!sku && !sheet()) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!sku) { openPage(u.href); return; }
+    fetch('/api/chat/my-program?sku=' + sku).then(r => r.ok ? r.json() : null).catch(() => null).then(d => {
+      if (d && d.templateId) location.href = '/chat-app/training-protocol.html?view=program&program=' + encodeURIComponent(d.templateId);
+      else openPage(u.href);
+    });
+  }, true);
+})();
+
 // ── Back button (Android hardware/gesture back) ──────────────────────────
 // The native app's back button walks the WebView's history and exits the app
 // when there's none -- so popups/threads that only toggled a class never gave

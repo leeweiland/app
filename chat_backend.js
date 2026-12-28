@@ -8862,7 +8862,7 @@ export async function handleChatRequest(req, res, url) {
       const allowed = p === "/api/chat/conversations" || p.startsWith("/api/chat/conversations/")
         || p === "/api/chat/contacts" || p.startsWith("/api/chat/me/") || p.startsWith("/api/chat/quickstart")
         || p === `/api/chat/training-protocol/${own}` || p === "/api/chat/training-protocol/video-error"
-        || p === `/api/chat/protocol-program/${own}` || p.startsWith("/api/chat/protocol-program/page/")
+        || p === "/api/chat/my-program" || p === `/api/chat/protocol-program/${own}` || p.startsWith("/api/chat/protocol-program/page/")
         || p.startsWith("/api/chat/profile/")
         || ["/api/chat/push-subscribe", "/api/chat/push-subscribe-native", "/api/chat/push-voip", "/api/chat/vapid-public-key", "/api/chat/active-conversation",
           "/api/chat/block", "/api/chat/unblock", "/api/chat/blocked", "/api/chat/report", "/api/chat/gifs"].includes(p);
@@ -10324,6 +10324,14 @@ export async function handleChatRequest(req, res, url) {
       let people = await protocolPeopleForUser(target);
       if (!isStaff(user)) people = people.filter(m => m.buyer || m.hasProtocol);
       return sendJson(res, 200, { people: people.length > 1 ? people : [] });
+    }
+
+    // A tapped access link (chat-header.js): this person's own program for that product, or null.
+    if (p === "/api/chat/my-program" && req.method === "GET") {
+      const want = PRODUCTS[url.searchParams.get("sku")] ? findProductTemplate(readJson(PROTOCOL_TEMPLATES_FILE, []), url.searchParams.get("sku")) : null;
+      const templates = want ? readJson(PROTOCOL_TEMPLATES_FILE, []) : [];
+      const has = want && (readJson(TRAINING_PROTOCOLS_FILE, {})[user.id]?.programs || []).some(e => findProgramTemplate(templates, e)?.id === want.id);
+      return sendJson(res, 200, { templateId: has ? want.id : null });
     }
 
     const TRAINING_PROTOCOL_RESERVED_SUBPATHS = ["upload-image", "upload-video", "search-videos", "video-folders", "label-video", "ai-generate", "apply", "default-protocol", "video-error"];
