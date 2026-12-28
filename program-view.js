@@ -137,8 +137,8 @@
   .pv-lv .pv-lock-ico { width: 18px; height: 18px; }
   .pv-lv-locked { position: relative; }
   .pv-lv-lockover { position: absolute; inset: 0 0 0 -26px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; pointer-events: none; }
-  .pv-lv-lockover .pv-lock-ico { width: 96px; height: 96px; color: #fff; filter: drop-shadow(0 0 14px rgba(0,0,0,.9)) drop-shadow(0 0 22px rgba(0,155,255,.35)); }
-  .pv-lv-locktext { max-width: min(380px, 100%); text-wrap: balance; font-family: var(--font-secondary); font-size: .74rem; letter-spacing: .14em; text-transform: uppercase; color: ${NEON}; font-weight: 700; line-height: 1.5; text-shadow: 0 0 10px rgba(0,0,0,.95); }
+  .pv-lv-lockover .pv-chest-ico { width: 96px; height: 96px; flex-shrink: 0; color: #fff; filter: drop-shadow(0 0 14px rgba(0,0,0,.9)) drop-shadow(0 0 22px rgba(0,155,255,.35)); }
+  .pv-lv-locktext { max-width: min(380px, 100%); text-wrap: balance; font-family: var(--font-secondary); font-size: .86rem; letter-spacing: .02em; text-transform: none; color: ${NEON}; font-weight: 700; line-height: 1.45; text-shadow: 0 0 10px rgba(0,0,0,.95); }
   @media (max-width: 700px) { .pv-lv-lockover { left: 66px; } } /* clear of the LEVEL labels */
   .pv-lv-top { padding-top: 6px; }
   .pv-lv-top::before { top: 12px; border-color: ${NEON}; background: ${NEON}; }
@@ -448,8 +448,9 @@
   function levelCount(s) { return Math.max(1, Math.min(12, Number(s.lockedCount) || 9)); }
   function levelsHtml(s) {
     const n = levelCount(s);
-    // One big padlock over every blurred level (Lee, 2026-12-15), with why.
-    const rows = `<div class="pv-lv-locked">${Array.from({ length: n }, (_, i) => `<div class="pv-lv"><span class="pv-lv-n">LEVEL ${i + 1}</span><span class="pv-lv-move" aria-hidden="true">${BLUR_MOVES[i % BLUR_MOVES.length]}</span></div>`).join('')}<div class="pv-lv-lockover">${LOCK_SVG}<div class="pv-lv-locktext">For your safety, these Levels require 1&nbsp;on&nbsp;1 Coaching, which also allows you to do it correctly while Fast Tracking your progress.</div></div></div>`;
+    // One big treasure chest over every blurred level (Lee, 2026-12-28; was a
+    // padlock), his words with his capitalization.
+    const rows = `<div class="pv-lv-locked">${Array.from({ length: n }, (_, i) => `<div class="pv-lv"><span class="pv-lv-n">LEVEL ${i + 1}</span><span class="pv-lv-move" aria-hidden="true">${BLUR_MOVES[i % BLUR_MOVES.length]}</span></div>`).join('')}<div class="pv-lv-lockover">${CHEST_SVG}<div class="pv-lv-locktext">And to get to even higher Levels of Strength &amp; Skill, 1&nbsp;on&nbsp;1 customized Coaching is recommended for 1.&nbsp;your safety and 2.&nbsp;to Fast Track your progress to heights you didn't realize were possible.  Like the example here.</div></div></div>`;
     const top = `<div class="pv-lv-top"><div class="pv-lv"><span class="pv-lv-n">LEVEL ${n + 1}</span></div><div class="pv-lv-name">${esc(s.finalName || '')}</div>${s.driveFileId ? `<video data-src="${mediaUrl(s.driveFileId)}#t=0.5" controls loop autoplay muted preload="metadata" playsinline></video>` : ''}</div>`;
     return `<div class="pv-levels">${s.title ? `<div class="pv-label pv-levels-title">${esc(s.title)}</div>` : ''}${rows}${top}</div>`;
   }
@@ -473,6 +474,7 @@
 
   function numBox(n, label = 'DAY') { return `<div class="pv-num"><b>${pad2(n)}</b><small>${label}</small></div>`; }
   const LOCK_SVG = '<svg class="pv-lock-ico" viewBox="0 0 24 24" fill="none"><rect x="5" y="10.5" width="14" height="10" rx="2" stroke="currentColor" stroke-width="1.7"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>';
+  const CHEST_SVG = '<svg class="pv-chest-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round"><path d="M3 11V9.5A4.5 4.5 0 0 1 7.5 5h9A4.5 4.5 0 0 1 21 9.5V11"/><path d="M3 11h18v8.5H3z"/><path d="M6.5 5.1V11M17.5 5.1V11M6.5 11v8.5M17.5 11v8.5"/><rect x="10" y="9.4" width="4" height="4.6" rx=".8" fill="#0b0d10"/><path d="M12 11.3v1"/></svg>';
   const CHAT_SVG = '<svg viewBox="0 0 24 24" fill="none"><path d="M4 5.5h16v10H9l-5 4v-14Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>';
 
   const every = (st) => `${st.waitAmount} ${Number(st.waitAmount) === 1 ? String(st.waitUnit).replace(/s$/, '') : st.waitUnit}`;
