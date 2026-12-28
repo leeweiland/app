@@ -5792,9 +5792,8 @@ function groupMessagesForRender(messages) {
       while (j < messages.length) {
         const n = messages[j], prev = messages[j - 1];
         if (!clusterable(n) || n.senderId !== m.senderId || new Date(n.createdAt) - new Date(prev.createdAt) > CLUSTER_GAP_MS) break;
-        // Sends now carry a batch id (feedGroupId): only files picked together
-        // share a panel -- a video sent on its own is its own panel (Lee 2026-12-20).
-        if ((n.feedGroupId || prev.feedGroupId) && n.feedGroupId !== prev.feedGroupId) break;
+        // Separate sends within the gap share a panel too, whatever their batch id
+        // (Lee 2026-12-27: recording and sending one at a time flooded the chat).
         j++;
         if (n.text) break; // caption closes the cluster
       }
