@@ -5,7 +5,7 @@
 //   * Blue buttons: faint outer glow; a click pulses once and turns the inside
 //     transparent for a moment.
 //   * Order, detail, payment, FAQ and info boxes, form fields and accordions:
-//     one blue pulse around the box (gold on the white boxes, like their guarantee seal).
+//     one blue pulse around the box (fields on a white box pulse gold, like its guarantee seal).
 //   * Checkout add-ons: the red arrows pulse in place, ticking one gives a red
 //     hit, and the box stays lit red while it's ticked.
 // Framer's PRAHits component (in the page layouts) and program-view.js load this,
@@ -61,7 +61,7 @@
 
   // ── One pulse ──
   const timers = new WeakMap();
-  const ring = (box, field) => { if (box) hit(field || box, isLight(box) ? 'gold' : 'ring'); };
+  const ring = (box, field) => { if (box) hit(field || box, field && isLight(box) ? 'gold' : 'ring'); };
   function hit(el, kind) {
     if (!el) return;
     const prev = timers.get(el);
