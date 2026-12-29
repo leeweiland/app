@@ -524,11 +524,12 @@
       if (!rest.length && !staff) return '';
       const body = rest.map(s => programStepHtml(s, { ...ctxBase, dayNumber: 0 })).join('');
       const secIdx = i;
-      return `<details class="pv-block"><summary class="pv-head">${numBox(i + 1, 'START')}<div class="pv-head-text"><div class="pv-head-title" data-edit="title">${esc(sec.title || 'Start here')}</div><div class="pv-chips"><span class="pv-chip" data-edit="chip">${esc(sec.chip || 'Watch before Day 1')}</span></div></div><span class="pv-caret">▾</span></summary>
+      const startOpen = i === 0 && /^start here$/i.test(String(sec.title || 'Start here').trim());
+      return `<details class="pv-block"${startOpen ? ' open' : ''}><summary class="pv-head">${numBox(i + 1, 'START')}<div class="pv-head-text"><div class="pv-head-title" data-edit="title">${esc(sec.title || 'Start here')}</div><div class="pv-chips"><span class="pv-chip" data-edit="chip">${esc(sec.chip || 'Watch before Day 1')}</span></div></div><span class="pv-caret">▾</span></summary>
         <div class="pv-body" data-section="${secIdx}"${i === 0 && lead ? ` data-lead="${esc(lead.id)}"` : ''}>${body}</div></details>`;
     };
 
-    // Every card starts closed (Lee, 2026-12-18). All days open, or staff: Day 1 first.
+    // Every card starts closed except Start here (Lee, 2026-12-28). All days open, or staff: Day 1 first.
     // Dripped courses: newest day on top, next locked day above it.
     // Bonus days sit under the program days, in template order, always open.
     const bonusDays = pr.days.filter(d => d.bonus).sort((a, b) => a.dayNumber - b.dayNumber).map((d, i) => ({ ...d, bonusIndex: i + 1 }));
@@ -557,7 +558,10 @@
     // A re-render (an edit or delete in Low Ticket / Page View, an unlock) keeps the
     // same blocks open and the same scroll position instead of jumping back (Lee, 2026-11-17).
     const blockKey = (d) => d.id || (d.dataset.bump ? 'bump:' + d.dataset.bump : '') || (d.querySelector(':scope > .pv-body[data-section]') ? 'sec:' + d.querySelector(':scope > .pv-body[data-section]').dataset.section : '');
-    const hadView = !!container.querySelector('.pv');
+    // Only for the same protocol: another one picked in the dropdown opens fresh.
+    const viewKey = String(pr.templateId || pr.name || '');
+    const hadView = !!container.querySelector('.pv') && container.dataset.pvKey === viewKey;
+    container.dataset.pvKey = viewKey;
     const prevOpen = hadView ? new Map([...container.querySelectorAll('details.pv-block')].map(d => [blockKey(d), d.open]).filter(([k]) => k)) : null;
     const ctaKey = (b) => { const h = b.closest('[data-step-id], [data-bump]'); return h ? h.dataset.stepId || 'bump:' + h.dataset.bump : ''; };
     const openCalls = new Set([...container.querySelectorAll('[data-call-open][aria-expanded="true"]')].map(ctaKey));
