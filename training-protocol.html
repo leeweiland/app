@@ -777,10 +777,11 @@
 
   <div class="modal-backdrop" id="loadProtocolTemplateModal">
     <div class="pra-panel modal-box">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;flex-shrink:0">
-        <div class="pra-h2" style="white-space:nowrap">Saved Protocols</div>
-        <select class="pra-input" id="protocolTemplateSort" data-short="1" aria-label="Sort protocols" title="Sort" style="width:auto;min-width:0;flex:0 1 160px;padding:8px 4px;font-size:.72rem"></select>
-      </div>
+      <div class="pra-h2" style="margin-bottom:6px">Saved Protocols</div>
+      <div class="pra-muted" style="font-size:.78rem;margin-bottom:10px">Tap one to open it. Use Apply To inside to put it on a student.</div>
+      <button class="pra-btn pra-btn-ghost" id="newBlankProtocolBtn" style="width:100%;margin-bottom:10px;flex-shrink:0">+ New blank protocol in the Flow Builder</button>
+      <input class="pra-input" id="protocolTemplateSearch" placeholder="Search saved protocols..." autocomplete="off" style="margin-bottom:8px;flex-shrink:0"/>
+      <select class="pra-input" id="protocolTemplateSort" aria-label="Sort protocols" style="margin-bottom:8px;flex-shrink:0"></select>
       <div id="protocolTemplateResults" class="modal-scroll-body"></div>
       <button class="pra-btn pra-btn-ghost" style="margin-top:14px;width:100%;flex-shrink:0" onclick="closeModal('loadProtocolTemplateModal')">Cancel</button>
     </div>
@@ -3592,6 +3593,7 @@ function setupProtocolTemplates() {
     openModal('loadProtocolTemplateModal');
     renderProtocolTemplateList();
   };
+  document.getElementById('newBlankProtocolBtn').onclick = () => newBlankInFlowBuilder();
   document.getElementById('resetFlowBtn').onclick = () => resetFlow();
   document.getElementById('deleteProtocolBtn').onclick = () => deleteOpenProtocol();
   document.getElementById('studentProtocolsBtn').onclick = () => {
@@ -3696,7 +3698,7 @@ function setupAiGenerate() {
 
 // Sort dropdown shared by the Saved, Low Ticket and Student Custom protocol
 // popups (Lee, 2026-12-29). Each popup remembers its last pick.
-const PROTOCOL_SORTS = [['az', 'Name A-Z'], ['za', 'Name Z-A'], ['edited', 'Last edited'], ['newest', 'Newest first'], ['oldest', 'Oldest first'], ['most', 'Most steps'], ['fewest', 'Fewest steps'], ['manual', 'Manual']];
+const PROTOCOL_SORTS = [['az', 'Name A-Z'], ['za', 'Name Z-A'], ['edited', 'Last edited'], ['newest', 'Newest first'], ['oldest', 'Oldest first'], ['most', 'Most steps'], ['fewest', 'Fewest steps'], ['manual', 'Manual (drag)']];
 const protocolSortName = t => String(t.studentName || t.productName || t.name || '');
 const protocolEditedAt = t => t.updatedAt || t.createdAt || '';
 // Manual: drag rows by the handle. The order and the pick are saved to the
@@ -3717,7 +3719,7 @@ function setupProtocolSort(sel, key, redraw, allRows) {
   let cur = (protocolSortPrefs[key] || {}).mode;
   if (!cur) { try { cur = localStorage.getItem(k); } catch {} }
   if (!PROTOCOL_SORTS.some(s => s[0] === cur)) cur = 'az';
-  sel.innerHTML = PROTOCOL_SORTS.map(([v, l]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${sel.dataset.short ? '' : 'Sort: '}${l}</option>`).join('');
+  sel.innerHTML = PROTOCOL_SORTS.map(([v, l]) => `<option value="${v}"${v === cur ? ' selected' : ''}>Sort: ${l}</option>`).join('');
   sel.value = cur;
   sel.onchange = () => {
     const patch = { mode: sel.value };
@@ -3926,6 +3928,23 @@ async function resetFlow() {
     body: JSON.stringify({ steps, templateId: null, name: '' }),
   });
 }
+async function newBlankInFlowBuilder() {
+  if (await flowBuilderAutoApplyOn('starting a blank protocol')) return;
+  closeModal('loadProtocolTemplateModal');
+  if (builderMode !== 'true') await setProtocolMode('flow', true);
+  // Only an unsaved draft (not a saved protocol) would be lost.
+  if (steps.length && !loadedTemplateId && !confirm('The Flow Builder has an unsaved draft. Throw it away and start blank? (Save it with the save icon first if you want to keep it.)')) return;
+  snapshotBeforeChange();
+  steps = [];
+  loadedTemplateId = null;
+  protocolName = '';
+  updateProtocolTitleHint();
+  render();
+  await fetch('/api/chat/training-protocol/' + activeId, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ steps, templateId: null, name: '' }),
+  });
+}
 
 // Apply from the Student Custom Protocols list: one clear question naming
 // the protocol and whoever it lands on, then the same load as the folder.
@@ -4028,7 +4047,10 @@ let savedProtocolList = [];
 const isSavedPageTemplate = t => !!(t && t.settings && t.settings.publicSlug);
 async function renderProtocolTemplateList(filterOnly) {
   const list = document.getElementById('protocolTemplateResults');
+  const search = document.getElementById('protocolTemplateSearch');
   if (!filterOnly) {
+    search.value = '';
+    search.oninput = () => renderProtocolTemplateList(true);
     list.innerHTML = '<div class="pra-muted" style="padding:8px;font-size:.82rem">Loading…</div>';
     await protocolSortSaving;
     const r = await fetch('/api/chat/protocol-templates');
@@ -4041,11 +4063,12 @@ async function renderProtocolTemplateList(filterOnly) {
     protocolSortPrefs = d.sortPrefs || {};
     setupProtocolSort(document.getElementById('protocolTemplateSort'), 'saved', () => renderProtocolTemplateList(true), () => savedProtocolList);
   }
+  const words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
   const sort = document.getElementById('protocolTemplateSort').value;
-  const templates = sortProtocols(savedProtocolList, sort, 'saved');
-  const drag = canDragProtocols(sort, false);
+  const templates = sortProtocols(savedProtocolList.filter(t => words.every(w => String(t.name || '').toLowerCase().includes(w))), sort, 'saved');
+  const drag = canDragProtocols(sort, words.length);
   wireProtocolDrag(list, 'saved', false);
-  if (!templates.length) { list.innerHTML = `<div class="pra-muted" style="padding:8px;font-size:.82rem">No saved protocols yet.</div>`; return; }
+  if (!templates.length) { list.innerHTML = `<div class="pra-muted" style="padding:8px;font-size:.82rem">${savedProtocolList.length ? 'No match.' : 'No saved templates yet.'}</div>`; return; }
   list.innerHTML = templates.map(t => `
     <div class="template-item" data-id="${t.id}">
       ${drag ? PROTOCOL_DRAG_HANDLE : ''}
