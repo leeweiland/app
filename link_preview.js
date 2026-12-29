@@ -110,7 +110,10 @@ export async function getLinkPreview(rawUrl) {
     if (yt) data = await youtubePreview(url, yt[1], ctrl.signal);
     else if (card) data = { url, siteName: "Pacific Rim Athletics", title: card.title, description: card.description, image: card.image };
     else {
-      const { finalUrl, html, image: directImage } = await fetchText(url, ctrl.signal);
+      // The website's /online-enrolled?s=<slug> is one page for every quiz and
+      // homework; its short link gives that page's own title and picture.
+      const saved = /(^|\.)pacificrimathletics\.com$/i.test(u.hostname) && /^\/online-enrolled\/?$/.test(u.pathname) && u.searchParams.get("s");
+      const { finalUrl, html, image: directImage } = await fetchText(saved ? `https://go.pacificrimathletics.com/p/${encodeURIComponent(saved)}` : url, ctrl.signal);
       const host = new URL(finalUrl).hostname.replace(/^www\./, "");
       let image = directImage || metaContent(html, ["og:image:secure_url", "og:image", "twitter:image", "twitter:image:src"]);
       if (image) { try { image = new URL(image, finalUrl).href; } catch { image = ""; } }
