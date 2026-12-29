@@ -105,7 +105,7 @@
   .page-group { display: flex; flex-direction: column; gap: 16px; }
   [data-edit-on] { cursor: text; border-radius: 6px; transition: box-shadow .12s; }
   [data-edit-on]:hover { box-shadow: 0 0 0 1px rgba(0,155,255,.45); }
-  .editing-text { outline: 2px solid var(--pra-blue); outline-offset: 2px; border-radius: 6px; white-space: pre-wrap; cursor: text; background: rgba(0,155,255,.06); }
+  .editing-text { text-transform: none !important; outline: 2px solid var(--pra-blue); outline-offset: 2px; border-radius: 6px; white-space: pre-wrap; cursor: text; background: rgba(0,155,255,.06); }
   .sp-modal .pra-input, .sp-modal .pra-btn { box-sizing: border-box; max-width: 100%; }
   .editable-card { position: relative; cursor: pointer; }
   .editable-card:hover { outline: 1px solid rgba(0,155,255,0.45); outline-offset: 2px; border-radius: 12px; }
@@ -1138,6 +1138,7 @@ async function showProgramView(opt = {}) {
     ? fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ steps, settings: tplDraft.settings || undefined, goal: tplDraft.goal, bumps: tplDraft.bumps || undefined }) })
     : fetch(url)).catch(() => null);
   const data = r ? await r.json().catch(() => ({})) : {};
+  if (liveTextEdit && box.contains(liveTextEdit.el)) return; // typing in it: closing that text redraws
   if (!r || !r.ok) { box.innerHTML = `<div class="pra-muted" style="text-align:center;padding:40px 0">${escapeHtml(data.error || 'Could not load this program.')}</div>`; return; }
   if (viewMode !== 'program') return;
   const pr = data.program;
@@ -1983,51 +1984,149 @@ function rawFieldValue(step, field) {
   if (field === 'title' && step.type === 'day') return step.title || ('Day ' + step.dayNumber);
   return step[field] || '';
 }
-function makeTextEditable(el, step, field, { single = false } = {}) {
-  if (!el || !canEdit || el.dataset.editOn) return;
-  el.dataset.editOn = field;
-  el.title = 'Click to edit';
-  const start = (e) => {
-    if (el.isContentEditable) return;
-    e.preventDefault(); e.stopPropagation();
-    const before = rawFieldValue(step, field);
-    el.textContent = before;
+// One engine behind every click-to-edit text (Lee, 2026-12-28): pressing the
+// mouse starts editing right there, so click-hold-drag selects on the first
+// try, like any text box. Going straight from one text to another saves the
+// first one in place and holds the redraw until the last one closes (a redraw
+// would swap out the text being pressed).
+//   o.before() raw text   o.read(el) text now   o.changed(after, before)
+//   o.commit(after)       o.refresh() redraw    o.single: Enter saves
+let liveTextEdit = null;       // { el, finish(save, stay) } while one is open
+let textEditNeedsRender = false;
+let textEditRedrawing = false; // a removed line shifts the ones after it: no editing until redrawn
+function swallowClickOutside(el) {
+  // A drag released outside the text must not count as a click on what's there
+  // (e.g. fold up the day whose title is being edited).
+  window.addEventListener('mouseup', (ev) => {
+    if (el.contains(ev.target)) return;
+    const eat = (c) => { c.preventDefault(); c.stopPropagation(); };
+    window.addEventListener('click', eat, { capture: true, once: true });
+    setTimeout(() => window.removeEventListener('click', eat, true), 60);
+  }, { capture: true, once: true });
+}
+function textPointIn(el, x, y) {
+  const b = el.getBoundingClientRect();
+  const cx = Math.min(Math.max(x, b.left + 1), b.right - 1), cy = Math.min(Math.max(y, b.top + 1), b.bottom - 1);
+  const p = document.caretPositionFromPoint ? document.caretPositionFromPoint(cx, cy) : null;
+  const q = !p && document.caretRangeFromPoint ? document.caretRangeFromPoint(cx, cy) : null;
+  const node = p ? p.offsetNode : q && q.startContainer, off = p ? p.offset : q && q.startOffset;
+  return node && el.contains(node) ? [node, off] : null;
+}
+function wireClickToEdit(el, o) {
+  let byMouse = false;
+  const begin = (x, y) => {
+    if (liveTextEdit && !liveTextEdit.finish(true, true)) return null;
+    if (textEditRedrawing || !el.isConnected) return null;
+    const before = o.before();
+    const was = { html: el.innerHTML, style: el.getAttribute('style'), ph: el.dataset.placeholderOn };
+    el.textContent = before; delete el.dataset.placeholderOn;
+    if (o.onStart) o.onStart();
     try { el.contentEditable = 'plaintext-only'; } catch { el.contentEditable = 'true'; }
     if (el.contentEditable !== 'plaintext-only') el.contentEditable = 'true';
     el.classList.add('editing-text');
-    el.focus();
-    try { const r = document.createRange(); r.selectNodeContents(el); r.collapse(false); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); } catch {}
+    el.focus({ preventScroll: true });
+    const at = x == null ? null : textPointIn(el, x, y);
+    try {
+      const sel = getSelection();
+      if (at) sel.collapse(at[0], at[1]);
+      else { const r = document.createRange(); r.selectNodeContents(el); r.collapse(false); sel.removeAllRanges(); sel.addRange(r); }
+    } catch {}
     let done = false;
-    const finish = async (save) => {
-      if (done) return; done = true;
+    // stay = another text is being opened: keep this one on screen as it reads
+    // now and leave the redraw for later. Returns false if it had to redraw.
+    const finish = (save, stay) => {
+      if (done) return true; done = true;
+      if (liveTextEdit === me) liveTextEdit = null;
       el.removeEventListener('blur', onBlur); el.removeEventListener('keydown', onKey);
       // Read the words BEFORE leaving edit mode -- once the pre-wrap style is
       // gone, innerText folds every line break into a space (that squashed two
       // Handstand Protocol texts on 11/17 when they were clicked in and out).
-      const after = el.innerText.replace(/\u00a0/g, ' ').replace(/\r/g, '').replace(/\n{3,}/g, '\n\n').trim();
+      const after = o.read(el);
       el.contentEditable = 'false'; el.classList.remove('editing-text');
-      const flat = (x) => String(x).replace(/\s+/g, ' ').trim();
-      // Only the line breaks differ (and none survive) -> not a real edit.
-      const lostBreaksOnly = flat(after) === flat(before) && !/\n/.test(after) && /\n/.test(before);
-      if (!save || after === before.trim() || lostBreaksOnly) { render(); if (viewMode === 'program' && lastProgramViewOpt) showProgramView(lastProgramViewOpt); return; }
+      const changed = save && o.changed(after, before);
+      if (changed) o.commit(after);
+      // Emptying a text can remove its line, so that always redraws.
+      if (stay && (after || !changed)) {
+        textEditNeedsRender = true;
+        if (changed) { el.textContent = after; el.style.whiteSpace = 'pre-wrap'; }
+        else {
+          el.innerHTML = was.html;
+          if (was.style == null) el.removeAttribute('style'); else el.setAttribute('style', was.style);
+          if (was.ph) el.dataset.placeholderOn = was.ph;
+        }
+        return true;
+      }
+      if (textEditNeedsRender) { textEditNeedsRender = false; render(); }
+      const redraw = o.refresh();
+      if (changed && !after) { textEditRedrawing = true; Promise.resolve(redraw).finally(() => { textEditRedrawing = false; }); }
+      return false;
+    };
+    const onBlur = () => finish(true);
+    const onKey = (ev) => {
+      if (ev.key === 'Escape') { ev.preventDefault(); finish(false); }
+      else if (ev.key === 'Enter' && (o.single || ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); finish(true); }
+      ev.stopPropagation();
+    };
+    el.addEventListener('blur', onBlur);
+    el.addEventListener('keydown', onKey);
+    const me = liveTextEdit = { el, finish };
+    return at || [el, el.childNodes.length];
+  };
+  el.addEventListener('pointerdown', (e) => { byMouse = e.pointerType === 'mouse'; }, true);
+  el.addEventListener('mousedown', (e) => {
+    if (!byMouse || e.button !== 0 || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (liveTextEdit && liveTextEdit.el === el) {
+      // Already open: the browser selects by itself. Dragging on highlighted
+      // words starts a new selection instead of moving them.
+      swallowClickOutside(el);
+      const sel = getSelection();
+      if (e.detail === 1 && !e.shiftKey && !sel.isCollapsed) sel.collapseToStart();
+      return;
+    }
+    e.preventDefault(); // focus, caret and this first drag are ours
+    const from = begin(e.clientX, e.clientY);
+    if (!from) return;
+    swallowClickOutside(el);
+    const move = (ev) => {
+      if (!(ev.buttons & 1) || !liveTextEdit || liveTextEdit.el !== el) { stop(); return; }
+      ev.preventDefault();
+      const to = textPointIn(el, ev.clientX, ev.clientY);
+      if (to) try { getSelection().setBaseAndExtent(from[0], from[1], to[0], to[1]); } catch {}
+    };
+    const stop = () => { window.removeEventListener('mousemove', move, true); window.removeEventListener('mouseup', stop, true); };
+    window.addEventListener('mousemove', move, true);
+    window.addEventListener('mouseup', stop, true);
+  }, true);
+  el.addEventListener('dragstart', (e) => { if (el.isContentEditable) e.preventDefault(); });
+  // Touch taps and the pencil button come in as a click.
+  el.addEventListener('click', (e) => {
+    e.preventDefault(); e.stopPropagation();
+    if (liveTextEdit && liveTextEdit.el === el) return;
+    if (e.isTrusted) begin(e.clientX, e.clientY); else begin();
+  }, true);
+}
+const flatText = (x) => String(x).replace(/\s+/g, ' ').trim();
+// Only the line breaks differ (and none survive) -> not a real edit.
+const lostBreaksOnly = (after, before) => flatText(after) === flatText(before) && !/\n/.test(after) && /\n/.test(before);
+function makeTextEditable(el, step, field, { single = false } = {}) {
+  if (!el || !canEdit || el.dataset.editOn) return;
+  el.dataset.editOn = field;
+  el.title = 'Click to edit';
+  wireClickToEdit(el, {
+    single,
+    before: () => rawFieldValue(steps.find(x => x.id === step.id) || step, field),
+    read: (e2) => e2.innerText.replace(/\u00a0/g, ' ').replace(/\r/g, '').replace(/\n{3,}/g, '\n\n').trim(),
+    changed: (after, before) => after !== before.trim() && !lostBreaksOnly(after, before),
+    commit: (after) => {
       snapshotBeforeChange();
       const s = steps.find(x => x.id === step.id);
       if (!s) return;
       if (after) s[field] = after; else delete s[field];
       if (field === 'moveLabel') s.moveLabelManual = true;
-      render();
-      await saveSteps();
-    };
-    const onBlur = () => finish(true);
-    const onKey = (ev) => {
-      if (ev.key === 'Escape') { ev.preventDefault(); finish(false); }
-      else if (ev.key === 'Enter' && (single || ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); finish(true); }
-      ev.stopPropagation();
-    };
-    el.addEventListener('blur', onBlur);
-    el.addEventListener('keydown', onKey);
-  };
-  el.addEventListener('click', start, true);
+      if (builderMode === 'tpl') markTemplateDirty(); else saveSteps();
+    },
+    refresh: () => { render(); if (viewMode === 'program' && lastProgramViewOpt) return showProgramView(lastProgramViewOpt); },
+  });
 }
 // The text bits of one card: a text step's words (and its title), a video's name.
 function wireTextEditing(card, st) {
@@ -2068,37 +2167,23 @@ function wireProgramHeroEditing(box, templateId) {
     el.dataset.editOn = el.dataset.hero;
     el.title = 'Click to edit';
     if (!el.textContent.trim()) { el.textContent = 'Add a goal line'; el.style.opacity = '.45'; }
-    el.addEventListener('click', (e) => {
-      if (el.isContentEditable) return;
-      e.preventDefault(); e.stopPropagation();
-      const before = f.get();
-      el.textContent = before; el.style.opacity = '';
-      try { el.contentEditable = 'plaintext-only'; } catch {}
-      if (el.contentEditable !== 'plaintext-only') el.contentEditable = 'true';
-      el.classList.add('editing-text');
-      el.focus();
-      let done = false;
-      const finish = async (save) => {
-        if (done) return; done = true;
-        el.contentEditable = 'false'; el.classList.remove('editing-text');
-        const after = el.innerText.replace(/\s+/g, ' ').trim();
-        if (save && after !== before.trim()) {
-          const p2 = f.patch(after);
-          if (p2.goal !== undefined) tplDraft.goal = p2.goal;
-          if (p2.settings) {
-            const cur = tplDraft.settings || {};
-            tplDraft.settings = { ...cur, ...p2.settings, ...(p2.settings.appButtons ? { appButtons: { ...(cur.appButtons || {}), ...p2.settings.appButtons } } : {}) };
-          }
-          markTemplateDirty();
+    wireClickToEdit(el, {
+      single: true,
+      before: () => f.get(),
+      onStart: () => { el.style.opacity = ''; },
+      read: (e2) => flatText(e2.innerText),
+      changed: (after, before) => after !== before.trim(),
+      commit: (after) => {
+        const p2 = f.patch(after);
+        if (p2.goal !== undefined) tplDraft.goal = p2.goal;
+        if (p2.settings) {
+          const cur = tplDraft.settings || {};
+          tplDraft.settings = { ...cur, ...p2.settings, ...(p2.settings.appButtons ? { appButtons: { ...(cur.appButtons || {}), ...p2.settings.appButtons } } : {}) };
         }
-        showProgramView(lastProgramViewOpt);
-      };
-      el.addEventListener('blur', () => finish(true), { once: true });
-      el.addEventListener('keydown', (ev) => {
-        if (ev.key === 'Escape') { ev.preventDefault(); finish(false); }
-        else if (ev.key === 'Enter') { ev.preventDefault(); finish(true); }
-      });
-    }, true);
+        markTemplateDirty();
+      },
+      refresh: () => showProgramView(lastProgramViewOpt),
+    });
   });
 }
 // Add-ons, edited right in the Low Ticket view: click a title / intro /
@@ -2114,32 +2199,17 @@ function inlineTextEdit(el, { get, set, single = false, placeholder = '' }) {
   el.dataset.editOn = '1';
   el.title = 'Click to edit';
   if (!el.textContent.trim() && placeholder) { el.textContent = placeholder; el.dataset.placeholderOn = '1'; el.style.display = 'block'; }
-  el.addEventListener('click', (e) => {
-    if (el.isContentEditable) return;
-    e.preventDefault(); e.stopPropagation();
-    const before = get();
-    el.textContent = before; delete el.dataset.placeholderOn;
-    try { el.contentEditable = 'plaintext-only'; } catch {}
-    if (el.contentEditable !== 'plaintext-only') el.contentEditable = 'true';
-    el.classList.add('editing-text');
-    el.focus();
-    let done = false;
-    const finish = (save) => {
-      if (done) return; done = true;
-      let after = el.innerText.replace(/\u00a0/g, ' ').replace(/\r/g, '');
-      after = single ? after.replace(/\s+/g, ' ').trim() : after.replace(/\n{3,}/g, '\n\n').trim();
-      el.contentEditable = 'false'; el.classList.remove('editing-text');
-      const flat = (x) => String(x).replace(/\s+/g, ' ').trim();
-      if (save && after !== String(before).trim() && !(flat(after) === flat(before) && !/\n/.test(after))) { set(after); bumpsChanged(); }
-      else showProgramView(lastProgramViewOpt);
-    };
-    el.addEventListener('blur', () => finish(true), { once: true });
-    el.addEventListener('keydown', (ev) => {
-      if (ev.key === 'Escape') { ev.preventDefault(); finish(false); }
-      else if (ev.key === 'Enter' && (single || ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); finish(true); }
-      ev.stopPropagation();
-    });
-  }, true);
+  wireClickToEdit(el, {
+    single,
+    before: () => String(get()),
+    read: (e2) => {
+      const t = e2.innerText.replace(/\u00a0/g, ' ').replace(/\r/g, '');
+      return single ? flatText(t) : t.replace(/\n{3,}/g, '\n\n').trim();
+    },
+    changed: (after, before) => after !== before.trim() && !(flatText(after) === flatText(before) && !/\n/.test(after)),
+    commit: (after) => { set(after); markTemplateDirty(); },
+    refresh: () => showProgramView(lastProgramViewOpt),
+  });
 }
 function wireBumpEditing(box) {
   if (!canEdit || builderMode !== 'tpl') return;
@@ -2941,6 +3011,12 @@ function render() {
     };
   });
   world.querySelectorAll('.step-video').forEach(btn => { btn.onclick = (e) => { e.stopPropagation(); openVideoPanel(btn.dataset.id); }; });
+  // The words on a card edit right where they are, no pencil needed (Lee,
+  // 2026-12-28). The rest of the card still moves the canvas.
+  if (canEdit) world.querySelectorAll('.step-edit').forEach(btn => {
+    const st = steps.find(x => x.id === btn.dataset.id), card = btn.closest('.step-card');
+    if (st && card && (st.type === 'text' || st.type === 'video')) wireTextEditing(card, st);
+  });
   world.querySelectorAll('.step-edit').forEach(btn => {
     btn.onclick = () => {
       const s = steps.find(x => x.id === btn.dataset.id);
@@ -3270,7 +3346,7 @@ function setupCanvasPanZoom() {
   // controls only appear as an overlay when tapped, so a drag starting
   // anywhere on the video element itself should pan like the rest of the
   // card.
-  const isInteractiveTarget = (target) => !!target.closest('button, input, textarea, select, a');
+  const isInteractiveTarget = (target) => !!target.closest('button, input, textarea, select, a, .editing-text');
 
   let dragging = false, dragStartX = 0, dragStartY = 0, startCanvasX = 0, startCanvasY = 0;
   canvasEl.addEventListener('mousedown', (e) => {
