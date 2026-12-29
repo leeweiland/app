@@ -712,13 +712,14 @@
   @container thread (min-width: 420px) { .bubble-row.cluster-row { --cl-cols: 3; } }
   @container thread (min-width: 760px) { .bubble-row.cluster-row { --cl-cols: 4; } }
   .bubble-sender { font-family: var(--font-secondary); font-size: .68rem; color: var(--pra-blue); margin-bottom: 3px; }
-  .bubble-time { font-family: var(--font-secondary); font-size: .62rem; color: var(--pra-dim); margin-top: 3px; white-space: nowrap; }
+  .bubble-time { font-family: var(--font-secondary); font-size: .62rem; color: var(--pra-dim); margin-top: 3px; }
   /* Inline-block (not inline) so vertical-align actually applies — a plain
      inline element ignores it, which left the tick SVG sitting a couple
      pixels lower than the timestamp text's baseline. text-align:right on
      the parent .bubble-time still right-aligns this together with the
      timestamp text as a single inline run, no flex needed. */
-  .bubble-ticks { display: inline-flex; align-items: center; gap: 3px; vertical-align: -1px; margin-left: 4px; cursor: pointer; }
+  /* Wraps: in a big group one unbroken line of ticks was wider than the phone and pushed the whole message off the left edge (Lee, 2026-12-29). */
+  .bubble-ticks { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; max-width: 100%; box-sizing: border-box; align-items: center; gap: 3px; vertical-align: -1px; margin-left: 4px; cursor: pointer; }
   .bubble-ticks svg { display: block; }
   .bubble-tick { display: inline-flex; align-items: center; gap: 2px; }
   /* Initials after each person's tick, blue once they've read it (Lee 2026-12-10). */
