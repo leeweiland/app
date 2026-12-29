@@ -6558,9 +6558,18 @@ function canCreateDm(creator, otherUser) {
   if (isTrainee(creator)) return false;
   const creatorIsClient = !isStaff(creator);
   const otherIsClient = !isStaff(otherUser);
-  if (creatorIsClient) return isAdmin(otherUser);
+  if (creatorIsClient) return false; // students only message staff in their group (Lee, 2026-12-29)
   if (otherIsClient) return isAdmin(creator);
   return true;
+}
+// The chat a student and staff use together: the student's own (or family)
+// group. A bulk message or a tap on a person lands here, never in a new DM.
+function clientGroupFor(viewer, otherUser, users, convos) {
+  const client = isStaff(viewer) ? otherUser : viewer;
+  if (isStaff(client) || !(isStaff(viewer) || isStaff(otherUser))) return null;
+  const host = client.sharedGroupWith && users.some(u => u.id === client.sharedGroupWith) ? client.sharedGroupWith : client.id;
+  return convos.find(c => (c.autoGroupType === "student" || c.autoGroupType === "trainee") && c.autoGroupUserId === host
+    && c.participantIds.includes(viewer.id) && c.participantIds.includes(client.id)) || null;
 }
 
 // Run once at boot too, so the two groups reflect the current roster right
@@ -7619,11 +7628,19 @@ export async function handleChatRequest(req, res, url) {
       return { ok: r.ok, json: await r.json().catch(() => ({})) };
     };
     (async () => {
+      const usersNow = readJson(USERS_FILE, []), convosNow = readJson(CONVOS_FILE, []);
+      const done = new Set();
       for (const it of items) {
         try {
           let convoId = it.convoId;
+          // An old private chat with a student was picked: send to their group.
+          const dm = convoId && convosNow.find(c => c.id === convoId && c.type === "dm");
+          const other = dm && usersNow.find(u => u.id === dm.participantIds.find(id => id !== user.id));
+          if (other) convoId = clientGroupFor(user, other, usersNow, convosNow)?.id || convoId;
           if (!convoId && it.contactId) convoId = (await call("/api/chat/conversations", { type: "dm", otherUserId: it.contactId })).json?.conversation?.id;
           if (!convoId) { job.failed++; continue; }
+          if (done.has(convoId)) { job.sent++; continue; } // same group picked twice: one message
+          done.add(convoId);
           let ok = true;
           for (const b of (Array.isArray(it.bodies) ? it.bodies : [])) ok = (await call(`/api/chat/conversations/${encodeURIComponent(convoId)}/messages`, b)).ok && ok;
           if (ok) job.sent++; else job.failed++;
@@ -11961,6 +11978,8 @@ export async function handleChatRequest(req, res, url) {
       } else {
         const other = users.find(u => u.id === body.otherUserId);
         if (!other) return sendJson(res, 400, { error: "Unknown user" });
+        const group = clientGroupFor(user, other, users, readJson(CONVOS_FILE, []));
+        if (group) return sendJson(res, 200, { conversation: group });
         // Written back when only a client could ever hit this — now a
         // coach can too (see canCreateDm's comment), and "you can only chat
         // with coaches" makes no sense said to a coach.
@@ -11968,7 +11987,7 @@ export async function handleChatRequest(req, res, url) {
           return sendJson(res, 403, {
             error: isStaff(user)
               ? "Coaches reach students through the shared group chat, not a direct message."
-              : "You can only chat with coaches.",
+              : "Message your coaches in your group chat.",
           });
         }
         const convos = readJson(CONVOS_FILE, []);

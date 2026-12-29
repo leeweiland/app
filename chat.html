@@ -3917,6 +3917,10 @@ async function sendBulkMessages() {
   try {
     if (bulkFiles.length) {
       let t0 = targets[0], convoId = t0.convoId;
+      // An old private chat with a student: photos go to their group, like the text will.
+      const dm0 = convoId && conversations.find(c => c.id === convoId && c.type === 'dm');
+      const other0 = dm0 && (dm0.participants || []).find(x => x.id !== me.id);
+      if (other0 && !isStaffRole(other0.role)) { t0 = { ...t0, contactId: other0.id }; convoId = null; }
       if (!convoId && t0.contactId) {
         const r = await fetch('/api/chat/conversations', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'dm', otherUserId: t0.contactId }) });
         if (r.ok) convoId = (await r.json()).conversation?.id;
