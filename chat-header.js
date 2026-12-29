@@ -20,8 +20,9 @@
 // A saved protocol page (10 move quizzes, week-1 homework...) linked from a
 // chat bubble, link card, protocol text or button opens as a protocol on the
 // Protocol page (training-protocol.html?page=<slug>), not the phone's browser.
-// Covers go.pacificrimathletics.com/quiz|quiz2|homework|homework2|homework3,
-// any CRM /p/<slug>, and the website's /online-enrolled?s=<slug>.
+// Covers the website pages /10-move-quiz, /10-move-quiz-2, /homework,
+// /homework-2, /homework-3 (Lee, 2026-12-29) and /online-enrolled?s=<slug>, plus
+// the old go.pacificrimathletics.com and CRM /p/<slug> links.
 window.PRASavedPageSlug = function (href) {
   let u; try { u = new URL(String(href || '').replace(/&amp;/g, '&'), location.href); } catch { return null; }
   const host = u.hostname.toLowerCase(), path = u.pathname.toLowerCase().replace(/\/+$/, '');
@@ -29,6 +30,8 @@ window.PRASavedPageSlug = function (href) {
   if (/^go\.pacificrimathletics\.com$/.test(host) && SHORT[path]) return SHORT[path];
   const p = /^\/p\/([a-z0-9-]{1,80})$/.exec(path);
   if (p && (/(^|\.)pacificrimathletics\.com$/.test(host) || /^crm-app-production[\w-]*\.up\.railway\.app$/.test(host))) return p[1];
+  const PAGES = { '/10-move-quiz': '10-move-quiz', '/10-move-quiz-2': '10-move-quiz-2', '/homework': 'week-1-homework', '/homework-2': 'week-1-homework-level-2', '/homework-3': 'week-1-homework-level-3' };
+  if (/^(www\.)?pacificrimathletics\.com$/.test(host) && PAGES[path]) return PAGES[path];
   if (/^(www\.)?pacificrimathletics\.com$/.test(host) && path === '/online-enrolled') {
     const s = String(u.searchParams.get('s') || '').toLowerCase();
     if (/^[a-z0-9-]{1,80}$/.test(s)) return s;

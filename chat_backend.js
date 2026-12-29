@@ -3612,6 +3612,9 @@ async function crmProtocolPageMatch(person) {
   if (!r.ok) throw new Error(`CRM answered ${r.status}`);
   return r.json();
 }
+// The website page of a quiz / homework (same list in the CRM's saved_protocols.js).
+const SAVED_PAGE_PATHS = { "10-move-quiz": "/10-move-quiz", "10-move-quiz-2": "/10-move-quiz-2", "week-1-homework": "/homework", "week-1-homework-level-2": "/homework-2", "week-1-homework-level-3": "/homework-3" };
+const savedPageUrl = (slug) => "https://www.pacificrimathletics.com" + (SAVED_PAGE_PATHS[slug] || `/online-enrolled?s=${encodeURIComponent(slug)}`);
 function startProtocolTemplates() {
   return readJson(PROTOCOL_TEMPLATES_FILE, []).filter(t => t.kind !== "student" && t.kind !== "program" && Array.isArray(t.steps) && t.steps.length);
 }
@@ -9343,7 +9346,7 @@ export async function handleChatRequest(req, res, url) {
       const startTemplates = startProtocolTemplates();
       const startProtocol = {
         templates: startTemplates.map(t => ({ id: t.id, name: t.name, slug: pageSettingsOf(t)?.publicSlug || "" })).sort((a, b) => a.name.localeCompare(b.name)),
-        pages: startTemplates.filter(t => pageSettingsOf(t)?.publicSlug).map(t => ({ slug: pageSettingsOf(t).publicSlug, id: t.id, name: t.name, url: `${CRM_BASE_URL}/p/${pageSettingsOf(t).publicSlug}` })).sort((a, b) => a.slug.localeCompare(b.slug)),
+        pages: startTemplates.filter(t => pageSettingsOf(t)?.publicSlug).map(t => ({ slug: pageSettingsOf(t).publicSlug, id: t.id, name: t.name, url: savedPageUrl(pageSettingsOf(t).publicSlug) })).sort((a, b) => a.slug.localeCompare(b.slug)),
       };
       return sendJson(res, 200, { settings, staff, counts, defaultProtocol, startProtocol, sheets, noMedia, noMediaPending, accessFeatures: ACCESS_FEATURES, accessRoles: ACCESS_ROLES,
         defaultRenewalMessage: DEFAULT_RENEWAL_MESSAGE, defaultTraineeWelcome: DEFAULT_TRAINEE_WELCOME });

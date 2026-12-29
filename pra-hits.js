@@ -12,7 +12,7 @@
 // so one edit here changes the website and the app.
 (function () {
   if (window.PRAHits) return;
-  const FUNNEL = /^\/(?:(?:gym-master-session|online-foundation|handstand-challenge)(?:-checkout|-welcome|-access|-booking|-fast-track-call)?|online-(?:coaching|training-blocks)(?:-discount)?|online-enrolled)\/?$/;
+  const FUNNEL = /^\/(?:(?:gym-master-session|online-foundation|handstand-challenge)(?:-checkout|-welcome|-access|-booking|-fast-track-call)?|online-(?:coaching|training-blocks)(?:-discount)?|online-enrolled|10-move-quiz(?:-\d+)?|homework(?:-\d+)?)\/?$/;
   const APP_PAGE = /\/training-protocol\.html$/;
   const BLUE = 'rgb(0, 155, 255)';
   const html = document.documentElement;
