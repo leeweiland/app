@@ -42,7 +42,7 @@
   // A buyer's own access page (Handstand, Foundation, Master Session) from the
   // website, shown inside the app so nobody leaves it (Lee, 2026-12-27).
   // ?page=<access page> (&lt=<their code>) or ?program=<id> (an old in-app
-  // link); #day-3 opens that day. chat-header.js sends the links here.
+  // link). chat-header.js sends the links here.
   (async function () {
     const PAGES = ['handstand-challenge-access', 'online-foundation-access', 'gym-master-session-access'];
     const q = new URLSearchParams(location.search), frame = document.getElementById('accessFrame'), fallback = document.getElementById('fallback');
@@ -57,7 +57,6 @@
     if (!url) { location.replace('/chat-app/training-protocol.html' + (program ? '?view=program&program=' + encodeURIComponent(program) : '')); return; }
     const u = new URL(url);
     u.searchParams.set('app', '1'); // the website's app mode, as in the Shop
-    u.hash = location.hash;
     let loaded = false;
     const reveal = () => { frame.classList.remove('pending'); document.getElementById('frameCover').classList.add('gone'); };
     frame.addEventListener('load', () => { loaded = true; fallback.classList.remove('show'); setTimeout(reveal, 900); });

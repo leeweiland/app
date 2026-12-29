@@ -598,10 +598,6 @@
       window.scrollTo(0, prevScroll.win);
       if (scroller) scroller.scrollTop = prevScroll.el;
       requestAnimationFrame(() => { window.scrollTo(0, prevScroll.win); if (scroller) scroller.scrollTop = prevScroll.el; });
-    } else {
-      // A link ending in #day-2 (the daily emails and texts) opens that day.
-      const m = /^#day-(\d+)$/.exec(location.hash), day = m && container.querySelector('#pv-day-' + m[1]);
-      if (day) { day.open = true; const go = () => day.scrollIntoView({ block: 'start' }); requestAnimationFrame(go); setTimeout(go, 900); }
     }
     // Floating 60-second timer: one per page on <body>, so a re-render keeps a running countdown.
     if (pr.days.length) showFloatingTimer();
