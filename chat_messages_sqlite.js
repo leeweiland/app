@@ -272,6 +272,10 @@ export function deleteMessageById(id) {
 export function moveConversationMessages(fromId, toId) {
   return db.prepare("UPDATE messages SET conversationId = ? WHERE conversationId = ?").run(toId, fromId).changes;
 }
+// A person's own videos moved between chats; they keep their id and their place in time.
+export function moveSenderVideos(senderId, fromId, toId) {
+  return db.prepare("UPDATE messages SET conversationId = ? WHERE conversationId = ? AND senderId = ? AND type = 'video'").run(toId, fromId, senderId).changes;
+}
 export function deleteMessagesForConversation(conversationId) {
   db.prepare("DELETE FROM messages WHERE conversationId = ?").run(conversationId);
 }

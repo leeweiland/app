@@ -6394,7 +6394,14 @@ function syncDefaultGroups() {
     // (every coach joins, history stays) and gets the new-student messages.
     if (!convo && autoType === "student") {
       convo = convos.find(c => c.autoGroupType === "trainee" && c.autoGroupUserId === person.id);
-      if (convo) { convo.autoGroupType = "student"; newlyCreatedGroups.push({ convo, person, staffIds }); }
+      if (convo) {
+        convo.autoGroupType = "student"; newlyCreatedGroups.push({ convo, person, staffIds });
+        // Videos they sent a coach privately (quiz moves) come along, so every coach has them.
+        for (const dm of convos.filter(c => c.type === "dm" && c.participantIds.includes(person.id) && c.participantIds.every(id => id === person.id || staffIds.includes(id)))) {
+          const n = MessagesDB.moveSenderVideos(person.id, dm.id, convo.id);
+          if (n) console.log(`[groups] ${person.first} ${person.last}: ${n} videos moved from a private chat into their group`);
+        }
+      }
     }
     // `groupName`: a shared family login's own group name ("Mooring Kids").
     // Otherwise a family whose people all share a last name is
