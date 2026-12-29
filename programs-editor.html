@@ -496,7 +496,7 @@ function itemLabel(s) {
   const PUBLIC_SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?$/;
   let crmBase = 'https://crm-app-production-eb8f.up.railway.app';
   const SAVED_PAGE_PATHS = { '10-move-quiz': '/10-move-quiz', '10-move-quiz-2': '/10-move-quiz-2', 'week-1-homework': '/homework', 'week-1-homework-level-2': '/homework-2', 'week-1-homework-level-3': '/homework-3' };
-  const publicPageUrl = slug => 'https://www.pacificrimathletics.com' + (SAVED_PAGE_PATHS[slug] || '/online-enrolled?s=' + encodeURIComponent(slug));
+  const publicPageUrl = slug => SAVED_PAGE_PATHS[slug] ? 'https://www.pacificrimathletics.com' + SAVED_PAGE_PATHS[slug] : 'https://app-production-3c6a1.up.railway.app/go/protocol?s=' + encodeURIComponent(slug);
   function publicPageHint(slug) {
     const s = String(slug || '').trim().toLowerCase();
     if (!s) return 'Empty = no public page. Lowercase letters, numbers and dashes, e.g. 10-move-quiz.';

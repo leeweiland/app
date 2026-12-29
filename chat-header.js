@@ -21,7 +21,7 @@
 // chat bubble, link card, protocol text or button opens as a protocol on the
 // Protocol page (training-protocol.html?page=<slug>), not the phone's browser.
 // Covers the website pages /10-move-quiz, /10-move-quiz-2, /homework,
-// /homework-2, /homework-3 (Lee, 2026-12-29) and /online-enrolled?s=<slug>, plus
+// /homework-2, /homework-3 (Lee, 2026-12-29) and the removed /online-enrolled?s=<slug>, plus
 // the old go.pacificrimathletics.com and CRM /p/<slug> links.
 window.PRASavedPageSlug = function (href) {
   let u; try { u = new URL(String(href || '').replace(/&amp;/g, '&'), location.href); } catch { return null; }

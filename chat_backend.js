@@ -3614,7 +3614,8 @@ async function crmProtocolPageMatch(person) {
 }
 // The website page of a quiz / homework (same list in the CRM's saved_protocols.js).
 const SAVED_PAGE_PATHS = { "10-move-quiz": "/10-move-quiz", "10-move-quiz-2": "/10-move-quiz-2", "week-1-homework": "/homework", "week-1-homework-level-2": "/homework-2", "week-1-homework-level-3": "/homework-3" };
-const savedPageUrl = (slug) => "https://www.pacificrimathletics.com" + (SAVED_PAGE_PATHS[slug] || `/online-enrolled?s=${encodeURIComponent(slug)}`);
+// One without a website page opens in the app (/online-enrolled is gone, Lee 2026-12-29).
+const savedPageUrl = (slug) => SAVED_PAGE_PATHS[slug] ? "https://www.pacificrimathletics.com" + SAVED_PAGE_PATHS[slug] : `https://app-production-3c6a1.up.railway.app/go/protocol?s=${encodeURIComponent(slug)}`;
 function startProtocolTemplates() {
   return readJson(PROTOCOL_TEMPLATES_FILE, []).filter(t => t.kind !== "student" && t.kind !== "program" && Array.isArray(t.steps) && t.steps.length);
 }
