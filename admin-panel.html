@@ -28,7 +28,7 @@
   /* Visible page scrollbar on the right (every admin tab) -- the browser's
      default one was dark-on-dark and effectively invisible. */
   .pra-root { scrollbar-width: auto; scrollbar-color: #8a8a99 rgba(255,255,255,0.08); }
-  .wrap { max-width: 780px; margin: 0 auto; padding: 32px 20px 60px; }
+  .wrap { max-width: 940px; margin: 0 auto; padding: 32px 20px 60px; }
   .section { padding: 24px; margin-bottom: 20px; }
   /* position:fixed + a synced spacer, NOT position:sticky -- same pattern
      chat-header.js's own top bar uses (see its comment on why: sticky's
@@ -59,7 +59,7 @@
      fully see reads as broken (the first tab starts clipped, off-screen to
      the left, instead of flush with the scrollable edge), so this flips to
      flex-start right when scrolling is actually possible. */
-  .admin-tab-bar-inner { display: flex; justify-content: center; gap: 6px; overflow-x: auto; -webkit-overflow-scrolling: touch; padding: 9px 20px; max-width: 1100px; width: 100%; box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--pra-border) transparent; }
+  .admin-tab-bar-inner { display: flex; justify-content: center; gap: 6px; overflow-x: auto; -webkit-overflow-scrolling: touch; padding: 9px 12px; max-width: 1260px; width: 100%; box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--pra-border) transparent; }
   .admin-tab-bar-inner.is-scrollable { justify-content: flex-start; }
   /* Round chevrons at both ends (same look as the chat panel's), shown only
      when the tabs run past the bar; the one at an end dims (Lee, 2026-12-04). */
@@ -72,7 +72,7 @@
   .admin-tab-bar-inner::-webkit-scrollbar-track { background: transparent; }
   .admin-tab-bar-inner::-webkit-scrollbar-thumb { background: var(--pra-border); border-radius: 4px; }
   .admin-tab-bar-inner::-webkit-scrollbar-thumb:hover { background: var(--pra-dim); }
-  .admin-tab { flex: 0 0 auto; white-space: nowrap; padding: 9px 16px; border-radius: 8px; cursor: pointer; font-family: var(--font-secondary); font-size: .76rem; letter-spacing: .05em; text-transform: uppercase; color: var(--pra-dim); background: transparent; border: none; }
+  .admin-tab { flex: 0 0 auto; white-space: nowrap; padding: 9px 13px; border-radius: 8px; cursor: pointer; font-family: var(--font-primary); font-weight: 700; font-size: .8rem; color: var(--pra-dim); background: transparent; border: none; }
   .admin-tab:hover { color: #fff; }
   .admin-tab.active { background: var(--pra-blue); color: #fff; }
   #adminTabBarSpacer { margin-bottom: 20px; }
@@ -311,54 +311,153 @@
 
   #quickStartSection #qsSaveMsg:empty { display: none; }
   #quickStartSection #qsSaveMsg { margin: -6px 0 10px; }
-  #quickStartSection .qs-group { border: 1px solid var(--pra-border); border-radius: 12px; padding: 14px 16px; margin-bottom: 14px; background: rgba(255,255,255,.02); }
-  #quickStartSection .qs-h { font-weight: 800; font-size: .92rem; margin-bottom: 10px; color: #fff; }
-  #quickStartSection .qs-sub { font-size: .76rem; color: var(--pra-dim); margin: 12px 0 6px; }
-  #quickStartSection .qs-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 8px; font-size: .84rem; }
-  #quickStartSection .qs-radio, #quickStartSection .qs-chk { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; font-size: .84rem; }
-  #quickStartSection .qs-num input { width: 64px; display: inline-block; padding: 6px 8px; }
-  #quickStartSection .qs-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
-  #quickStartSection .qs-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: rgba(0,155,255,.12); border: 1px solid rgba(0,155,255,.4); font-size: .78rem; }
-  #quickStartSection .qs-chip button { background: none; border: none; color: var(--pra-dim); cursor: pointer; padding: 0; font-size: .9rem; }
+  :is(#quickStartSection, #protocolAiSection) .qs-group { border: 1px solid var(--pra-border); border-radius: 12px; padding: 14px 16px; margin-bottom: 14px; background: rgba(255,255,255,.02); }
+  :is(#quickStartSection, #protocolAiSection) .qs-h { font-weight: 800; font-size: .92rem; margin-bottom: 10px; color: #fff; }
+  :is(#quickStartSection, #protocolAiSection) .qs-sub { font-size: .76rem; color: var(--pra-dim); margin: 12px 0 6px; }
+  :is(#quickStartSection, #protocolAiSection) .qs-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 8px; font-size: .84rem; }
+  :is(#quickStartSection, #protocolAiSection) .qs-radio, :is(#quickStartSection, #protocolAiSection) .qs-chk { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; font-size: .84rem; }
+  :is(#quickStartSection, #protocolAiSection) .qs-num input { width: 64px; display: inline-block; padding: 6px 8px; }
+  :is(#quickStartSection, #protocolAiSection) .qs-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  :is(#quickStartSection, #protocolAiSection) .qs-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: rgba(0,155,255,.12); border: 1px solid rgba(0,155,255,.4); font-size: .78rem; }
+  :is(#quickStartSection, #protocolAiSection) .qs-chip button { background: none; border: none; color: var(--pra-dim); cursor: pointer; padding: 0; font-size: .9rem; }
   /* Each step is its own accordion row inside "Steps & wording". */
-  #quickStartSection .qs-step { border-top: 1px solid var(--pra-border); }
-  #quickStartSection .qs-step:first-child { border-top: none; }
-  #quickStartSection .qs-step > summary { list-style: none; display: flex; align-items: center; gap: 10px; padding: 10px 2px; cursor: pointer; user-select: none; }
-  #quickStartSection .qs-step > summary::-webkit-details-marker { display: none; }
-  #quickStartSection .qs-step > summary:hover .qs-step-t { color: #fff; }
-  #quickStartSection .qs-step[open] > summary { padding-bottom: 8px; }
-  #quickStartSection .qs-step[open] { padding-bottom: 6px; }
-  #quickStartSection .qs-step-h { font-weight: 800; font-size: .82rem; white-space: nowrap; }
-  #quickStartSection .qs-step-h span { color: #ffd23f; font-weight: 700; margin-left: 6px; }
-  #quickStartSection .qs-step-t { flex: 1; min-width: 0; font-size: .8rem; color: var(--pra-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #quickStartSection .qs-step-n { font-size: .68rem; color: var(--pra-dim); letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; }
-  #quickStartSection .qs-chev { width: 16px; height: 16px; flex-shrink: 0; opacity: .7; transition: transform .15s; }
-  #quickStartSection .qs-step[open] > summary .qs-chev { transform: rotate(180deg); }
-  #quickStartSection .qs-acc > summary .um-count { text-transform: none; letter-spacing: 0; font-size: .74rem; }
-  #quickStartSection .qs-step-tools { display: flex; gap: 8px; margin: -4px 0 10px; font-size: .74rem; }
-  #quickStartSection .qs-step-tools a { color: #009bff; }
-  #quickStartSection .qs-sub-row { display: grid; grid-template-columns: 22px minmax(0, 1fr) minmax(0, 1.4fr) 52px; grid-template-areas: "n area opts btns" ". title text text"; gap: 6px; align-items: center; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px dashed rgba(255,255,255,.06); }
-  #quickStartSection .qs-sub-row .n { grid-area: n; } #quickStartSection .qs-sub-row [data-f=area] { grid-area: area; } #quickStartSection .qs-sub-row [data-opts] { grid-area: opts; } #quickStartSection .qs-sub-row .qs-row-btns { grid-area: btns; } #quickStartSection .qs-sub-row [data-f=title] { grid-area: title; } #quickStartSection .qs-sub-row [data-f=text] { grid-area: text; }
-  #quickStartSection .qs-sub-row select { padding: 6px 8px; font-size: .78rem; min-width: 0; }
-  #quickStartSection .qs-opt-btn { height: 32px; padding: 0 8px; border-radius: 9px; border: 1px solid var(--pra-border); background: rgba(255,255,255,0.03); color: var(--pra-dim); font: inherit; font-size: .74rem; cursor: pointer; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-  #quickStartSection .qs-opt-btn.on { border-color: rgb(212,255,0); color: rgb(212,255,0); }
-  #quickStartSection .qs-row-btns { display: flex; gap: 2px; }
-  #quickStartSection .qs-row-btns button { width: 24px; height: 28px; border: 0; border-radius: 6px; background: none; color: var(--pra-dim); cursor: pointer; font-size: .9rem; }
-  #quickStartSection .qs-row-btns button:hover { background: rgba(255,255,255,.06); color: #fff; }
-  #quickStartSection .qs-extra { display: grid; grid-template-columns: 22px 130px 1fr; gap: 6px; align-items: center; margin: -2px 0 6px; }
-  #quickStartSection .qs-extra label { font-size: .7rem; font-weight: 700; color: #5cc8ff; text-align: right; }
-  #quickStartSection .qs-extra input { padding: 6px 8px; font-size: .8rem; }
-  #quickStartSection .qs-add { background: none; border: 1px dashed var(--pra-border); color: var(--pra-dim); border-radius: 8px; padding: 5px 10px; font: inherit; font-size: .74rem; cursor: pointer; margin-left: 28px; }
-  #quickStartSection .qs-add:hover { color: #fff; border-color: #009bff; }
+  :is(#quickStartSection, #protocolAiSection) .qs-step { border-top: 1px solid var(--pra-border); }
+  :is(#quickStartSection, #protocolAiSection) .qs-step:first-child { border-top: none; }
+  :is(#quickStartSection, #protocolAiSection) .qs-step > summary { list-style: none; display: flex; align-items: center; gap: 10px; padding: 10px 2px; cursor: pointer; user-select: none; }
+  :is(#quickStartSection, #protocolAiSection) .qs-step > summary::-webkit-details-marker { display: none; }
+  :is(#quickStartSection, #protocolAiSection) .qs-step > summary:hover .qs-step-t { color: #fff; }
+  :is(#quickStartSection, #protocolAiSection) .qs-step[open] > summary { padding-bottom: 8px; }
+  :is(#quickStartSection, #protocolAiSection) .qs-step[open] { padding-bottom: 6px; }
+  :is(#quickStartSection, #protocolAiSection) .qs-step-h { font-weight: 800; font-size: .82rem; white-space: nowrap; }
+  :is(#quickStartSection, #protocolAiSection) .qs-step-h span { color: #ffd23f; font-weight: 700; margin-left: 6px; }
+  :is(#quickStartSection, #protocolAiSection) .qs-step-t { flex: 1; min-width: 0; font-size: .8rem; color: var(--pra-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  :is(#quickStartSection, #protocolAiSection) .qs-step-n { font-size: .68rem; color: var(--pra-dim); letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; }
+  :is(#quickStartSection, #protocolAiSection) .qs-chev { width: 16px; height: 16px; flex-shrink: 0; opacity: .7; transition: transform .15s; }
+  :is(#quickStartSection, #protocolAiSection) .qs-step[open] > summary .qs-chev { transform: rotate(180deg); }
+  :is(#quickStartSection, #protocolAiSection) .qs-acc > summary .um-count { text-transform: none; letter-spacing: 0; font-size: .74rem; }
+  :is(#quickStartSection, #protocolAiSection) .qs-step-tools { display: flex; gap: 8px; margin: -4px 0 10px; font-size: .74rem; }
+  :is(#quickStartSection, #protocolAiSection) .qs-step-tools a { color: #009bff; }
+  :is(#quickStartSection, #protocolAiSection) .qs-sub-row { display: grid; grid-template-columns: 22px minmax(0, 1fr) minmax(0, 1.4fr) 52px; grid-template-areas: "n area opts btns" ". title text text"; gap: 6px; align-items: center; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px dashed rgba(255,255,255,.06); }
+  :is(#quickStartSection, #protocolAiSection) .qs-sub-row .n { grid-area: n; } :is(#quickStartSection, #protocolAiSection) .qs-sub-row [data-f=area] { grid-area: area; } :is(#quickStartSection, #protocolAiSection) .qs-sub-row [data-opts] { grid-area: opts; } :is(#quickStartSection, #protocolAiSection) .qs-sub-row .qs-row-btns { grid-area: btns; } :is(#quickStartSection, #protocolAiSection) .qs-sub-row [data-f=title] { grid-area: title; } :is(#quickStartSection, #protocolAiSection) .qs-sub-row [data-f=text] { grid-area: text; }
+  :is(#quickStartSection, #protocolAiSection) .qs-sub-row select { padding: 6px 8px; font-size: .78rem; min-width: 0; }
+  :is(#quickStartSection, #protocolAiSection) .qs-opt-btn { height: 32px; padding: 0 8px; border-radius: 9px; border: 1px solid var(--pra-border); background: rgba(255,255,255,0.03); color: var(--pra-dim); font: inherit; font-size: .74rem; cursor: pointer; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  :is(#quickStartSection, #protocolAiSection) .qs-opt-btn.on { border-color: rgb(212,255,0); color: rgb(212,255,0); }
+  :is(#quickStartSection, #protocolAiSection) .qs-row-btns { display: flex; gap: 2px; }
+  :is(#quickStartSection, #protocolAiSection) .qs-row-btns button { width: 24px; height: 28px; border: 0; border-radius: 6px; background: none; color: var(--pra-dim); cursor: pointer; font-size: .9rem; }
+  :is(#quickStartSection, #protocolAiSection) .qs-row-btns button:hover { background: rgba(255,255,255,.06); color: #fff; }
+  :is(#quickStartSection, #protocolAiSection) .qs-extra { display: grid; grid-template-columns: 22px 130px 1fr; gap: 6px; align-items: center; margin: -2px 0 6px; }
+  :is(#quickStartSection, #protocolAiSection) .qs-extra label { font-size: .7rem; font-weight: 700; color: #5cc8ff; text-align: right; }
+  :is(#quickStartSection, #protocolAiSection) .qs-extra input { padding: 6px 8px; font-size: .8rem; }
+  :is(#quickStartSection, #protocolAiSection) .qs-add { background: none; border: 1px dashed var(--pra-border); color: var(--pra-dim); border-radius: 8px; padding: 5px 10px; font: inherit; font-size: .74rem; cursor: pointer; margin-left: 28px; }
+  :is(#quickStartSection, #protocolAiSection) .qs-add:hover { color: #fff; border-color: #009bff; }
 
-  #quickStartSection .qs-tag { margin: 4px 0 3px 28px; font-size: .68rem; font-weight: 700; color: rgb(212,255,0); letter-spacing: .03em; }
-  #quickStartSection .qs-sub-row .n { color: var(--pra-dim); font-size: .72rem; text-align: right; }
-  #quickStartSection .qs-sub-row input { padding: 6px 8px; font-size: .8rem; }
-  @media (max-width: 560px) { #quickStartSection .qs-sub-row { grid-template-columns: 22px minmax(0, 1fr) 52px; grid-template-areas: "n area btns" ". opts opts" ". title title" ". text text"; } #quickStartSection .qs-extra { grid-template-columns: 22px 1fr; } #quickStartSection .qs-extra label { text-align: left; grid-column: 2; } #quickStartSection .qs-extra input { grid-column: 2; } }
+  :is(#quickStartSection, #protocolAiSection) .qs-tag { margin: 4px 0 3px 28px; font-size: .68rem; font-weight: 700; color: rgb(212,255,0); letter-spacing: .03em; }
+  :is(#quickStartSection, #protocolAiSection) .qs-sub-row .n { color: var(--pra-dim); font-size: .72rem; text-align: right; }
+  :is(#quickStartSection, #protocolAiSection) .qs-sub-row input { padding: 6px 8px; font-size: .8rem; }
+  @media (max-width: 560px) { :is(#quickStartSection, #protocolAiSection) .qs-sub-row { grid-template-columns: 22px minmax(0, 1fr) 52px; grid-template-areas: "n area btns" ". opts opts" ". title title" ". text text"; } :is(#quickStartSection, #protocolAiSection) .qs-extra { grid-template-columns: 22px 1fr; } :is(#quickStartSection, #protocolAiSection) .qs-extra label { text-align: left; grid-column: 2; } :is(#quickStartSection, #protocolAiSection) .qs-extra input { grid-column: 2; } }
   #quickStartSection table { width: 100%; border-collapse: collapse; font-size: .78rem; }
   #quickStartSection th, #quickStartSection td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--pra-border); white-space: nowrap; }
   #quickStartSection th { color: var(--pra-dim); font-weight: 700; }
-  #quickStartSection .qs-table-wrap { overflow-x: auto; }
+  :is(#quickStartSection, #protocolAiSection) .qs-table-wrap { overflow-x: auto; }
+
+  /* ── Shared look for every tab (Lee, 2026-12-29: neat, easy to read) ── */
+  .pra-root { --ad-text: #b4b6c2; }
+  .ad-head { margin-bottom: 18px; }
+  .ad-head .pra-h2 { font-size: 1.35rem; line-height: 1.25; }
+  .ad-subtitle { margin-top: 4px; font-size: .84rem; font-weight: 400; color: var(--ad-text); line-height: 1.45; }
+  .ad-group { display: flex; align-items: center; gap: 12px; margin: 26px 0 10px; font-size: .82rem; font-weight: 700; color: var(--pra-blue); }
+  .ad-group::after { content: ''; flex: 1; height: 1px; background: var(--pra-border); }
+  .um-card { padding: 0; margin-bottom: 10px; background: var(--pra-panel-2); }
+  .um-card > summary { padding: 13px 16px; gap: 12px; border-radius: 12px; }
+  .um-card[open] > summary { margin-bottom: 0; border-bottom: 1px solid var(--pra-border); border-radius: 12px 12px 0 0; }
+  .um-card h3, .um-card > summary h3 { font-family: var(--font-primary); font-size: .95rem; letter-spacing: 0; text-transform: none; font-weight: 700; }
+  .um-card .um-count, :is(#quickStartSection, #protocolAiSection) .qs-acc > summary .um-count { font-size: .74rem; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--ad-text); }
+  .ap-acc .um-count.ap-on, .um-count.ap-on { color: #3fb950 !important; }
+  .um-card-body, .um-card .ap-body { padding: 14px 16px 16px; margin: 0; border-top: 0; }
+  .ap-icon { width: 30px; height: 30px; border-radius: 8px; background: rgba(0,155,255,0.12); color: var(--pra-blue); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .ap-icon svg { width: 16px; height: 16px; }
+  .ap-group { font-size: .78rem; letter-spacing: 0; text-transform: none; margin: 18px 2px 10px; }
+  .um-row { padding: 14px 0; gap: 16px; }
+  .um-card-body > .um-row:first-child, .um-card-body > .ad-set:first-child { padding-top: 2px; border-top: 0; }
+  .um-card-body > .um-row:last-child, .um-card-body > .ad-set:last-child { padding-bottom: 0; }
+  .um-row .um-name, .um-name { font-size: .88rem; font-weight: 700; color: #fff; margin-bottom: 3px; }
+  .um-row .um-desc, .um-desc, .ap-sub-desc, .um-what { font-size: .8rem; font-weight: 400; color: var(--ad-text); line-height: 1.45; }
+  .um-sub { font-size: .8rem; color: var(--ad-text); }
+  .pra-muted { font-weight: 400; }
+  /* Bullets */
+  .ad-ul { list-style: none; margin: 6px 0 4px; padding: 0; display: grid; gap: 5px; font-size: .8rem; font-weight: 400; color: var(--ad-text); line-height: 1.45; }
+  .ad-ul li { position: relative; padding-left: 15px; }
+  .ad-ul li::before { content: ''; position: absolute; left: 2px; top: .52em; width: 5px; height: 5px; border-radius: 50%; background: var(--pra-blue); }
+  .ad-ul b { color: #fff; } .ad-ul code { color: #fff; }
+  .um-card-body > .ad-ul:first-child { margin: 0 0 12px; }
+  .um-how { margin-top: 8px; } .um-how > summary { list-style: none; cursor: pointer; font-size: .78rem; font-weight: 400; color: var(--pra-blue); }
+  .um-how > summary::-webkit-details-marker { display: none; }
+  .um-how > summary::after { content: ' +'; } .um-how[open] > summary::after { content: ' \2212'; }
+  .ap-help > summary { font-weight: 400; font-size: .78rem; }
+  .ad-link { display: inline-block; font-size: .8rem; font-weight: 400; color: #009bff; margin: 2px 0 10px; }
+  /* A setting: name + hint left, control right */
+  .ad-set { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 6px 20px; align-items: center; padding: 11px 0; border-top: 1px solid rgba(255,255,255,0.06); }
+  .ad-set .um-name { margin-bottom: 0; font-size: .86rem; } .ad-set .um-desc { margin-top: 2px; font-size: .77rem; }
+  .ad-set-c { display: flex; align-items: center; gap: 10px; min-width: 0; justify-content: flex-end; }
+  .ad-set-c > .pra-input, .ad-set-c > .pra-select { flex: 1; min-width: 0; width: 100%; }
+  .ad-set-c > .ad-num { flex: 0 0 76px; width: 76px; }
+  .ad-set-wide { grid-template-columns: 1fr; } .ad-set-wide textarea { width: 100%; resize: vertical; font-family: var(--font-primary); font-size: .84rem; line-height: 1.5; }
+  .ad-open { flex: none; font-size: .78rem; font-weight: 700; color: #009bff; text-decoration: none; } .ad-open:hover { text-decoration: underline; }
+  /* Counts across the top of User Management */
+  .ad-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+  .ad-stat { padding: 12px 14px; border: 1px solid var(--pra-border); border-radius: 12px; background: var(--pra-panel-2); }
+  .ad-stat b { display: block; font-size: 1.35rem; line-height: 1.15; color: #fff; } .ad-stat span { font-size: .76rem; font-weight: 400; color: var(--ad-text); }
+  #apptConfigSection label, #apptConfigSection .pra-label, #apptConfigSection h4 { font-family: var(--font-primary); font-size: .8rem; letter-spacing: 0; text-transform: none; }
+  #calendarBlockingSection .ad-ul { margin-bottom: 16px; }
+  /* The two ways in, drawn as steps */
+  .ad-paths { display: grid; gap: 10px; margin-top: 10px; }
+  .ad-path { border: 1px solid var(--pra-border); border-radius: 12px; background: var(--pra-panel-2); padding: 13px 16px 15px; }
+  .ad-path-t { display: flex; justify-content: space-between; align-items: center; font-size: .88rem; font-weight: 700; margin-bottom: 12px; }
+  .ad-path .um-count { font-size: .74rem; font-weight: 400; color: var(--ad-text); }
+  .ad-path ol { list-style: none; margin: 0; padding: 0; display: flex; }
+  .ad-path li { flex: 1; min-width: 0; position: relative; padding-right: 14px; }
+  .ad-path li:not(:last-child)::before { content: ''; position: absolute; left: 38px; right: 8px; top: 15px; height: 2px; background: linear-gradient(90deg, rgba(0,155,255,.55), rgba(0,155,255,.12)); }
+  .ad-path li b { display: block; margin-top: 9px; font-size: .82rem; } .ad-path li span:not(.ap-icon) { display: block; margin-top: 2px; font-size: .76rem; font-weight: 400; line-height: 1.4; color: var(--ad-text); }
+  /* Users & Roles */
+  .ad-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+  .ad-chip { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--pra-border); background: transparent; color: var(--ad-text); font: inherit; font-size: .78rem; font-weight: 400; cursor: pointer; white-space: nowrap; }
+  .ad-chip:hover { border-color: var(--pra-blue); color: #fff; } .ad-chip.on { background: var(--pra-blue-dim); border-color: var(--pra-blue); color: #fff; font-weight: 700; }
+  #usersTableWrap table { width: 100%; } #usersTableWrap td .role-select { width: 104px; } #usersTableWrap th, #usersTableWrap td { padding-left: 7px; padding-right: 7px; }
+  #usersTableWrap input[type=checkbox] { accent-color: var(--pra-blue); width: 15px; height: 15px; }
+  #usersTableWrap th { font-family: var(--font-primary); font-size: .74rem; letter-spacing: 0; text-transform: none; font-weight: 700; color: var(--ad-text); }
+  #usersTableWrap td .pra-input { background: transparent; border-color: transparent; font-size: .82rem; padding: 6px 7px; color: #fff; }
+  #usersTableWrap tr:hover td .pra-input { border-color: var(--pra-border); }
+  #usersTableWrap td .pra-input:focus { border-color: var(--pra-blue); background: var(--pra-panel-2); }
+  #usersTableWrap td .set-password-input, #usersTableWrap td .zoom-link-input { border-color: var(--pra-border); font-size: .78rem; }
+  #usersTableWrap tbody tr:hover td { background: #15161c; }
+  #usersTableWrap .us-name { display: flex; gap: 2px; } #usersTableWrap .us-end { display: flex; gap: 6px; align-items: center; }
+  #usersTableWrap .us-none { color: #4b4d59; }
+  /* Archetypes: closed cards you tap to edit */
+  .arch-grid { align-items: start; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 10px; }
+  .arch-card[open] { grid-column: 1 / -1; }
+  .arch-hdr { list-style: none; cursor: pointer; background: transparent; border-bottom: 0; padding: 10px 14px; gap: 12px; user-select: none; }
+  .arch-hdr::-webkit-details-marker { display: none; }
+  .arch-card[open] > .arch-hdr { border-bottom: 1px solid var(--pra-border); } .arch-card:hover { border-color: rgba(0,155,255,0.45); }
+  .arch-card .um-chev { width: 18px; height: 18px; opacity: .7; transition: transform .15s; } .arch-card[open] .um-chev { transform: rotate(180deg); }
+  .arch-thumb { width: 42px; height: 42px; border-radius: 8px; object-fit: cover; background: rgba(255,255,255,0.04); flex: none; }
+  .arch-ttl { flex: 1; min-width: 0; display: grid; gap: 2px; font-size: .92rem; } .arch-ttl > span { font-size: .76rem; font-weight: 400; }
+  .arch-field label, .arch-img-col > label:first-child { font-size: .76rem; text-transform: none; letter-spacing: 0; color: var(--ad-text); font-weight: 400; }
+  .arch-field input[type="text"], .arch-field textarea { font-weight: 400; } .arch-img-col { max-width: 260px; }
+  .um-access th, .um-fs th { font-family: var(--font-primary); font-size: .76rem; letter-spacing: 0; text-transform: none; color: var(--ad-text); }
+  .um-fs td { font-weight: 400; } .um-access tbody tr:hover td { background: rgba(255,255,255,.02); }
+  @media (max-width: 720px) {
+    .ad-path ol { flex-direction: column; gap: 14px; } .reminder-row { flex-wrap: wrap; } .reminder-row .reminder-label { flex: 1 0 100%; } .reminder-row .reminder-value { width: 58px; } .reminder-row .reminder-unit { flex: 1 1 60px; width: auto; min-width: 0; } .arch-img-col { min-width: 0; } #umBody span { overflow-wrap: anywhere; }
+    .ad-path li { display: flex; gap: 12px; align-items: flex-start; padding: 0; } .ad-path li b { margin-top: 0; }
+    .ad-path li:not(:last-child)::before { left: 14px; right: auto; top: 32px; bottom: -12px; width: 2px; height: auto; background: rgba(0,155,255,.4); }
+    .wrap { padding: 20px 12px 60px; } .section { padding: 16px; }
+    .ad-set { grid-template-columns: 1fr; } .ad-set-c { justify-content: flex-start; }
+    /* a lone switch stays on the right of its name */
+    .ad-set:has(.ad-set-c > .pra-toggle) { grid-template-columns: minmax(0, 1fr) auto; }
+    .ad-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .um-card > summary { padding: 12px; gap: 10px; flex-wrap: nowrap; } .um-card-body, .um-card .ap-body { padding: 12px; }
+    .um-card .um-count { max-width: 40%; white-space: normal; text-align: right; }
+    .ad-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-right: -16px; } .ad-chip { flex: none; }
+  }
 </style>
 </head>
 <body>
@@ -385,7 +484,7 @@
         <button class="admin-tab" data-section="automatedMessagesSection">Automated Messages</button>
         <button class="admin-tab" data-section="apptConfigSection">Appointments</button>
         <button class="admin-tab" data-section="calendarBlockingSection">Calendar Blocking</button>
-        <button class="admin-tab" data-section="archetypesSection">Training Personality Archetypes</button>
+        <button class="admin-tab" data-section="archetypesSection">Archetypes</button>
         <button class="admin-tab" data-section="quickStartSection">Quick Start</button>
         <button class="admin-tab" data-section="protocolAiSection">Protocol AI</button>
       </div>
@@ -394,7 +493,7 @@
     <div id="adminTabBarSpacer"></div>
 
     <div class="pra-panel section" id="usersSection">
-      <div class="pra-h2" style="margin-bottom:14px">Users &amp; Roles</div>
+      <div class="ad-head"><div class="pra-h2">Users &amp; Roles</div><div class="ad-subtitle">Edits save as you make them. Right-click or long-press a person for purchases and refunds.</div></div>
       <div style="margin:-4px 0 14px;display:none">
         <label class="pra-label" style="display:flex;align-items:center;gap:8px;cursor:pointer">
           <input type="checkbox" class="pra-toggle" id="movesPublicDefault"/> Show students' moves history on their profiles by default
@@ -419,134 +518,107 @@
              heuristic keys off of. -->
         <input type="text" name="username" autocomplete="username" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none" tabindex="-1" aria-hidden="true"/>
         <input type="password" name="password" autocomplete="current-password" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none" tabindex="-1" aria-hidden="true"/>
-        <input class="pra-input" id="userSearchInput" type="search" placeholder="Search users…" autocomplete="off" data-lpignore="true" data-1p-ignore="true"/>
+        <input class="pra-input" id="userSearchInput" type="search" placeholder="Search by name or email" autocomplete="off" data-lpignore="true" data-1p-ignore="true"/>
         <button class="pra-btn" id="addUserBtn" style="white-space:nowrap">+ Add User</button>
       </div>
+      <div class="ad-chips" id="usersFilter"></div>
       <div id="usersTableWrap">Loading…</div>
     </div>
 
 
     <div class="pra-panel section" id="userManagementSection" style="display:none">
-      <div class="pra-h2" style="margin-bottom:4px">User Management</div>
-      <div class="pra-muted" style="font-size:.8rem;margin-bottom:16px">Everything that happens to a person from sign-up to finished, in order. Switches save right away. Admins only.</div>
+      <div class="ad-head"><div class="pra-h2">User Management</div><div class="ad-subtitle">What happens to a person from sign-up to finished. Switches save right away.</div></div>
       <div id="umBody">Loading…</div>
     </div>
     <div class="pra-panel section" id="chatConfigSection" style="display:none">
-      <div class="pra-h2" style="margin-bottom:14px">Chat Configuration</div>
-      <div class="field">
-        <label class="pra-label">Profile Photos Drive Folder ID</label>
-        <input class="pra-input" id="profilePhotosFolderId" placeholder="e.g. 1AbCDeFGhijkLmNoPQRstuVWxyz"/>
-      </div>
-      <div class="field">
-        <label class="pra-label">Chat Image Uploads Drive Folder ID</label>
-        <input class="pra-input" id="chatImagesFolderId" placeholder="e.g. 1AbCDeFGhijkLmNoPQRstuVWxyz"/>
-      </div>
-      <div class="field">
-        <label class="pra-label">Chat Video Uploads Drive Folder ID (uncompressed)</label>
-        <input class="pra-input" id="chatVideosFolderId" placeholder="e.g. 1AbCDeFGhijkLmNoPQRstuVWxyz"/>
-      </div>
-      <div class="field">
-        <label class="pra-label">Training Protocol Uploads Drive Folder ID (new coach-uploaded videos/images go here)</label>
-        <input class="pra-input" id="trainingProtocolFolderId" placeholder="e.g. 1AbCDeFGhijkLmNoPQRstuVWxyz"/>
-      </div>
-      <div class="field">
-        <label class="pra-label">Training Protocol Video Library Drive Folder ID (the "Choose a Video" picker searches this folder and all its subfolders)</label>
-        <input class="pra-input" id="trainingProtocolVideoLibraryFolderId" placeholder="e.g. 1AbCDeFGhijkLmNoPQRstuVWxyz"/>
-      </div>
-      <div class="field">
-        <label class="pra-label">Powerbatics Videos Drive Folder ID (source footage for the Powerbatics Training Videos catalog — reference only; each catalog entry is still added by hand in moves_dictionary.json)</label>
-        <input class="pra-input" id="powerbaticsVideosFolderId" placeholder="e.g. 1AbCDeFGhijkLmNoPQRstuVWxyz"/>
-      </div>
-      <div class="field">
-        <label class="pra-label">Favorited Media Drive Folder ID (coaches' starred chat photos/videos are copied here)</label>
-        <input class="pra-input" id="favoritesFolderId" placeholder="e.g. 1AbCDeFGhijkLmNoPQRstuVWxyz"/>
-      </div>
-      <div class="field">
-        <label class="pra-label">Kickoff/Intake Forms Drive Folder ID (each submitted intake form gets its own new doc here)</label>
-        <input class="pra-input" id="intakeFormsFolderId" placeholder="e.g. 1AbCDeFGhijkLmNoPQRstuVWxyz"/>
-      </div>
-      <div class="field">
-        <label class="pra-label">Client Notes Drive Folder ID (one doc per client — coach notes are prepended to the top on every save)</label>
-        <input class="pra-input" id="clientNotesFolderId" placeholder="e.g. 1AbCDeFGhijkLmNoPQRstuVWxyz"/>
-      </div>
-      <div class="field">
-        <label class="pra-label">Video Call Recordings Drive Folder ID (finished call recordings are archived here, then removed from Daily.co)</label>
-        <input class="pra-input" id="callRecordingsFolderId" placeholder="e.g. 1AbCDeFGhijkLmNoPQRstuVWxyz"/>
-      </div>
-      <div class="field">
-        <label class="pra-label">Physique Builder — Body Scan Photos Drive Folder ID (scan photos + progress photos)</label>
-        <input class="pra-input" id="bodyScanPhotosFolderId" placeholder="e.g. 1AbCDeFGhijkLmNoPQRstuVWxyz"/>
-      </div>
-      <div class="field">
-        <label class="pra-label">Physique Builder — Nutrition Log Photos Drive Folder ID (meal photos)</label>
-        <input class="pra-input" id="nutritionPhotosFolderId" placeholder="e.g. 1AbCDeFGhijkLmNoPQRstuVWxyz"/>
-      </div>
-      <div class="field">
-        <label class="pra-label">Gym Capture — Gym Training Channel/Group (the header camera icon's "Gym Training" button posts here)</label>
-        <select class="pra-select" id="gymTrainingChannelId"><option value="">— Select a group/channel —</option></select>
-      </div>
-      <div class="field">
-        <label class="pra-label">Gym Capture — Gym Training Drive Folder ID (labeled clips are saved here)</label>
-        <input class="pra-input" id="gymTrainingFolderId" placeholder="e.g. 1AbCDeFGhijkLmNoPQRstuVWxyz"/>
-      </div>
-      <div class="field">
-        <label class="pra-label">Gym Capture — Gym Level Test Channel/Group (the header camera icon's "Gym Level Test" button posts here)</label>
-        <select class="pra-select" id="gymLevelTestChannelId"><option value="">— Select a group/channel —</option></select>
-      </div>
-      <div class="field">
-        <label class="pra-label">Gym Capture — Gym Level Test Drive Folder ID (labeled clips are saved here)</label>
-        <input class="pra-input" id="gymLevelTestFolderId" placeholder="e.g. 1AbCDeFGhijkLmNoPQRstuVWxyz"/>
-      </div>
-      <div class="field">
-        <label class="pra-label">Online Level Tests Channel/Group (the message action bar's Level Test forward button posts here)</label>
-        <select class="pra-select" id="onlineLevelTestChannelId"><option value="">— Select a group/channel —</option></select>
-      </div>
-      <div class="field">
-        <label class="pra-label">Physique Builder — Highlight Reel Montage Drive Folder ID (the generated video is saved here)</label>
-        <input class="pra-input" id="physiqueMontageFolderId" placeholder="e.g. 1AbCDeFGhijkLmNoPQRstuVWxyz"/>
-      </div>
-      <div class="field">
-        <label class="pra-label">Giphy API Key (optional — enables GIF search in chat)</label>
-        <input class="pra-input" id="gifApiKey" placeholder="Get a free key at developers.giphy.com"/>
-      </div>
+      <div class="ad-head"><div class="pra-h2">Chat Configuration</div><div class="ad-subtitle">Where uploads are saved and which groups they post to. Saves by itself.</div></div>
+      <details class="um-card " open>
+        <summary><span class="ap-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span><h3>Chat uploads</h3><svg class="um-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></summary>
+        <div class="um-card-body">
+          <div class="ad-set"><div class="ad-set-t"><div class="um-name">Profile photos</div></div><div class="ad-set-c"><input class="pra-input" id="profilePhotosFolderId" placeholder="Drive folder ID" aria-label="Profile photos"/><a class="ad-open" data-open="profilePhotosFolderId" target="_blank" rel="noopener" hidden>Open</a></div></div>
+          <div class="ad-set"><div class="ad-set-t"><div class="um-name">Chat photos</div></div><div class="ad-set-c"><input class="pra-input" id="chatImagesFolderId" placeholder="Drive folder ID" aria-label="Chat photos"/><a class="ad-open" data-open="chatImagesFolderId" target="_blank" rel="noopener" hidden>Open</a></div></div>
+          <div class="ad-set"><div class="ad-set-t"><div class="um-name">Chat videos</div><div class="um-desc">Full quality</div></div><div class="ad-set-c"><input class="pra-input" id="chatVideosFolderId" placeholder="Drive folder ID" aria-label="Chat videos"/><a class="ad-open" data-open="chatVideosFolderId" target="_blank" rel="noopener" hidden>Open</a></div></div>
+          <div class="ad-set"><div class="ad-set-t"><div class="um-name">Starred media</div><div class="um-desc">Photos and videos coaches star</div></div><div class="ad-set-c"><input class="pra-input" id="favoritesFolderId" placeholder="Drive folder ID" aria-label="Starred media"/><a class="ad-open" data-open="favoritesFolderId" target="_blank" rel="noopener" hidden>Open</a></div></div>
+          <div class="ad-set"><div class="ad-set-t"><div class="um-name">Call recordings</div><div class="um-desc">Moved here when a video call ends</div></div><div class="ad-set-c"><input class="pra-input" id="callRecordingsFolderId" placeholder="Drive folder ID" aria-label="Call recordings"/><a class="ad-open" data-open="callRecordingsFolderId" target="_blank" rel="noopener" hidden>Open</a></div></div>
+        </div>
+      </details>
+      <details class="um-card " open>
+        <summary><span class="ap-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="14" height="14" rx="2"/><path d="M22 8l-6 4 6 4z"/></svg></span><h3>Training videos</h3><svg class="um-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></summary>
+        <div class="um-card-body">
+          <div class="ad-set"><div class="ad-set-t"><div class="um-name">Coach uploads</div><div class="um-desc">Videos and images added to a protocol</div></div><div class="ad-set-c"><input class="pra-input" id="trainingProtocolFolderId" placeholder="Drive folder ID" aria-label="Coach uploads"/><a class="ad-open" data-open="trainingProtocolFolderId" target="_blank" rel="noopener" hidden>Open</a></div></div>
+          <div class="ad-set"><div class="ad-set-t"><div class="um-name">Video library</div><div class="um-desc">What Choose a Video searches, subfolders too</div></div><div class="ad-set-c"><input class="pra-input" id="trainingProtocolVideoLibraryFolderId" placeholder="Drive folder ID" aria-label="Video library"/><a class="ad-open" data-open="trainingProtocolVideoLibraryFolderId" target="_blank" rel="noopener" hidden>Open</a></div></div>
+          <div class="ad-set"><div class="ad-set-t"><div class="um-name">Powerbatics videos</div><div class="um-desc">Source footage, for reference only</div></div><div class="ad-set-c"><input class="pra-input" id="powerbaticsVideosFolderId" placeholder="Drive folder ID" aria-label="Powerbatics videos"/><a class="ad-open" data-open="powerbaticsVideosFolderId" target="_blank" rel="noopener" hidden>Open</a></div></div>
+        </div>
+      </details>
+      <details class="um-card " open>
+        <summary><span class="ap-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg></span><h3>Client files</h3><svg class="um-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></summary>
+        <div class="um-card-body">
+          <div class="ad-set"><div class="ad-set-t"><div class="um-name">Intake forms</div><div class="um-desc">One doc per form</div></div><div class="ad-set-c"><input class="pra-input" id="intakeFormsFolderId" placeholder="Drive folder ID" aria-label="Intake forms"/><a class="ad-open" data-open="intakeFormsFolderId" target="_blank" rel="noopener" hidden>Open</a></div></div>
+          <div class="ad-set"><div class="ad-set-t"><div class="um-name">Coach notes</div><div class="um-desc">One doc per client, newest on top</div></div><div class="ad-set-c"><input class="pra-input" id="clientNotesFolderId" placeholder="Drive folder ID" aria-label="Coach notes"/><a class="ad-open" data-open="clientNotesFolderId" target="_blank" rel="noopener" hidden>Open</a></div></div>
+        </div>
+      </details>
+      <details class="um-card " open>
+        <summary><span class="ap-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="3"/><path d="M6 21v-5a6 6 0 0 1 12 0v5"/></svg></span><h3>Physique Builder</h3><svg class="um-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></summary>
+        <div class="um-card-body">
+          <div class="ad-set"><div class="ad-set-t"><div class="um-name">Body scans</div><div class="um-desc">Scan and progress photos</div></div><div class="ad-set-c"><input class="pra-input" id="bodyScanPhotosFolderId" placeholder="Drive folder ID" aria-label="Body scans"/><a class="ad-open" data-open="bodyScanPhotosFolderId" target="_blank" rel="noopener" hidden>Open</a></div></div>
+          <div class="ad-set"><div class="ad-set-t"><div class="um-name">Meal photos</div></div><div class="ad-set-c"><input class="pra-input" id="nutritionPhotosFolderId" placeholder="Drive folder ID" aria-label="Meal photos"/><a class="ad-open" data-open="nutritionPhotosFolderId" target="_blank" rel="noopener" hidden>Open</a></div></div>
+          <div class="ad-set"><div class="ad-set-t"><div class="um-name">Highlight reels</div><div class="um-desc">Finished montage videos</div></div><div class="ad-set-c"><input class="pra-input" id="physiqueMontageFolderId" placeholder="Drive folder ID" aria-label="Highlight reels"/><a class="ad-open" data-open="physiqueMontageFolderId" target="_blank" rel="noopener" hidden>Open</a></div></div>
+        </div>
+      </details>
+      <details class="um-card " open>
+        <summary><span class="ap-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="4"/></svg></span><h3>Gym camera &amp; level tests</h3><svg class="um-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></summary>
+        <div class="um-card-body">
+          <div class="ad-set"><div class="ad-set-t"><div class="um-name">Gym Training posts to</div><div class="um-desc">From the camera button</div></div><div class="ad-set-c"><select class="pra-select" id="gymTrainingChannelId" aria-label="Gym Training posts to"><option value="">— Select a group/channel —</option></select></div></div>
+          <div class="ad-set"><div class="ad-set-t"><div class="um-name">Gym Training clips</div></div><div class="ad-set-c"><input class="pra-input" id="gymTrainingFolderId" placeholder="Drive folder ID" aria-label="Gym Training clips"/><a class="ad-open" data-open="gymTrainingFolderId" target="_blank" rel="noopener" hidden>Open</a></div></div>
+          <div class="ad-set"><div class="ad-set-t"><div class="um-name">Gym Level Test posts to</div><div class="um-desc">From the camera button</div></div><div class="ad-set-c"><select class="pra-select" id="gymLevelTestChannelId" aria-label="Gym Level Test posts to"><option value="">— Select a group/channel —</option></select></div></div>
+          <div class="ad-set"><div class="ad-set-t"><div class="um-name">Gym Level Test clips</div></div><div class="ad-set-c"><input class="pra-input" id="gymLevelTestFolderId" placeholder="Drive folder ID" aria-label="Gym Level Test clips"/><a class="ad-open" data-open="gymLevelTestFolderId" target="_blank" rel="noopener" hidden>Open</a></div></div>
+          <div class="ad-set"><div class="ad-set-t"><div class="um-name">Online level tests post to</div><div class="um-desc">From the Level Test button on a message</div></div><div class="ad-set-c"><select class="pra-select" id="onlineLevelTestChannelId" aria-label="Online level tests post to"><option value="">— Select a group/channel —</option></select></div></div>
+        </div>
+      </details>
+      <details class="um-card " open>
+        <summary><span class="ap-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="5"/><path d="M12 11l9-9M17 6l3 3"/></svg></span><h3>GIF search</h3><svg class="um-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></summary>
+        <div class="um-card-body">
+          <div class="ad-set"><div class="ad-set-t"><div class="um-name">Giphy API key</div><div class="um-desc">Turns on GIF search in chat</div></div><div class="ad-set-c"><input class="pra-input" id="gifApiKey" placeholder="Free at developers.giphy.com"/></div></div>
+        </div>
+      </details>
 
       <div class="save-msg" id="saveMsg"></div>
     </div>
 
     <div class="pra-panel section" id="automatedMessagesSection" style="display:none">
-      <div class="pra-h2" style="margin-bottom:6px">Call Recording Summary</div>
-      <div class="field">
-        <label class="pra-label" style="display:flex;align-items:center;gap:8px;cursor:pointer">
-          <input type="checkbox" class="pra-toggle" id="callSummaryEnabled"/> Post an AI recap right after a call recording lands in chat
-        </label>
-        <div class="pra-muted" style="font-size:.74rem;margin-top:4px">Once a call's recording finishes archiving to Drive (see Chat Configuration's Video Call Recordings folder), it's posted into the group — followed by a short, positive, bullet-point recap of the session, generated by transcribing the call's audio and summarizing it with the prompt below.</div>
-      </div>
-      <div class="field">
-        <label class="pra-label">Minimum call length for a recap (minutes)</label>
-        <input class="pra-input" id="callSummaryMinMinutes" type="number" min="0" step="0.5" style="max-width:120px"/>
-        <div class="pra-muted" style="font-size:.74rem;margin-top:4px">Calls shorter than this get no automatic notes. The recording still posts.</div>
-      </div>
-      <div class="field">
-        <label class="pra-label">Call Summary Prompt (instructions given to the AI, along with the call's transcript)</label>
-        <textarea class="pra-input" id="callSummaryPrompt" rows="5" style="width:100%;font-family:var(--font-primary);resize:vertical"></textarea>
-      </div>
-      <div class="field">
-        <label class="pra-label" style="display:flex;align-items:center;gap:8px;cursor:pointer">
-          <input type="checkbox" class="pra-toggle" id="callSummaryUseVoice"/> Write in Lee's voice (writing cache)
-        </label>
-        <div class="pra-muted" style="font-size:.74rem;margin-top:4px">Pulls the passages of Lee's own writing closest to the call's transcript from the writing cache (the same daily-rebuilt cache the CRM's AI uses) and has the AI match his wording and rhythm.</div>
-      </div>
-      <div class="field">
-        <label class="pra-label" style="display:flex;align-items:center;gap:8px;cursor:pointer">
-          <input type="checkbox" class="pra-toggle" id="callSummaryHumanize"/> Humanizer
-        </label>
-        <div class="pra-muted" style="font-size:.74rem;margin-top:4px">Applies the /humanizer rules: no AI words, no hype lines like "Fantastic job" or "Keep it up!", no em dashes, no repeated praise.</div>
-      </div>
-      <div class="field">
-        <label class="pra-label">Sent As</label>
-        <select class="pra-input" id="callSummarySenderId" style="width:100%"></select>
-        <div class="pra-muted" style="font-size:.74rem;margin-top:4px">Which staff member the recap appears to come from. If that person isn't in the student's group, it comes from the coach on the call.</div>
-      </div>
+      <div class="ad-head"><div class="pra-h2">Automated Messages</div><div class="ad-subtitle">What the AI posts for you in student groups. Saves by itself.</div></div>
+      <details class="um-card am-acc" open>
+        <summary><span class="ap-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="14" height="14" rx="2"/><path d="M22 8l-6 4 6 4z"/></svg></span><h3>Call recap</h3><span class="um-count" id="amSum-call"></span><input type="checkbox" class="pra-toggle" id="callSummaryEnabled" title="On / off"/><svg class="um-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></summary>
+        <div class="um-card-body">
+          <ul class="ad-ul "><li>Posts under the recording when a call ends</li><li>Short bullet recap, written from what was said on the call</li></ul>
+          <div class="ad-set"><div class="ad-set-t"><div class="um-name">Skip calls shorter than</div><div class="um-desc">The recording still posts</div></div><div class="ad-set-c"><input class="pra-input ad-num" id="callSummaryMinMinutes" type="number" min="0" step="0.5"/><span class="um-desc">minutes</span></div></div>
+          <div class="ad-set"><div class="ad-set-t"><div class="um-name">Sent as</div><div class="um-desc">If they aren't in the group, it comes from the coach on the call</div></div><div class="ad-set-c"><select class="pra-select" id="callSummarySenderId"></select></div></div>
+          <div class="ad-set"><div class="ad-set-t"><div class="um-name">Write in your voice</div><div class="um-desc">Matches your wording from your writing cache</div></div><div class="ad-set-c"><input type="checkbox" class="pra-toggle" id="callSummaryUseVoice" /></div></div>
+          <div class="ad-set"><div class="ad-set-t"><div class="um-name">Humanizer</div><div class="um-desc">No AI words, hype lines, em dashes or repeated praise</div></div><div class="ad-set-c"><input type="checkbox" class="pra-toggle" id="callSummaryHumanize" /></div></div>
+          <div class="ad-set ad-set-wide"><div class="ad-set-t"><div class="um-name">Instructions for the AI</div></div><div class="ad-set-c"><textarea class="pra-input" id="callSummaryPrompt" rows="5" ></textarea></div></div>
+        </div>
+      </details>
+      <details class="um-card am-acc" open>
+        <summary><span class="ap-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span><h3>Daily check-in</h3><span class="um-count" id="amSum-checkin"></span><input type="checkbox" class="pra-toggle" id="dailyCheckinEnabled" title="On / off"/><svg class="um-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></summary>
+        <div class="um-card-body">
+          <ul class="ad-ul "><li>Reads a student's latest messages and posts a short, friendly check-in</li><li>Online and Gym students only</li><li>Skips anyone with a recent conversation</li></ul>
+          <div class="ad-set"><div class="ad-set-t"><div class="um-name">Repeat every</div></div><div class="ad-set-c"><input class="pra-input ad-num" id="dailyCheckinFrequencyValue" type="number" min="1"/><select class="pra-select" id="dailyCheckinFrequencyUnit"><option value="days">Days</option><option value="weeks">Weeks</option><option value="months">Months</option></select></div></div>
+          <div class="ad-set"><div class="ad-set-t"><div class="um-name">Send time</div><div class="um-desc">Goes out within an hour after this</div></div><div class="ad-set-c"><input class="pra-input" id="dailyCheckinTime" type="time"/><select class="pra-select" id="dailyCheckinTimezone">
+            <option value="America/Anchorage">Anchorage</option>
+            <option value="Pacific/Honolulu">Hawaii</option>
+            <option value="America/Los_Angeles">Pacific</option>
+            <option value="America/Denver">Mountain</option>
+            <option value="America/Chicago">Central</option>
+            <option value="America/New_York">Eastern</option>
+          </select></div></div>
+          <div class="ad-set"><div class="ad-set-t"><div class="um-name">Skip if there was activity in the last</div><div class="um-desc">Any message, photo or video in the group. 0 = never skip</div></div><div class="ad-set-c"><input class="pra-input ad-num" id="dailyCheckinQuietValue" type="number" min="0"/><select class="pra-select" id="dailyCheckinQuietUnit"><option value="hours">Hours</option><option value="days">Days</option></select></div></div>
+          <div class="ad-set"><div class="ad-set-t"><div class="um-name">Sent as</div><div class="um-desc">Auto = the first coach or admin in their group</div></div><div class="ad-set-c"><select class="pra-select" id="dailyCheckinSenderId"></select></div></div>
+          <div class="ad-set"><div class="ad-set-t"><div class="um-name">Write in your voice</div><div class="um-desc">Matches your wording from your writing cache</div></div><div class="ad-set-c"><input type="checkbox" class="pra-toggle" id="dailyCheckinUseVoice" /></div></div>
+          <div class="ad-set"><div class="ad-set-t"><div class="um-name">Humanizer</div><div class="um-desc">No AI words, hype lines, em dashes or repeated praise</div></div><div class="ad-set-c"><input type="checkbox" class="pra-toggle" id="dailyCheckinHumanize" /></div></div>
+          <div class="ad-set ad-set-wide"><div class="ad-set-t"><div class="um-name">Instructions for the AI</div></div><div class="ad-set-c"><textarea class="pra-input" id="dailyCheckinPrompt" rows="6" ></textarea></div></div>
+          <div class="ad-set ad-set-wide"><div class="ad-set-t"><div class="um-name">When not to send</div><div class="um-desc">The AI checks this first. If it says no, they're skipped until the next day</div></div><div class="ad-set-c"><textarea class="pra-input" id="dailyCheckinRule" rows="5" ></textarea></div></div>
+        </div>
+      </details>
 
       <div style="display:none"><!-- moved to User Management > New Student Setup -->
       <div class="pra-h2" style="margin:28px 0 6px">New Student Welcome Message</div>
@@ -567,86 +639,11 @@
       </div>
       </div>
 
-      <div class="pra-h2" style="margin:28px 0 6px">Daily Coach Check-in</div>
-      <div class="field">
-        <label class="pra-label" style="display:flex;align-items:center;gap:8px;cursor:pointer">
-          <input type="checkbox" class="pra-toggle" id="dailyCheckinEnabled"/> Send a light daily check-in message to every student
-        </label>
-        <div class="pra-muted" style="font-size:.74rem;margin-top:4px">Once a day per student (online/gym clients only), an AI reads back a few of their most recent chat messages and posts a short, friendly check-in into their group — encouragement or a quick question, grounded in what's actually been said. Generated using the prompt below.</div>
-      </div>
-      <div class="field">
-        <label class="pra-label">Daily Check-in Prompt (instructions given to the AI, along with the student's recent messages)</label>
-        <textarea class="pra-input" id="dailyCheckinPrompt" rows="6" style="width:100%;font-family:var(--font-primary);resize:vertical"></textarea>
-      </div>
-      <div class="field">
-        <label class="pra-label" style="display:flex;align-items:center;gap:8px;cursor:pointer">
-          <input type="checkbox" class="pra-toggle" id="dailyCheckinUseVoice"/> Write in Lee's voice (writing cache)
-        </label>
-        <div class="pra-muted" style="font-size:.74rem;margin-top:4px">Pulls the passages of Lee's own writing closest to the student's recent messages from the writing cache (the same daily-rebuilt cache the CRM's AI uses) and has the AI match his wording and rhythm.</div>
-      </div>
-      <div class="field">
-        <label class="pra-label" style="display:flex;align-items:center;gap:8px;cursor:pointer">
-          <input type="checkbox" class="pra-toggle" id="dailyCheckinHumanize"/> Humanizer
-        </label>
-        <div class="pra-muted" style="font-size:.74rem;margin-top:4px">Applies the /humanizer rules: no AI words, no hype lines like "Fantastic job" or "Keep it up!", no em dashes, no repeated praise.</div>
-      </div>
-      <div style="display:flex;gap:10px;flex-wrap:wrap">
-        <div class="field" style="flex:1;min-width:140px">
-          <label class="pra-label">Repeat Every</label>
-          <div style="display:flex;gap:8px">
-            <input class="pra-input" id="dailyCheckinFrequencyValue" type="number" min="1" style="width:70px;flex-shrink:0"/>
-            <select class="pra-input" id="dailyCheckinFrequencyUnit" style="flex:1">
-              <option value="days">Days</option>
-              <option value="weeks">Weeks</option>
-              <option value="months">Months</option>
-            </select>
-          </div>
-        </div>
-        <div class="field" style="flex:1;min-width:140px">
-          <label class="pra-label">Send Time</label>
-          <input class="pra-input" id="dailyCheckinTime" type="time" style="width:100%"/>
-        </div>
-        <div class="field" style="flex:1;min-width:140px">
-          <label class="pra-label">Timezone</label>
-          <select class="pra-input" id="dailyCheckinTimezone" style="width:100%">
-            <option value="America/Anchorage">Anchorage</option>
-            <option value="Pacific/Honolulu">Hawaii</option>
-            <option value="America/Los_Angeles">Pacific</option>
-            <option value="America/Denver">Mountain</option>
-            <option value="America/Chicago">Central</option>
-            <option value="America/New_York">Eastern</option>
-          </select>
-        </div>
-      </div>
-      <div class="pra-muted" style="font-size:.74rem;margin-top:-10px;margin-bottom:14px">The poller checks hourly, so a check-in lands within about an hour after the time above, not to-the-minute (a month is treated as 30 days).</div>
-      <div class="field">
-        <label class="pra-label">Skip If There's Been Activity In The Last</label>
-        <div style="display:flex;gap:8px;max-width:320px">
-          <input class="pra-input" id="dailyCheckinQuietValue" type="number" min="0" style="width:70px;flex-shrink:0"/>
-          <select class="pra-input" id="dailyCheckinQuietUnit" style="flex:1">
-            <option value="hours">Hours</option>
-            <option value="days">Days</option>
-          </select>
-        </div>
-        <div class="pra-muted" style="font-size:.74rem;margin-top:4px">Any message, video or photo in the student's group (from them or a coach) inside this window means a conversation is going, so no check-in that day. It goes out at the usual send time once things have been quiet this long. 0 turns this off.</div>
-      </div>
-      <div class="field">
-        <label class="pra-label">Send Rule (the AI checks this against the recent conversation before writing)</label>
-        <textarea class="pra-input" id="dailyCheckinRule" rows="5" style="width:100%;font-family:var(--font-primary);resize:vertical"></textarea>
-        <div class="pra-muted" style="font-size:.74rem;margin-top:4px">If the rule says not to send (for example the student's question hasn't been answered yet), that student is skipped for the day and checked again next time.</div>
-      </div>
-      <div class="field">
-        <label class="pra-label">Sent As</label>
-        <select class="pra-input" id="dailyCheckinSenderId" style="width:100%"></select>
-        <div class="pra-muted" style="font-size:.74rem;margin-top:4px">Which staff member these check-in messages appear to come from. "Auto" picks whichever coach/admin happens to be in that student's group first — not predictable, and can vary group to group.</div>
-      </div>
-
       <div class="save-msg" id="automatedMessagesSaveMsg"></div>
     </div>
 
     <div class="pra-panel section" id="apptConfigSection" style="display:none">
-      <div class="pra-h2" style="margin-bottom:4px">Online Sessions</div>
-      <div class="pra-muted" style="font-size:.8rem;margin-bottom:16px">Online coaching sessions: what clients get when one is booked, and the reminders before it. Every change saves itself.</div>
+      <div class="ad-head"><div class="pra-h2">Online Sessions</div><div class="ad-subtitle">What a client gets when a session is booked, and before it. Saves by itself.</div></div>
 
       <details class="um-card ap-acc" data-k="calendar">
         <summary><span class="ap-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span><h3>Calendar &amp; Booking</h3><span class="um-count" id="apSum-calendar"></span><svg class="um-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></summary>
@@ -655,11 +652,8 @@
             <label class="pra-label">Google Calendar Connection</label>
             <div id="calendarStatusRow" style="font-size:.85rem;padding:4px 0">Checking…</div>
             <details class="ap-help">
-              <summary>How the connection works / reconnect</summary>
-              <div class="pra-muted" style="font-size:.76rem;line-height:1.5;margin-top:6px">
-                One connection (lee@pacificrimathletics.com) is enough — within your Workspace, that account can create events directly on any coach's own calendar (uses the email already on file for them, or their "Calendar email" override if it differs). The client is always added as an attendee, so they get Google's own "Add to Calendar" invite too.<br><br>
-                To (re)connect, run <code>node get_calendar_token.js</code>, sign in with lee@pacificrimathletics.com, add the printed line to <code>.env</code>, and restart the dashboard server.
-              </div>
+              <summary>How it works / reconnect</summary>
+              <ul class="ad-ul "><li>One connection, lee@pacificrimathletics.com, covers every coach</li><li>Events go on the coach's own calendar (their Calendar email, if set)</li><li>The client is always invited too</li><li>To reconnect: run <code>node get_calendar_token.js</code>, sign in, add the printed line to <code>.env</code> and restart</li></ul>
             </details>
           </div>
           <div class="ap-grid2">
@@ -693,8 +687,8 @@
                 <div class="ap-chips" data-for="apptEmailSubject"></div>
               </div>
               <label class="pra-label">Email</label>
-              <div class="pra-muted" style="font-size:.74rem;margin-bottom:8px">Click text to edit it. Personalize (in the text toolbar) drops in the client's name, coach, date, time and the Apple | Android app links. Add to Calendar buttons and the invite file are added below your email automatically.</div>
-              <div class="ap-footer-row"><label class="pra-label" for="apptEmailFooter">Footer</label><select class="pra-select" id="apptEmailFooter"><option value="">No footer</option></select><span class="pra-muted ap-footer-note">Your CRM footers. Edits to it here only change this email.</span></div>
+              <div class="pra-muted" style="font-size:.74rem;margin-bottom:8px">Click the text to edit. Use Personalize for names, times and app links. Add to Calendar buttons are added for you.</div>
+              <div class="ap-footer-row"><label class="pra-label" for="apptEmailFooter">Footer</label><select class="pra-select" id="apptEmailFooter"><option value="">No footer</option></select><span class="pra-muted ap-footer-note">Edits here only change this email.</span></div>
               <div class="ap-editor" id="apptEmailEditorRoot"></div>
               <textarea id="apptEmailBody" hidden></textarea>
             </div>
@@ -716,7 +710,7 @@
                   <div class="ap-chips" data-for="apptEmailReminderSubject"></div>
                 </div>
                 <label class="pra-label">Email</label>
-                <div class="ap-footer-row"><label class="pra-label" for="apptEmailReminderFooter">Footer</label><select class="pra-select" id="apptEmailReminderFooter"><option value="">No footer</option></select><span class="pra-muted ap-footer-note">Your CRM footers. Edits to it here only change this email.</span></div>
+                <div class="ap-footer-row"><label class="pra-label" for="apptEmailReminderFooter">Footer</label><select class="pra-select" id="apptEmailReminderFooter"><option value="">No footer</option></select><span class="pra-muted ap-footer-note">Edits here only change this email.</span></div>
                 <div class="ap-editor" id="apptEmailReminderEditorRoot"></div>
                 <textarea id="apptEmailReminderBody" hidden></textarea>
               </div>
@@ -728,7 +722,7 @@
       <details class="um-card ap-acc" data-k="sms">
         <summary><span class="ap-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span><h3>Texts</h3><span class="um-count" id="apSum-sms"></span><svg class="um-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></summary>
         <div class="ap-body">
-          <div class="pra-muted" style="font-size:.74rem;margin-bottom:12px">Sent via Close CRM from the number in CLOSE_FROM_PHONE — only reaches clients who already exist as a Close lead under the same email.</div>
+          <div class="pra-muted" style="font-size:.74rem;margin-bottom:12px">Sent through Close. Only reaches clients with a Close lead under the same email.</div>
           <div class="ap-sub">
             <div class="ap-sub-head"><div><div class="ap-sub-title">Confirmation</div><div class="ap-sub-desc">Sent the moment a session is booked.</div></div><input type="checkbox" class="pra-toggle" id="apptSmsEnabled" title="On / off"/></div>
             <div class="ap-sub-body">
@@ -757,7 +751,7 @@
       <details class="um-card ap-acc" data-k="remChat">
         <summary><span class="ap-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></span><h3>Reminder Chat Messages</h3><span class="um-count" id="apSum-remChat"></span><input type="checkbox" class="pra-toggle" id="apptMessengerRemindersEnabled" title="On / off"/><svg class="um-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></summary>
         <div class="ap-body">
-          <div class="pra-muted" style="font-size:.76rem;margin-bottom:10px">Posted in the client's chat thread with a push notification.</div>
+          <div class="pra-muted" style="font-size:.76rem;margin-bottom:10px">Posted in their chat, with a push.</div>
           <div class="ap-when">
             <label class="pra-label">When</label>
             <div id="apptMessengerReminderRows" data-defaults="60,1440,15,180,30,5"></div>
@@ -768,22 +762,21 @@
             <div class="ap-phone"><textarea class="pra-input" id="apptMessengerReminderTemplate" rows="4" placeholder="Type the reminder message"></textarea></div>
             <div class="ap-count" data-for="apptMessengerReminderTemplate"></div><div class="ap-chips" data-for="apptMessengerReminderTemplate"></div>
           </div>
-          <label class="ap-switch" style="margin-top:14px"><input type="checkbox" class="pra-toggle" id="apptMessengerReminderUseDefault"/> Also post the session card under it (date, time, Add to Calendar and the app video call)</label>
-          <label class="ap-switch" style="margin-top:10px"><input type="checkbox" class="pra-toggle" id="apptMessengerReminderReplace"/> Move each reminder to the bottom and delete the one before (off: add a new one each time)</label>
+          <label class="ap-switch" style="margin-top:14px"><input type="checkbox" class="pra-toggle" id="apptMessengerReminderUseDefault"/> Add the session card (date, time, calendar, video call)</label>
+          <label class="ap-switch" style="margin-top:10px"><input type="checkbox" class="pra-toggle" id="apptMessengerReminderReplace"/> Replace the last reminder instead of adding another</label>
         </div>
       </details>
       </div>
       </div>
 
-      <div class="pra-h2" style="margin:34px 0 4px">Gym Sessions</div>
-      <div class="pra-muted" style="font-size:.8rem;margin-bottom:16px">Gym sessions: self-serve gym bookings and gym sessions booked in chat. Their own emails, texts and reminders.</div>
+      <div style="height:26px"></div><div class="ad-head"><div class="pra-h2">Gym Sessions</div><div class="ad-subtitle">Booked on the gym page or in chat. Their own emails, texts and reminders.</div></div>
       <details class="um-card ap-acc" data-k="gymCalendar">
         <summary><span class="ap-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span><h3>Calendar &amp; Booking</h3><span class="um-count" id="apSum-gymCalendar"></span><svg class="um-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></summary>
         <div class="ap-body">
           <div class="field" style="margin:0">
-            <label class="pra-label">Gym 90 Minute Training Block Calendar ID</label>
+            <label class="pra-label">Gym calendar ID</label>
             <input class="pra-input" id="apptGymCalendarId" placeholder="e.g. c_abc123@group.calendar.google.com" style="width:100%"/>
-            <div class="pra-muted" style="font-size:.74rem;margin-top:6px">Gym self-serve bookings (4:15pm/6:15pm, Mon-Fri, 90 min) are created on that calendar — find the ID in the calendar's Settings → "Integrate calendar".</div>
+            <div class="pra-muted" style="font-size:.74rem;margin-top:6px">Gym bookings go here (Mon-Fri, 4:15 and 6:15 PM, 90 min). Find it in the calendar's Settings &rarr; Integrate calendar.</div>
           </div>
         </div>
       </details>
@@ -803,10 +796,9 @@
          change/focusout wiring, so moving it to its own tab needed no
          changes to how it persists, just where it lives. -->
     <div class="pra-panel section" id="calendarBlockingSection" style="display:none">
-      <div class="pra-h2" style="margin-bottom:14px">Calendar Blocking</div>
+      <div class="ad-head"><div class="pra-h2">Calendar Blocking</div><div class="ad-subtitle">Close gym days or times. Applies to online and in-chat gym booking.</div></div>
       <div class="field">
-        <label class="pra-label">Gym Availability — block dates &amp; times</label>
-        <div class="pra-muted" style="font-size:.74rem;margin-bottom:10px">Click a day to select it (Shift-click a range, Ctrl/Cmd-click to add days), then block or open the whole day or just one time. Applies to every Gym booking — online and in chat.</div>
+        <ul class="ad-ul "><li>Click a day, then pick Open or Blocked</li><li>Shift-click for a range, Ctrl-click to add days</li><li>Save when you're done</li></ul>
         <div class="ga-wrap">
           <div class="ga-head">
             <button type="button" class="ga-nav" id="gaPrev" aria-label="Previous month">‹</button>
@@ -814,7 +806,7 @@
             <button type="button" class="ga-nav" id="gaNext" aria-label="Next month">›</button>
           </div>
           <div class="ga-grid" id="gaGrid"></div>
-          <div class="ga-legend"><span><i class="ga-dot ga-open"></i>Open</span><span><i class="ga-dot ga-blocked"></i>Blocked</span><span>Left dot 4:15 PM · right dot 6:15 PM</span></div>
+          <div class="ga-legend"><span><i class="ga-dot ga-open"></i>Open</span><span><i class="ga-dot ga-blocked"></i>Blocked</span><span>Left dot 4:15 · right dot 6:15</span></div>
 
           <div class="ga-panel" id="gaPanel"></div>
 
@@ -825,11 +817,11 @@
     </div>
 
     <div class="pra-panel section" id="quickStartSection" style="display:none">
-      <div class="pra-h2" style="margin-bottom:6px">Quick Start</div>
-      <div class="pra-muted" style="font-size:.78rem;margin-bottom:16px">The coin-collecting walkthrough of the app (10 steps, 100 coins). Every change saves itself. Tap a section to open it.</div>
+      <div class="ad-head"><div class="pra-h2">Quick Start</div><div class="ad-subtitle">The coin game that shows people around the app: 10 steps, 100 coins. Saves by itself.</div></div>
 
-<details class="um-card qs-acc" data-k="who">
-        <summary><h3>Who gets it</h3><span class="um-count" id="qsSum-who"></span><svg class="um-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></summary>
+      <details class="um-card qs-acc" data-k="who">
+        <summary><span class="ap-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="4"/><path d="M2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1M16 4a4 4 0 0 1 0 8M22 21v-1a6 6 0 0 0-4-5.6"/></svg></span><h3>Who gets it</h3><span class="um-count" id="qsSum-who"></span><svg class="um-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></summary>
+        <div class="um-card-body">
         <div class="qs-row">
           <label class="qs-radio"><input type="radio" name="qsEnabledFor" value="off"/> Off</label>
           <label class="qs-radio"><input type="radio" name="qsEnabledFor" value="testers"/> Testers only</label>
@@ -843,57 +835,69 @@
           <label class="qs-chk"><input type="checkbox" value="coach"/> Coaches</label>
           <label class="qs-chk"><input type="checkbox" value="admin"/> Admins</label>
         </div>
-        <div class="qs-sub">Testers (always get it, whatever the setting above)</div>
+        <div class="qs-sub">Testers always get it</div>
         <div class="qs-chips" id="qsTesterChips"></div>
         <div class="qs-row"><input class="pra-input" id="qsTesterSearch" list="qsUserList" placeholder="Add a tester — type a name…" style="max-width:320px"/><datalist id="qsUserList"></datalist></div>
+      </div>
       </details>
 
-<details class="um-card qs-acc" data-k="start">
-        <summary><h3>Starting</h3><span class="um-count" id="qsSum-start"></span><svg class="um-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></summary>
-        <label class="qs-chk"><input type="checkbox" class="pra-toggle" id="qsAutoStart"/> Opens by itself on Chat for anyone who hasn't finished it (closing it with the X stops that on their device)</label>
-        <div class="qs-row qs-num" style="margin-top:8px">For their first <input class="pra-input" type="number" min="0" max="60" id="qsForceDays"/> day(s), it opens on <b>every</b> app open until they finish, even after the X</div>
-        <div class="pra-muted" style="font-size:.74rem">Closing the app before finishing always restarts it from step 1 on the next open.</div>
-        <label class="qs-chk" style="margin-top:8px"><input type="checkbox" class="pra-toggle" id="qsHidePromo"/> Hide the Black Friday pointer until they've finished Quick Start</label>
+      <details class="um-card qs-acc" data-k="start">
+        <summary><span class="ap-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M10 8.5l5 3.5-5 3.5z"/></svg></span><h3>Starting</h3><span class="um-count" id="qsSum-start"></span><svg class="um-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></summary>
+        <div class="um-card-body">
+        <label class="qs-chk"><input type="checkbox" class="pra-toggle" id="qsAutoStart"/> Open by itself until they finish it or close it with the X</label>
+        <div class="qs-row qs-num" style="margin-top:8px">For their first <input class="pra-input" type="number" min="0" max="60" id="qsForceDays"/> days, open it every time until they finish, even after the X</div>
+        <ul class="ad-ul "><li>Leaving before the end restarts it at step 1</li></ul>
+        <label class="qs-chk" style="margin-top:8px"><input type="checkbox" class="pra-toggle" id="qsHidePromo"/> Hide the Black Friday pointer until they finish</label>
+      </div>
       </details>
 
-<details class="um-card qs-acc" data-k="button">
-        <summary><h3>Quick Start button</h3><span class="um-count" id="qsSum-button"></span><svg class="um-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></summary>
-        <div class="pra-muted" style="font-size:.74rem;margin-bottom:8px">Shows once they've finished it, so they can run it again. Phone: top-right, on the logo line. Wider screens: between the logo and the nav words.</div>
-        <label class="qs-chk"><input type="checkbox" class="pra-toggle" id="qsButtonAlways"/> Always show it once they've finished (the day windows below are ignored)</label>
-        <label class="qs-chk"><input type="checkbox" class="pra-toggle" id="qsButtonPlain"/> Plain button once they've finished (no glow)</label>
-        <div class="qs-row qs-num">Show for the first <input class="pra-input" type="number" min="0" max="60" id="qsFirstDays"/> days of using the app</div>
-        <div class="qs-row qs-num">If someone hasn't opened the app for <input class="pra-input" type="number" min="0" max="60" id="qsAwayDays"/>+ days, show it again for <input class="pra-input" type="number" min="0" max="60" id="qsComebackDays"/> days</div>
+      <details class="um-card qs-acc" data-k="button">
+        <summary><span class="ap-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="10" rx="5"/><path d="M9 12h6"/></svg></span><h3>Quick Start button</h3><span class="um-count" id="qsSum-button"></span><svg class="um-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></summary>
+        <div class="um-card-body">
+        <ul class="ad-ul "><li>Shows after they finish, so they can play again</li><li>Phone: top right. Computer: next to the logo</li></ul>
+        <label class="qs-chk"><input type="checkbox" class="pra-toggle" id="qsButtonAlways"/> Always show it (ignores the days below)</label>
+        <label class="qs-chk"><input type="checkbox" class="pra-toggle" id="qsButtonPlain"/> No glow</label>
+        <div class="qs-row qs-num">Show for the first <input class="pra-input" type="number" min="0" max="60" id="qsFirstDays"/> days in the app</div>
+        <div class="qs-row qs-num">Away for <input class="pra-input" type="number" min="0" max="60" id="qsAwayDays"/>+ days: show it again for <input class="pra-input" type="number" min="0" max="60" id="qsComebackDays"/> days</div>
         <label class="qs-chk"><input type="checkbox" class="pra-toggle" id="qsTestersAlways"/> Testers always see the button</label>
+      </div>
       </details>
 
-<details class="um-card qs-acc" data-k="steps">
-        <summary><h3>Steps &amp; wording</h3><span class="um-count" id="qsSum-steps"></span><svg class="um-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></summary>
-        <div class="pra-muted" style="font-size:.74rem;margin-bottom:8px">Each part: pick the area of the app it points at, then its title and text, then any options. Each step is worth 10 coins, paid when its last part is done. A part whose button isn't on screen (e.g. no open chat) skips itself. <a href="#" id="qsResetSteps" style="color:#009bff">Reset all steps to the default</a></div>
+      <details class="um-card qs-acc" data-k="steps">
+        <summary><span class="ap-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg></span><h3>Steps &amp; wording</h3><span class="um-count" id="qsSum-steps"></span><svg class="um-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></summary>
+        <div class="um-card-body">
+        <ul class="ad-ul "><li>Each part: what it points at, its title, its text, its options</li><li>10 coins per step, paid when its last part is done</li><li>A part skips itself if its button isn't on screen</li></ul>
+        <a href="#" class="ad-link" id="qsResetSteps">Reset all steps to the default</a>
                 <div id="qsSteps">Loading…</div>
+      </div>
       </details>
 
-<details class="um-card qs-acc" data-k="finish">
-        <summary><h3>After step 10: message in their chat</h3><span class="um-count" id="qsSum-finish"></span><svg class="um-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></summary>
-        <div class="pra-muted" style="font-size:.74rem;margin-bottom:8px">Posted in their own group the first time they finish (never again on replays). {first} = their first name. Leave it empty to send nothing.</div>
+      <details class="um-card qs-acc" data-k="finish">
+        <summary><span class="ap-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span><h3>Message when they finish</h3><span class="um-count" id="qsSum-finish"></span><svg class="um-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></summary>
+        <div class="um-card-body">
+        <ul class="ad-ul "><li>Posted in their group the first time only</li><li>{first} = their first name</li><li>Empty = nothing is sent</li></ul>
         <textarea class="pra-input" id="qsFinishText" rows="3" placeholder="e.g. Nice work {first}, you crushed the Quick Start! What's the #1 skill you want to unlock first?" style="width:100%;resize:vertical"></textarea>
         <div style="display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap"><span style="font-size:.78rem">Sent as</span><select class="pra-select" id="qsFinishSender" style="max-width:260px;padding:6px 10px;font-size:.8rem"></select></div>
+      </div>
       </details>
 
       <button class="pra-btn" id="qsSaveBtn" type="button" style="width:100%;margin-top:6px">Save Quick Start</button>
       <div class="save-msg" id="qsSaveMsg"></div>
 
-<details class="um-card qs-acc" data-k="progress">
-        <summary><h3>Progress</h3><span class="um-count" id="qsSum-progress"></span><svg class="um-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></summary>
+      <details class="um-card qs-acc" data-k="progress">
+        <summary><span class="ap-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span><h3>Progress</h3><span class="um-count" id="qsSum-progress"></span><svg class="um-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></summary>
+        <div class="um-card-body">
         <div id="qsPeople" class="pra-muted" style="font-size:.8rem">Loading…</div>
+      </div>
       </details>
     </div>
     <div class="pra-panel section" id="protocolAiSection" style="display:none">
-      <div class="pra-h2" style="margin-bottom:6px">Protocol AI</div>
-      <div class="pra-muted" style="font-size:.78rem;margin-bottom:16px">The AI button that drafts a training protocol for a coach. Every change saves itself.</div>
+      <div class="ad-head"><div class="pra-h2">Protocol AI</div><div class="ad-subtitle">The AI button that drafts a protocol for a coach. Saves by itself.</div></div>
 
-<details class="um-card qs-acc" open>
-        <summary><h3>Its skill (what it has learned)</h3><span class="um-count" id="paiSkillSum"></span><svg class="um-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></summary>
-        <div class="pra-muted" style="font-size:.74rem;margin-bottom:8px">It rewrites this itself from the newest built or updated protocols. Where it drafted a protocol, it compares its draft with what the coach saved, and learns from every change. Sent with every AI build. You can edit it.</div>
+      <details class="um-card qs-acc" open>
+        <summary><span class="ap-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V16h8v-1.300A7 7 0 0 0 12 2z"/></svg></span><h3>What it has learned</h3><span class="um-count" id="paiSkillSum"></span><svg class="um-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></summary>
+        <div class="um-card-body">
+        <ul class="ad-ul "><li>Learns from the newest protocols and from what coaches change in its drafts</li><li>Used in every AI build</li><li>You can edit it</li></ul>
         <div id="paiSkillMeta" style="font-size:.78rem;margin-bottom:8px"></div>
         <textarea class="pra-input" id="paiSkill" rows="14" style="width:100%;resize:vertical;font-size:.8rem" placeholder="No skill yet. Tap Update skill now."></textarea>
         <div style="display:flex;align-items:center;gap:10px;margin-top:8px;flex-wrap:wrap">
@@ -902,44 +906,53 @@
         </div>
         <div class="qs-sub" style="margin-top:12px">Protocols it reviewed last time</div>
         <div id="paiReviewed" class="pra-muted" style="font-size:.78rem"></div>
+      </div>
       </details>
 
-<details class="um-card qs-acc">
-        <summary><h3>Self-learning</h3><span class="um-count" id="paiLearnSum"></span><svg class="um-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></summary>
-        <label class="qs-chk"><input type="checkbox" class="pra-toggle" id="paiAutoLearn"/> Update the skill by itself after coaches save protocols</label>
-        <div class="qs-row qs-num" style="margin-top:8px">Review the newest <input class="pra-input" type="number" min="1" max="30" id="paiReviewCount"/> built or updated protocols</div>
-        <div class="qs-row qs-num">Wait <input class="pra-input" type="number" min="1" max="1440" id="paiLearnDelay"/> minutes after the last save (so a coach can finish editing)</div>
+      <details class="um-card qs-acc">
+        <summary><span class="ap-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 1-15.500 6.200L3 16M3 12A9 9 0 0 1 18.500 5.800L21 8M21 3v5h-5M3 21v-5h5"/></svg></span><h3>Self-learning</h3><span class="um-count" id="paiLearnSum"></span><svg class="um-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></summary>
+        <div class="um-card-body">
+        <label class="qs-chk"><input type="checkbox" class="pra-toggle" id="paiAutoLearn"/> Learn by itself after coaches save protocols</label>
+        <div class="qs-row qs-num" style="margin-top:8px">Review the newest <input class="pra-input" type="number" min="1" max="30" id="paiReviewCount"/> protocols</div>
+        <div class="qs-row qs-num">Wait <input class="pra-input" type="number" min="1" max="1440" id="paiLearnDelay"/> minutes after the last save, so a coach can finish</div>
         <div class="pra-muted" id="paiDrafts" style="font-size:.74rem"></div>
+      </div>
       </details>
 
-<details class="um-card qs-acc">
-        <summary><h3>Instructions</h3><span class="um-count" id="paiPromptSum"></span><svg class="um-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></summary>
-        <div class="pra-muted" style="font-size:.74rem;margin-bottom:8px">What it's told on every build. After this the app adds its skill, the example protocols, then the coach's description of the client. <a href="#" id="paiPromptReset" style="color:#009bff">Reset to default</a></div>
+      <details class="um-card qs-acc">
+        <summary><span class="ap-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg></span><h3>Instructions</h3><span class="um-count" id="paiPromptSum"></span><svg class="um-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></summary>
+        <div class="um-card-body">
+        <ul class="ad-ul "><li>Sent on every build</li><li>Followed by what it has learned, the examples and the coach's description of the client</li></ul>
+        <a href="#" class="ad-link" id="paiPromptReset">Reset to default</a>
         <textarea class="pra-input" id="paiPrompt" rows="12" style="width:100%;resize:vertical;font-size:.8rem"></textarea>
+      </div>
       </details>
 
-<details class="um-card qs-acc">
-        <summary><h3>Model &amp; examples</h3><span class="um-count" id="paiModelSum"></span><svg class="um-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></summary>
-        <div class="qs-row qs-num">Show it the newest <input class="pra-input" type="number" min="0" max="30" id="paiExampleCount"/> protocols as examples of the format</div>
+      <details class="um-card qs-acc">
+        <summary><span class="ap-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg></span><h3>Model &amp; examples</h3><span class="um-count" id="paiModelSum"></span><svg class="um-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></summary>
+        <div class="um-card-body">
+        <div class="qs-row qs-num">Show it the newest <input class="pra-input" type="number" min="0" max="30" id="paiExampleCount"/> protocols as examples</div>
         <div class="qs-row qs-num">Model <input class="pra-input" id="paiModel" style="width:140px"/></div>
-        <div class="qs-row qs-num">Longest answer <input class="pra-input" type="number" min="500" max="16000" step="100" id="paiMaxTokens" style="width:90px"/> tokens (too low cuts long plans off)</div>
-        <div class="qs-row qs-num">Creativity <input class="pra-input" type="number" min="0" max="1.5" step="0.1" id="paiTemperature"/> (0 = same every time, 1 = varied)</div>
-        <div class="pra-muted" style="font-size:.74rem">Move videos are matched from the Move Video Folders in Training Protocol &gt; Settings.</div>
+        <div class="qs-row qs-num">Longest answer <input class="pra-input" type="number" min="500" max="16000" step="100" id="paiMaxTokens" style="width:90px"/> tokens. Too low cuts long plans off</div>
+        <div class="qs-row qs-num">Creativity <input class="pra-input" type="number" min="0" max="1.5" step="0.1" id="paiTemperature"/> 0 = same every time, 1 = varied</div>
+        <div class="pra-muted" style="font-size:.74rem">Move videos come from Training Protocol &gt; Settings &gt; Move Video Folders.</div>
+      </div>
       </details>
 
-<details class="um-card qs-acc">
-        <summary><h3>Earlier skill versions</h3><span class="um-count" id="paiHistSum"></span><svg class="um-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></summary>
+      <details class="um-card qs-acc">
+        <summary><span class="ap-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><h3>Earlier skill versions</h3><span class="um-count" id="paiHistSum"></span><svg class="um-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></summary>
+        <div class="um-card-body">
         <div id="paiHistory" class="pra-muted" style="font-size:.78rem"></div>
+      </div>
       </details>
       <div class="save-msg" id="paiSaveMsg"></div>
     </div>
     <div class="pra-panel section" id="archetypesSection" style="display:none">
-      <div class="pra-h2" style="margin-bottom:6px">Training Personality Archetypes</div>
-      <div class="pra-muted" style="font-size:.78rem;margin-bottom:6px">The 16 MBTI-based archetypes shown throughout the app (profiles, map, chat) and on the quiz results pages. Every field saves itself — no Save button.</div>
+      <div class="ad-head"><div class="pra-h2">Training Personality Archetypes</div><div class="ad-subtitle">The 16 types on profiles, the map, chat and quiz results. Tap one to edit. Saves by itself.</div></div>
       <div class="save-msg" id="archSaveMsg"></div>
       <details class="um-card" id="quizQuestionsCard" style="margin-top:12px">
-        <summary><h3>Quiz Questions</h3><span class="um-count" id="quizQCount"></span><svg class="um-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></summary>
-        <div id="quizQuestionsEditor">Loading…</div>
+        <summary><span class="ap-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.7.3-1 .8-1 1.700M12 17h.01"/></svg></span><h3>Quiz questions</h3><span class="um-count" id="quizQCount"></span><svg class="um-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></summary>
+        <div class="um-card-body"><div id="quizQuestionsEditor">Loading…</div></div>
       </details>
       <div id="archGrid" class="arch-grid">Loading…</div>
     </div>
@@ -1038,44 +1051,44 @@ function renderArchetypeCards() {
   const grid = document.getElementById('archGrid');
   grid.innerHTML = '';
   Object.entries(ARCH_CONFIG.archetypes || {}).forEach(([mbti, data]) => {
-    const card = document.createElement('div');
+    const card = document.createElement('details');
     card.className = 'arch-card';
     const elChecks = ARCH_ALL_ELEMENTS.map(el => {
       const checked = (data.elements || []).includes(el) ? 'checked' : '';
       return `<label><input type="checkbox" data-el="${el}" ${checked}>${el}</label>`;
     }).join('');
     card.innerHTML = `
-      <div class="arch-hdr"><span class="arch-mbti">${mbti}</span><span class="arch-standard">(${escapeAttr(data.standard || '')})</span></div>
+      <summary class="arch-hdr"><img class="arch-thumb" src="${data.images?.male || ''}" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><span class="arch-ttl"><b class="arch-name">${escapeAttr(data.title || mbti)}</b><span><span class="arch-mbti">${mbti}</span> <span class="arch-standard">${escapeAttr(data.standard || '')}</span></span></span><svg class="um-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></summary>
       <div class="arch-body">
         <div class="arch-field-row">
-          <div class="arch-field"><label>Title (PRA Archetype)</label><input type="text" class="f-title" value="${escapeAttr(data.title || '')}"></div>
-          <div class="arch-field"><label>Standard MBTI Name (16P Label)</label><input type="text" class="f-standard" value="${escapeAttr(data.standard || '')}"></div>
+          <div class="arch-field"><label>PRA name</label><input type="text" class="f-title" value="${escapeAttr(data.title || '')}"></div>
+          <div class="arch-field"><label>16P name</label><input type="text" class="f-standard" value="${escapeAttr(data.standard || '')}"></div>
         </div>
         <div class="arch-field"><label>Summary</label><input type="text" class="f-summary" value="${escapeAttr(data.summary || '')}"></div>
-        <div class="arch-field"><label>Training Elements</label><div class="arch-elements-checks">${elChecks}</div></div>
-        <div class="arch-field"><label>Strategy (HTML — supports &lt;strong&gt; &lt;br&gt;)</label><textarea class="f-strategy">${data.strategy || ''}</textarea></div>
+        <div class="arch-field"><label>Training elements</label><div class="arch-elements-checks">${elChecks}</div></div>
+        <div class="arch-field"><label>Strategy (&lt;strong&gt; and &lt;br&gt; work)</label><textarea class="f-strategy">${data.strategy || ''}</textarea></div>
         <div class="arch-img-row">
           <div class="arch-img-col">
-            <label>Male Image</label>
+            <label>Male image</label>
             <img class="img-male-preview" src="${data.images?.male || ''}" onerror="this.style.opacity=0.3">
             <input type="url" class="f-img-male" value="${data.images?.male || ''}">
-            <label class="arch-upload-btn">Upload new file<input type="file" accept="image/*" class="f-upload-male" style="display:none"></label>
+            <label class="arch-upload-btn">Upload new<input type="file" accept="image/*" class="f-upload-male" style="display:none"></label>
           </div>
           <div class="arch-img-col">
-            <label>Female Image</label>
+            <label>Female image</label>
             <img class="img-female-preview" src="${data.images?.female || ''}" onerror="this.style.opacity=0.3">
             <input type="url" class="f-img-female" value="${data.images?.female || ''}">
-            <label class="arch-upload-btn">Upload new file<input type="file" accept="image/*" class="f-upload-female" style="display:none"></label>
+            <label class="arch-upload-btn">Upload new<input type="file" accept="image/*" class="f-upload-female" style="display:none"></label>
           </div>
         </div>
       </div>
     `;
     const entry = ARCH_CONFIG.archetypes[mbti];
     if (!entry.images) entry.images = {};
-    card.querySelector('.f-title').addEventListener('input', e => { entry.title = e.target.value; scheduleArchetypeSave(); });
+    card.querySelector('.f-title').addEventListener('input', e => { entry.title = e.target.value; card.querySelector('.arch-name').textContent = e.target.value || mbti; scheduleArchetypeSave(); });
     card.querySelector('.f-standard').addEventListener('input', e => {
       entry.standard = e.target.value;
-      card.querySelector('.arch-standard').textContent = `(${e.target.value})`;
+      card.querySelector('.arch-standard').textContent = e.target.value;
       scheduleArchetypeSave();
     });
     card.querySelector('.f-summary').addEventListener('input', e => { entry.summary = e.target.value; scheduleArchetypeSave(); });
@@ -1124,7 +1137,7 @@ function uploadArchetypeImage(e, mbti, which, card) {
 }
 
 // Each top-level section (Users & Roles, Chat Configuration, Appointments,
-// Training Personality Archetypes) is a whole separate tab, not a page
+// Archetypes...) is a whole separate tab, not a page
 // scroll — only one is ever visible at a time. The tab bar itself scrolls
 // horizontally (see .admin-tab-bar) rather than wrapping, so adding a 5th
 // section later doesn't need a layout rethink.
@@ -1236,6 +1249,24 @@ function setupAdminTabs() {
   if (back && !back.classList.contains('active')) setTimeout(() => back.click(), 0);
 }
 
+// "Open" next to each Drive folder box, and On/Off beside each message card.
+function syncOpenLinks() {
+  document.querySelectorAll('[data-open]').forEach(a => {
+    const id = document.getElementById(a.dataset.open).value.trim();
+    a.hidden = !id;
+    if (id) a.href = 'https://drive.google.com/drive/folders/' + encodeURIComponent(id);
+  });
+}
+function syncMessageSummaries() {
+  for (const [sum, id] of [['amSum-call', 'callSummaryEnabled'], ['amSum-checkin', 'dailyCheckinEnabled']]) {
+    const el = document.getElementById(sum), on = document.getElementById(id).checked;
+    el.textContent = on ? 'On' : 'Off'; el.classList.toggle('ap-on', on);
+  }
+}
+document.getElementById('chatConfigSection').addEventListener('input', syncOpenLinks);
+document.getElementById('automatedMessagesSection').addEventListener('change', syncMessageSummaries);
+document.querySelectorAll('.am-acc > summary .pra-toggle').forEach(t => t.addEventListener('click', e => e.stopPropagation()));
+
 async function init() {
   const meRes = await fetch('/api/auth/me');
   if (!meRes.ok) { location.href = '/chat-app/login.html?next=' + encodeURIComponent(location.pathname); return; }
@@ -1253,7 +1284,7 @@ async function init() {
   // fresh page load.
   document.getElementById('userSearchInput').value = '';
   loadUsers();
-  loadConfig();
+  loadConfig().then(() => { syncOpenLinks(); syncMessageSummaries(); });
   loadCalendarStatus();
   loadArchetypes();
   // No Save buttons — every field in these two sections saves itself.
@@ -1556,11 +1587,24 @@ const stripObserver = new ResizeObserver(clearScrollbarStrip);
 stripObserver.observe(document.querySelector('.pra-root'));
 stripObserver.observe(document.querySelector('.wrap'));
 
+// Quick filters above the list, each with its count.
+const isStaffUser = (u) => ['coach', 'admin', 'admin2'].includes(u.role);
+const USER_FILTERS = [
+  { k: 'all', label: 'Everyone', test: () => true },
+  { k: 'online', label: 'Online', test: u => u.role === 'online' && !u.archived },
+  { k: 'gym', label: 'Gym', test: u => u.role === 'gym' && !u.archived },
+  { k: 'trainee', label: 'Trainees', test: u => u.role === 'trainee' && !u.archived },
+  { k: 'user', label: 'Users', test: u => u.role === 'user' && !u.archived },
+  { k: 'staff', label: 'Staff', test: u => isStaffUser(u) && !u.archived },
+  { k: 'blacklist', label: 'Blacklisted', test: u => !!u.archived },
+];
+let usersFilter = 'all';
 function renderUsers() {
   const q = document.getElementById('userSearchInput').value.trim().toLowerCase();
-  const searched = q
-    ? allUsers.filter(u => `${u.first} ${u.last} ${u.email}`.toLowerCase().includes(q))
-    : allUsers;
+  const inFilter = USER_FILTERS.find(f => f.k === usersFilter) || USER_FILTERS[0];
+  document.getElementById('usersFilter').innerHTML = USER_FILTERS.map(f => `<button type="button" class="ad-chip ${f === inFilter ? 'on' : ''}" data-uf="${f.k}">${f.label} ${allUsers.filter(f.test).length}</button>`).join('');
+  document.querySelectorAll('[data-uf]').forEach(b => b.onclick = () => { usersFilter = b.dataset.uf; usersPage = 0; renderUsers(); const sc = document.querySelector('#usersTableWrap .table-scroll'); if (sc) sc.scrollTop = 0; });
+  const searched = allUsers.filter(u => inFilter.test(u) && (!q || `${u.first} ${u.last} ${u.email}`.toLowerCase().includes(q)));
   const filtered = sortUsers(searched);
 
   // Infinite scroll: usersPage = how many extra batches have been loaded by
@@ -1570,14 +1614,15 @@ function renderUsers() {
   const pageUsers = filtered.slice(0, (usersPage + 1) * USERS_PER_PAGE);
   const prevScrollTop = document.querySelector('#usersTableWrap .table-scroll')?.scrollTop || 0;
 
+  const none = '<span class="us-none">—</span>';
   const rows = pageUsers.map(u => `
-    <tr style="${u.archived ? 'opacity:.5' : ''}" data-user-row="${u.id}" title="Right-click or long-press for purchases &amp; refund">
-      <td class="sticky-col sticky-col-1" style="display:flex;gap:4px">
-        <input class="pra-input inline-edit" data-id="${u.id}" data-field="first" value="${escapeAttr(u.first)}" style="width:64px" placeholder="First"/>
-        <input class="pra-input inline-edit" data-id="${u.id}" data-field="last" value="${escapeAttr(u.last)}" style="width:84px" placeholder="Last"/>
-      </td>
-      <td class="sticky-col sticky-col-2"><input class="pra-input inline-edit" data-id="${u.id}" data-field="email" type="email" value="${escapeAttr(u.email)}"/></td>
-      <td><input class="pra-input inline-edit" data-id="${u.id}" data-field="phone" type="tel" value="${escapeAttr(u.phone || '')}"/></td>
+    <tr style="${u.archived ? 'opacity:.6' : ''}" data-user-row="${u.id}" title="Right-click or long-press for purchases &amp; refund">
+      <td class="sticky-col sticky-col-1"><div class="us-name">
+        <input class="pra-input inline-edit" data-id="${u.id}" data-field="first" value="${escapeAttr(u.first)}" style="width:86px" placeholder="First"/>
+        <input class="pra-input inline-edit" data-id="${u.id}" data-field="last" value="${escapeAttr(u.last)}" style="width:100px" placeholder="Last"/>
+      </div></td>
+      <td><input class="pra-input inline-edit" data-id="${u.id}" data-field="email" type="email" value="${escapeAttr(u.email)}" style="width:205px"/></td>
+      <td><input class="pra-input inline-edit" data-id="${u.id}" data-field="phone" type="tel" value="${escapeAttr(u.phone || '')}" style="width:120px"/></td>
       <td>
         <select class="role-select" data-id="${u.id}">
           <option value="user" ${u.role === 'user' ? 'selected' : ''}>User</option>
@@ -1589,51 +1634,29 @@ function renderUsers() {
           <option value="admin2" ${u.role === 'admin2' ? 'selected' : ''}>Admin 2 (no panel access)</option>
         </select>
       </td>
-      <td>
-        ${u.role === 'coach' || u.role === 'admin' || u.role === 'admin2' ? `
-          <input class="pra-input zoom-link-input" data-id="${u.id}" placeholder="https://zoom.us/j/..." value="${u.zoomLink || ''}" title="${u.zoomLink || ''}"/>
-        ` : '—'}
-      </td>
-      <td>
-        ${!u.archived ? '—' : `
-          <span style="color:#ff5c5c;font-size:.72rem;margin-right:6px">Blacklisted</span>
-          <button class="pra-btn pra-btn-ghost archive-btn" data-id="${u.id}" data-archived="true" style="padding:5px 12px;font-size:.75rem" title="Let them log in again">Restore</button>
-        `}
-      </td>
-      <td style="text-align:center">
-        ${u.role === 'admin' || u.role === 'admin2' ? '—' : `
-          <input type="checkbox" class="physique-notifs-checkbox" data-id="${u.id}" ${u.physiqueCheckinNotifsEnabled === false ? '' : 'checked'} title="Weekly physique check-in reminders"/>
-        `}
-      </td>
-      <td style="text-align:center">
-        ${u.role === 'coach' ? `
-          <input type="checkbox" class="coach-quota-checkbox" data-id="${u.id}" ${u.showCoachQuota ? 'checked' : ''} title="Show this coach's monthly favorited/gym-cammed count (#/20) in chat"/>
-        ` : '—'}
-      </td>
-      <td>
-        ${u.role === 'admin' || u.role === 'admin2' ? '—' : `
-          <button class="pra-btn pra-btn-ghost delete-user-btn" data-id="${u.id}" data-name="${escapeAttr(u.first + ' ' + u.last)}" style="padding:5px 12px;font-size:.75rem;border-color:#ff5c5c;color:#ff5c5c">
-            Delete
-          </button>
-        `}
-      </td>
-      <td style="display:flex;gap:4px;align-items:center">
-        <input class="pra-input set-password-input" type="text" data-id="${u.id}" placeholder="New password" style="width:120px;font-size:.78rem"/>
-        <button class="pra-btn pra-btn-ghost set-password-btn" data-id="${u.id}" style="padding:5px 10px;font-size:.75rem">Set</button>
-      </td>
-      <td>
-        <a class="pra-btn pra-btn-ghost" href="/chat-app/profile.html?userId=${u.id}" target="_blank" style="padding:5px 12px;font-size:.75rem;text-decoration:none;display:inline-block">Profile</a>
-      </td>
+      <td>${!u.archived ? '<span class="us-none">Active</span>' : `<div class="us-end"><span style="color:#ff5c5c;font-size:.78rem">Blacklisted</span><button class="pra-btn pra-btn-ghost archive-btn" data-id="${u.id}" data-archived="true" title="Let them log in again">Restore</button></div>`}</td>
+      <td><div class="us-end">
+        <input class="pra-input set-password-input" type="text" data-id="${u.id}" placeholder="New password" style="width:118px"/>
+        <button class="pra-btn pra-btn-ghost set-password-btn" data-id="${u.id}">Set</button>
+      </div></td>
+      <td style="text-align:center">${u.role === 'admin' || u.role === 'admin2' ? none : `<input type="checkbox" class="physique-notifs-checkbox" data-id="${u.id}" ${u.physiqueCheckinNotifsEnabled === false ? '' : 'checked'} title="Weekly physique check-in reminders"/>`}</td>
+      <td style="text-align:center">${u.role === 'coach' ? `<input type="checkbox" class="coach-quota-checkbox" data-id="${u.id}" ${u.showCoachQuota ? 'checked' : ''} title="Show this coach's monthly favorited/gym-cammed count (#/20) in chat"/>` : none}</td>
+      <td>${isStaffUser(u) ? `<input class="pra-input zoom-link-input" data-id="${u.id}" placeholder="Link" value="${escapeAttr(u.zoomLink || '')}" title="${escapeAttr(u.zoomLink || '')}"/>` : none}</td>
+      <td><div class="us-end">
+        <a class="pra-btn pra-btn-ghost" href="/chat-app/profile.html?userId=${u.id}" target="_blank" style="text-decoration:none">Profile</a>
+        ${u.role === 'admin' || u.role === 'admin2' ? '' : `<button class="pra-btn pra-btn-ghost delete-user-btn" data-id="${u.id}" data-name="${escapeAttr(u.first + ' ' + u.last)}" style="border-color:rgba(255,92,92,.5);color:#ff5c5c">Delete</button>`}
+      </div></td>
     </tr>
   `).join('');
+  const th = (label, tip) => `<th title="${tip}">${label}</th>`;
   document.getElementById('usersTableWrap').innerHTML = filtered.length ? `
     <div class="table-scroll">
     <table>
-      <thead><tr>${sortHeader('Name', 'name', 'sticky-col sticky-col-1')}${sortHeader('Email', 'email', 'sticky-col sticky-col-2')}${sortHeader('Phone', 'phone')}${sortHeader('Role', 'role')}<th>Zoom</th><th>Blacklisted</th><th>Physique Notifs</th><th>Quota Badge</th><th>Delete</th><th>Set Password</th><th>Profile</th></tr></thead>
+      <thead><tr>${sortHeader('Name', 'name', 'sticky-col sticky-col-1')}${sortHeader('Email', 'email')}${sortHeader('Phone', 'phone')}${sortHeader('Role', 'role')}${th('Status', 'Blacklisted people can\'t log in')}${th('Password', 'Set a new password for them')}${th('Check-ins', 'Weekly physique check-in reminders')}${th('Quota', 'Coaches: show their monthly count in chat')}${th('Zoom', 'Staff Zoom link')}<th></th></tr></thead>
       <tbody>${rows}</tbody>
     </table>
     </div>
-  ` : '<div class="pra-muted" style="text-align:center;padding:20px 0">No users match.</div>';
+  ` : '<div class="pra-muted" style="text-align:center;padding:20px 0">Nobody here.</div>';
   syncStickyColWidth();
 
   document.querySelectorAll('.sort-arrows').forEach(el => {
@@ -2465,11 +2488,16 @@ window.addEventListener('pageshow', () => {
   let state = null;
   const CHEV = '<svg class="um-chev" viewBox="0 0 24 24" fill="none"><path d="M6 9l6 6 6-6" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const toggle = (key, on) => `<input type="checkbox" class="pra-toggle" data-um="${key}" ${on ? 'checked' : ''}/>`;
-  const info = '<span class="um-always">Info</span>';
-  // onOff: [what ON does, what OFF does] -- shown under the description.
+  // desc: one line on what ON does. extra: bullets, fields.
   const umPill = (c, t) => `<span style="display:inline-block;margin:6px 6px 0 0;padding:2px 9px;border-radius:10px;border:1px solid ${c};color:${c};background:${c}22;font-size:.68rem;font-weight:700;white-space:nowrap"><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${c};box-shadow:0 0 6px 1px ${c};margin-right:6px;vertical-align:-1px"></span>${t}</span>`;
-  const row = (name, desc, control, extra = '', onOff = null) => `<div class="um-row"><div class="um-txt"><div class="um-name">${name}</div><div class="um-desc">${desc}</div>${onOff ? `<div class="um-onoff"><span><b>On:</b> ${onOff[0]}</span><span><b>Off:</b> ${onOff[1]}</span></div>` : ''}${extra}</div><div>${control}</div></div>`;
-  const card = (k, title, body) => `<details class="um-card" data-k="${k}"><summary><h3>${title}</h3><span class="um-count"></span>${CHEV}</summary><div class="um-card-body">${body}</div></details>`;
+  const row = (name, desc, control, extra = '') => `<div class="um-row"><div class="um-txt"><div class="um-name">${name}</div>${desc ? `<div class="um-desc">${desc}</div>` : ''}${extra}</div><div>${control}</div></div>`;
+  const IC = {"cal": "<rect x=\"3\" y=\"4\" width=\"18\" height=\"18\" rx=\"2\"/><path d=\"M16 2v4M8 2v4M3 10h18\"/>", "chat": "<path d=\"M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z\"/>", "video": "<rect x=\"2\" y=\"5\" width=\"14\" height=\"14\" rx=\"2\"/><path d=\"M22 8l-6 4 6 4z\"/>", "folder": "<path d=\"M3 6a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\"/>", "camera": "<path d=\"M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z\"/><circle cx=\"12\" cy=\"13\" r=\"4\"/>", "body": "<circle cx=\"12\" cy=\"5\" r=\"3\"/><path d=\"M6 21v-5a6 6 0 0 1 12 0v5\"/>", "file": "<path d=\"M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z\"/><path d=\"M14 2v6h6M8 13h8M8 17h5\"/>", "users": "<circle cx=\"9\" cy=\"8\" r=\"4\"/><path d=\"M2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1M16 4a4 4 0 0 1 0 8M22 21v-1a6 6 0 0 0-4-5.6\"/>", "play": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M10 8.5l5 3.5-5 3.5z\"/>", "list": "<path d=\"M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01\"/>", "flag": "<path d=\"M5 22V3M5 4h13l-3 4 3 4H5\"/>", "chart": "<path d=\"M4 20V10M10 20V4M16 20v-7M22 20H2\"/>", "bulb": "<path d=\"M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V16h8v-1.300A7 7 0 0 0 12 2z\"/>", "sync": "<path d=\"M21 12a9 9 0 0 1-15.500 6.200L3 16M3 12A9 9 0 0 1 18.500 5.800L21 8M21 3v5h-5M3 21v-5h5\"/>", "sliders": "<path d=\"M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6\"/>", "clock": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 7v5l3 2\"/>", "button": "<rect x=\"3\" y=\"7\" width=\"18\" height=\"10\" rx=\"5\"/><path d=\"M9 12h6\"/>", "quiz": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.7.3-1 .8-1 1.700M12 17h.01\"/>", "lock": "<rect x=\"4\" y=\"11\" width=\"16\" height=\"10\" rx=\"2\"/><path d=\"M8 11V7a4 4 0 0 1 8 0v4\"/>", "check": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M8 12.500l3 3 5-6\"/>", "star": "<path d=\"M12 3l2.700 5.700 6.300.8-4.600 4.300 1.200 6.200L12 17l-5.600 3 1.200-6.200L3 9.500l6.300-.8z\"/>", "pause": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M10 9v6M14 9v6\"/>", "tag": "<path d=\"M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z\"/><path d=\"M7.500 7.500h.01\"/>", "alert": "<path d=\"M12 3l10 18H2zM12 10v5M12 18h.01\"/>", "down": "<path d=\"M12 4v14M6 12l6 6 6-6\"/>", "eye": "<path d=\"M3 3l18 18M10.600 6.100A10 10 0 0 1 22 12a16 16 0 0 1-3 3.700M6.500 6.500A16 16 0 0 0 2 12s3.500 6 10 6a10 10 0 0 0 4-.8\"/>", "send": "<path d=\"M22 2L11 13M22 2l-7 20-4-9-9-4z\"/>", "key": "<circle cx=\"8\" cy=\"15\" r=\"5\"/><path d=\"M12 11l9-9M17 6l3 3\"/>"};
+  const ico = (k) => `<span class="ap-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${IC[k]}</svg></span>`;
+  const ul = (items) => `<ul class="ad-ul">${items.map(x => `<li>${x}</li>`).join('')}</ul>`;
+  const how = (title, items) => `<details class="um-how"><summary>${title}</summary>${ul(items)}</details>`;
+  const group = (t) => `<div class="ad-group">${t}</div>`;
+  const block = (name, desc, body) => `<div class="um-row" style="display:block"><div class="um-name">${name}</div>${desc ? `<div class="um-desc" style="margin-bottom:8px">${desc}</div>` : ''}${body}</div>`;
+  const card = (k, icon, title, body) => `<details class="um-card" data-k="${k}"><summary>${ico(icon)}<h3>${title}</h3><span class="um-count"></span>${CHEV}</summary><div class="um-card-body">${body}</div></details>`;
   const savedMsg = (id) => `<span class="um-saved" id="${id}"></span>`;
   const flash = (id, ok = true, text = 'Saved') => { const m = document.getElementById(id); if (!m) return; m.style.color = ok ? '' : '#ff8a8a'; m.textContent = ok ? text : 'Could not save'; setTimeout(() => { m.textContent = ''; }, 2500); };
 
@@ -2509,118 +2537,98 @@ window.addEventListener('pageshow', () => {
       state.accessFeatures.map(f => `<tr><td><div class="um-name" style="font-size:.8rem">${esc(f.label)}</div><div class="um-desc">${esc(f.desc)}</div></td>${state.accessRoles.map(r => `<td><input type="checkbox" class="pra-toggle" data-access="${r}.${f.key}" ${s.access?.[r]?.[f.key] ? 'checked' : ''}/></td>`).join('')}</tr>`).join('')
     }</tbody></table></div>`;
 
+    const textBox = (id, attrs, rows, val, saveAttrs, label, msg) => `<div class="um-sub" style="display:block"><textarea class="pra-input" ${id ? `id="${id}"` : ''} ${attrs} rows="${rows}" style="width:100%;max-width:none">${esc(val)}</textarea><button class="pra-btn um-save" type="button" ${saveAttrs}>${label}</button>${savedMsg(msg)}</div>`;
+    // The two ways in, step by step.
+    const path = (title, on, steps) => `<div class="ad-path"><div class="ad-path-t">${title}<span class="um-count ${on ? 'ap-on' : ''}" data-path-state>${on ? 'On' : 'Off'}</span></div><ol>${steps.map(([i, t, d]) => `<li>${ico(i)}<div><b>${t}</b><span>${d}</span></div></li>`).join('')}</ol></div>`;
+    const stat = (n, label) => `<div class="ad-stat"><b>${n || 0}</b><span>${label}</span></div>`;
     document.getElementById('umBody').innerHTML = `
-      <div class="um-what" style="margin-bottom:6px">Right now: <b style="color:#fff">${c.online}</b> Online, <b style="color:#fff">${c.gym}</b> Gym, <b style="color:#fff">${c.trainees || 0}</b> Trainees, <b style="color:#fff">${c.users}</b> plain Users, <b style="color:#fff">${c.archived}</b> blacklisted.</div>
-      <div class="um-what" style="margin-bottom:14px">Switches take effect instantly. Nothing redeploys.</div>
+      <div class="ad-stats">${stat(c.online, 'Online')}${stat(c.gym, 'Gym')}${stat(c.trainees, 'Trainees')}${stat(c.users, 'Users')}${stat(c.archived, 'Blacklisted')}</div>
+      <div class="ad-paths">
+        ${path('Low ticket moves up', s.enrollSetupEnabled !== false, [['tag', 'Buys a program', 'Trainee'], ['chat', 'Group made', 'Lee + Alexis'], ['check', 'Enrolls', 'Online or Gym'], ['users', 'Same group', 'Every coach joins, history stays'], ['send', 'Set up', 'Welcome + protocol']])}
+        ${path('Straight to coaching', s.enrollSetupEnabled !== false, [['check', 'Enrolls', 'Online or Gym'], ['users', 'Group made', 'Every coach'], ['send', 'Set up', 'Welcome + protocol'], ['key', 'Signs up', 'Takes over the account']])}
+      </div>
 
-      ${card(1, '1. Sign Up', row('Public sign-up', 'The Sign Up tab on the login screen. New accounts start as a plain <b>User</b>.', toggle('signupEnabled', s.signupEnabled), '',
-        ['anyone can sign up.', 'Sign Up is hidden; add people in Users &amp; Roles.']))}
+      ${group('Getting in')}
+      ${card(1, 'key', 'Sign up &amp; log in',
+        row('Public sign-up', 'Anyone can make an account. They start as a User.', toggle('signupEnabled', s.signupEnabled)) +
+        row('Forgot password', 'Emails them a reset link.', toggle('forgotPasswordEnabled', s.forgotPasswordEnabled),
+          `<div class="um-sub">Link works for ${num('resetLinkMinutes', s.resetLinkMinutes)} minutes ${savedMsg('umMsg-resetLinkMinutes')}</div>`) +
+        row('Shortest password allowed', 'Logins never expire on their own.', `<div class="um-inline">${num('minPasswordLength', s.minPasswordLength)} characters</div>`, savedMsg('umMsg-minPasswordLength')))}
+      ${card(3, 'check', 'Enrollment',
+        row('Set up when they enroll', 'Enroll in the CRM makes their account and coaching group right away.', toggle('enrollSetupEnabled', s.enrollSetupEnabled !== false),
+          ul(['Trainees move up in the same group. History stays, every coach joins', 'New people take over the account when they sign up in the app', 'Family members set to Same group join that group'])) +
+        row('Match with the sales sheets', 'A User on the Online or Gym tab moves up by itself.', toggle('studentCrosscheckEnabled', s.studentCrosscheckEnabled),
+          how('When it checks', ['At sign-up, at login and when you open this tab', 'Gym wins if they\'re on both tabs', 'Anyone on the blacklist tab is skipped'])) +
+        row('Match with the CRM', 'Same, for contacts marked ENROLLED. Needs the switch above.', toggle('studentCrosscheckCrm', s.studentCrosscheckCrm),
+          how('How they\'re matched', ['Email, then phone, then full name', 'Trainees only by email or phone'])) +
+        block('Sheets used', 'End dates come from here too (column D).', `${sheetField('app-cross', 'Sheet:', 'appSheetId', sh.app.id, [sh.crosscheck.online, sh.crosscheck.gym, sh.crosscheck.blacklist])}
+          <div class="um-sub">Online tab <input class="pra-input" data-str="crosscheckOnlineTab" value="${esc(sh.crosscheck.online)}" style="max-width:200px"/> Gym tab <input class="pra-input" data-str="crosscheckGymTab" value="${esc(sh.crosscheck.gym)}" style="max-width:200px"/> Blacklist tab <input class="pra-input" data-str="crosscheckBlacklistTab" value="${esc(sh.crosscheck.blacklist)}" style="max-width:220px"/> ${savedMsg('umMsg-crosscheckTabs')}</div>`))}
 
-      ${card(2, '2. Log In &amp; Passwords',
-        row('Stay logged in', 'Forever, until they log out, reset their password or are blacklisted.', '<div class="um-inline"><b>Always on</b></div>', '') +
-        row('Minimum password length', 'For sign-up, resets and passwords you set.', `<div class="um-inline">${num('minPasswordLength', s.minPasswordLength)} characters</div>`, savedMsg('umMsg-minPasswordLength')) +
-        row('Forgot password', 'Emails them a reset link from the login screen.', toggle('forgotPasswordEnabled', s.forgotPasswordEnabled),
-          `<div class="um-sub">Links work for ${num('resetLinkMinutes', s.resetLinkMinutes)} minutes ${savedMsg('umMsg-resetLinkMinutes')}</div>`,
-          ['they reset it themselves.', 'only an admin can set a new one.']))}
-
-      ${card(3, '3. Student Crosscheck',
-        row('Auto-upgrade from the sales sheets', 'A plain User on the Online or Gym buyers tab becomes Online or Gym. Checked when they sign up, when they log in, and when this panel loads.', toggle('studentCrosscheckEnabled', s.studentCrosscheckEnabled), '',
-          ['upgraded automatically (Gym wins, blacklist tab skipped).', 'coaches set students up by hand.']) +
-        row('Also check the CRM', 'A plain User whose CRM contact is <b>ENROLLED</b> with type <b>Gym</b> or <b>Online</b> becomes Gym or Online too. Matched by email, then phone, then first + last name. Needs the switch above on.', toggle('studentCrosscheckCrm', s.studentCrosscheckCrm), '',
-          ['CRM ENROLLED counts, same as the sheets (Gym wins, blacklist tab skipped).', 'only the sheets count.']) +
-        `<div class="um-row" style="display:block"><div class="um-name">Sheets used</div><div class="um-desc" style="margin-bottom:8px">Also gives renewal end dates (column D).</div>
-          ${sheetField('app-cross', 'Sheet:', 'appSheetId', sh.app.id, [sh.crosscheck.online, sh.crosscheck.gym, sh.crosscheck.blacklist])}
-          <div class="um-sub">Online tab <input class="pra-input" data-str="crosscheckOnlineTab" value="${esc(sh.crosscheck.online)}" style="max-width:200px"/> Gym tab <input class="pra-input" data-str="crosscheckGymTab" value="${esc(sh.crosscheck.gym)}" style="max-width:200px"/> Blacklist tab <input class="pra-input" data-str="crosscheckBlacklistTab" value="${esc(sh.crosscheck.blacklist)}" style="max-width:220px"/> ${savedMsg('umMsg-crosscheckTabs')}</div>
-        </div>`)}
-
-      ${card(4, '4. Profiles, Levels &amp; Katas',
-        `<div class="um-row" style="display:block"><div class="um-name">Levels sheet</div><div class="um-desc" style="margin-bottom:8px">Matched to accounts by first + last name.</div>${sheetField('levels', 'Sheet:', 'levelsSheetId', sh.levels.id, ['GYM', 'ONLINE'])}</div>` +
-        row('Moves on profiles', 'The videos a student has posted, on their profile.', toggle('movesPublicDefault', s.movesPublicDefault), '',
-          ['shown by default.', 'hidden by default.']) +
-        row('Katas', 'The kata for their level, from <a href="https://drive.google.com/drive/folders/1IpdnlRqiAcNAgJ5Vz7zN3zyEHJqsilnZ" target="_blank" rel="noopener">KATAS BY ELEMENT</a>.', info))}
-
-      ${card(5, '5. Trainees', `
-        <p class="um-what">Bought a program on its own (CRM Products tab). They get the program and a group with Lee and Alexis. Build programs in the <a href="/chat-app/programs-editor.html" target="_blank" rel="noopener">Programs Editor</a>.</p>
-        ${row('Welcome messages', 'Posted from Lee into a new Trainee group. Each product has its own below. Use {{firstName}} and {{lastName}}.', toggle('traineeWelcomeEnabled', s.traineeWelcomeEnabled), '',
-          ['posted automatically.', 'nothing is posted.'])}
-        ${row('Trainee crosscheck (account merge)', 'A purchase makes their app account right away. If they later sign up in the app with any email, the sign-up <b>takes over that account</b>: new email + password, same program and group. Matched by email, phone, then name, and only if nobody has logged in yet. The email they bought with still logs in. Already in the app and buying with a new email? Matched the same way.', toggle('traineeCrosscheckEnabled', s.traineeCrosscheckEnabled !== false), '',
-          ['sign-up and purchase accounts merge into one.', 'a sign-up that matches a purchase account is refused as a duplicate; a purchase with a new email makes a separate account.'])}
-        <div class="um-row" style="display:block"><div class="um-name">Products</div><div id="umProducts">Loading products…</div></div>
-        ${row('Refunds', 'Right-click a person in Users &amp; Roles &rarr; Refund (full PayPal refund through the CRM). CRM or PayPal refunds do the same.', info)}
-        ${row('Make them a User on refund', 'Students and staff just lose the program.', toggle('traineeRefundMakeUser', s.traineeRefundMakeUser), '',
-          ['they become a plain User.', 'they stay a Trainee, program removed.'])}`)}
-
-      ${card(6, '6. Access by Role',
-        `<p class="um-what">What each account type can open. Admins see everything. Off = hidden from the menu and "Locked".</p>${accessTable}${savedMsg('umAccessMsg')}`)}
-
-      ${card(7, '7. New Student Setup',
-        `<p class="um-what">Runs the first time someone is made Online or Gym.</p>` +
-        row('Student group', 'Their group chat with every coach and admin.', toggle('studentGroupEnabled', s.studentGroupEnabled), '',
-          ['created right away.', 'no group (and no welcome or auto-build).']) +
-        row('Welcome message', 'Posted into their new group. Use {{firstName}} and {{lastName}}.', toggle('welcomeMessageEnabled', s.welcomeMessageEnabled),
-          `<div class="um-sub" style="display:block"><textarea class="pra-input" id="umWelcomeText" data-linktool rows="6" style="width:100%;max-width:none">${esc(s.welcomeMessageText)}</textarea><button class="pra-btn um-save" type="button" id="umWelcomeSave">Save message</button>${savedMsg('umWelcomeMsg')}</div>`,
-          ['posted automatically.', 'nothing is posted.']) +
-        row('Default protocol', `Now: <b style="color:#fff">${esc(dp.name)}</b> (${dp.days} day${dp.days === 1 ? '' : 's'}, ${dp.videos} videos). <a href="/chat-app/training-protocol.html?userId=${esc(window.__umMeId || '')}" target="_blank" rel="noopener">Edit</a>${s.startProtocolEnabled ? '<br><span style="color:#ffb84d">Not used for new students while Starting protocol (below) is on.</span>' : ''}`, toggle('defaultProtocolEnabled', s.defaultProtocolEnabled), '',
-          ['they start with it.', 'they start empty.']) +
-        row('Starting protocol', 'What a new student starts on. Never replaces a protocol a coach worked on; their own custom page (Auto-build, below) still wins when they have one.', toggle('startProtocolEnabled', s.startProtocolEnabled),
-          `<div class="um-sub">Online students start with: <b style="color:#fff">the homework page they came from</b> (fallback: ${startSelect('umStartOnline', s.startProtocolOnlineFallbackId)}) ${savedMsg('umStartOnlineMsg')}</div>
-           <div class="um-sub">Gym students start with: ${startSelect('umStartGym', s.startProtocolGymId)} ${savedMsg('umStartGymMsg')}</div>
-           <div class="um-desc" style="margin-top:6px"><b style="color:#cfd6dd">How the page is matched:</b> Alexis texts them a page like <a href="${esc(spEx.url || '#')}" target="_blank" rel="noopener">/p/${esc(spEx.slug || 'week-1-homework')}</a> and they tap Get the app on it. The CRM checks, in order: (1) their contact's <b>PROTOCOL PAGE</b> field, filled in when the phone that opened the page sends a CRM form (e.g. the Big Picture Intake), (2) the newest page link texted to them from the CRM Inbox, (3) a Get the app tap or page view from the same internet connection as their app sign-up in the 14 days before. Nothing found = the fallback.</div>
-           <div class="um-desc" style="margin-top:4px"><b style="color:#cfd6dd">Pages:</b> ${sp.pages.length ? sp.pages.map(pg => `<a href="${esc(pg.url)}" target="_blank" rel="noopener">/p/${esc(pg.slug)}</a> &rarr; ${esc(pg.name)}`).join(' &middot; ') : 'No saved protocol has a public page yet.'}</div>
-           <div class="um-sub"><select class="pra-select" id="umStartUser"><option value="">Check a student…</option></select><button class="pra-btn" type="button" id="umStartCheck" style="font-size:.74rem;padding:7px 12px">Check</button><button class="pra-btn" type="button" id="umStartApply" style="font-size:.74rem;padding:7px 12px">Apply</button><span class="um-saved" id="umStartMsg"></span></div>`,
-          ['each new Online / Gym student starts on it.', 'the Default protocol above is used.']) +
-        row('Auto-build their program', 'Builds it from their custom.pacificrimathletics.com page. Never replaces a protocol a coach worked on.', toggle('autoBuildProtocolEnabled', s.autoBuildProtocolEnabled),
-          `<div class="um-sub"><select class="pra-select" id="umBuildUser"><option value="">Run it now for…</option></select><button class="pra-btn" type="button" id="umBuildBtn" style="font-size:.74rem;padding:7px 12px">Build</button><span class="um-saved" id="umBuildMsg"></span></div>`,
-          ['built for each new student.', 'run it by hand here.']) +
-        row('Levels sheet row', 'Adds them at Foundation.', toggle('levelsRowOnNewStudent', s.levelsRowOnNewStudent), '',
-          ['added automatically.', 'a coach adds them.']) +
-        row('APP sheet type', 'Keeps the TYPE column of the APP sheet up to date (the map uses it).', toggle('appSheetTypeEnabled', s.appSheetTypeEnabled),
-          sheetField('app', 'Sheet:', 'appSheetId', sh.app.id, [sh.app.tab]),
-          ['updated automatically.', 'set by hand.']) +
-        row('No media', 'Set by the <b>No media</b> box in the CRM&rsquo;s Enrolled popup (checking it asks the coach to confirm). For that student: their name shows as <b>first name + last initial</b> everywhere in the app, their <b>video feed is turned off</b> on their profile, their Levels row moves to the <b>NO MEDIA</b> tab (ONLINE NO MEDIA / GYM NO MEDIA), and they&rsquo;re left off the public Levels board. Unchecking it in the CRM undoes all of it. Someone not on the app yet gets it when they sign up.', info,
-          `<div class="um-desc" style="margin-top:6px">${(state.noMedia || []).length ? `Now (${state.noMedia.length}): ${state.noMedia.map(x => esc(x.name)).join(', ')}` : 'Nobody on the app is marked No media yet.'}${state.noMediaPending ? ` · ${state.noMediaPending} saved for sign-up` : ''}</div>`))}
-
-      ${card(8, '8. Upgrading &amp; Downgrading',
-        row('Make Online / Make Gym', 'Gives them that role\'s access. First time runs New Student Setup.', info) +
-        row('Mark Finished (= Make User)', 'They become a plain User and keep their group and history.', info) +
-        row('FINISHED in the CRM', 'A contact set to FINISHED in the CRM.', toggle('crmFinishedSync', s.crmFinishedSync), '',
-          ['becomes a plain User here too.', 'nothing changes here.']))}
-
-      ${card(9, '9. Blacklist',
-        row('Blacklist', 'Logs them out everywhere and blocks login. <b>Restore</b> in Users &amp; Roles undoes it.', info) +
-        row('BLACKLIST in the CRM', 'A contact set to BLACKLIST in the CRM.', toggle('crmBlacklistArchive', s.crmBlacklistArchive), '',
-          ['blacklisted here too.', 'left alone.']))}
-
-      ${card(13, '10. Future Starts',
-        row('Start-date glow for coaches', 'From the <b>Start Date</b> (column C) on their ONLINE/GYM BUYERS row. Their chat and group glow neon green with an <b>S</b> badge and jump to the top, like a new message. Opening the chat does <b>not</b> clear it: it stays until a coach and the student have <b>both</b> sent a message (in any chat they share) since it came on, or a meeting is booked with them.', toggle('futureStartGlow', s.futureStartGlow), `<div>${umPill('#39ff14', 'Starts Jan 1')}</div>
-           <div class="um-sub">Start glowing ${num('futureStartDaysBefore', s.futureStartDaysBefore)} days before their start date ${savedMsg('umMsg-futureStartDaysBefore')}</div>
-           <div class="um-sub">If nobody engages, Online students stop glowing ${num('futureStartMaxDays', s.futureStartMaxDays)} days after their start date ${savedMsg('umMsg-futureStartMaxDays')}</div>
-           <div class="um-sub">Gym students stop glowing ${num('futureStartMaxDaysGym', s.futureStartMaxDaysGym)} day(s) after their start date ${savedMsg('umMsg-futureStartMaxDaysGym')}</div>`,
-          ['shown to coaches.', 'hidden (still listed below).']) +
-        `<div class="um-row" style="display:block"><div class="um-name">Coming up <button type="button" class="um-link-btn" id="umFsRefresh">Refresh</button></div><div class="um-desc">Everyone whose start date is today or later. Needs an app account to glow (matched by first + last name).</div><div id="umFutureStarts">Loading…</div></div>
+      ${group('New students')}
+      ${card(7, 'users', 'New student setup',
+        `<p class="um-what">Runs the first time someone becomes Online or Gym.</p>` +
+        row('Student group', 'A group chat with every coach and admin. Off also stops the welcome and auto-build.', toggle('studentGroupEnabled', s.studentGroupEnabled)) +
+        row('Welcome message', 'Posted in their new group. {{firstName}} and {{lastName}} work.', toggle('welcomeMessageEnabled', s.welcomeMessageEnabled),
+          textBox('umWelcomeText', 'data-linktool', 6, s.welcomeMessageText, 'id="umWelcomeSave"', 'Save message', 'umWelcomeMsg')) +
+        row('Starting protocol', 'What they start on. Never replaces a coach\'s work.', toggle('startProtocolEnabled', s.startProtocolEnabled),
+          `<div class="um-sub">Online: the homework page they came from, or ${startSelect('umStartOnline', s.startProtocolOnlineFallbackId)} ${savedMsg('umStartOnlineMsg')}</div>
+           <div class="um-sub">Gym: ${startSelect('umStartGym', s.startProtocolGymId)} ${savedMsg('umStartGymMsg')}</div>
+           <div class="um-sub"><select class="pra-select" id="umStartUser"><option value="">Try it on a student…</option></select><button class="pra-btn pra-btn-ghost" type="button" id="umStartCheck" style="font-size:.74rem;padding:7px 12px">Check</button><button class="pra-btn" type="button" id="umStartApply" style="font-size:.74rem;padding:7px 12px">Apply</button><span class="um-saved" id="umStartMsg"></span></div>
+           ${how('How their page is found', ['The <b>PROTOCOL PAGE</b> field on their CRM contact', 'Then the newest page link texted to them from the CRM', 'Then a page view or Get the app tap from their connection, up to 14 days before sign-up', 'Nothing found = the protocol picked above'])}
+           ${sp.pages.length ? how(`Pages (${sp.pages.length})`, sp.pages.map(pg => `<a href="${esc(pg.url)}" target="_blank" rel="noopener">/p/${esc(pg.slug)}</a> &rarr; ${esc(pg.name)}`)) : ''}`) +
+        row('Default protocol', `<b style="color:#fff">${esc(dp.name)}</b> (${dp.days} day${dp.days === 1 ? '' : 's'}, ${dp.videos} videos) <a href="/chat-app/training-protocol.html?userId=${esc(window.__umMeId || '')}" target="_blank" rel="noopener">Edit</a>${s.startProtocolEnabled ? '<br><span style="color:#ffb84d">Not used while Starting protocol is on.</span>' : ''}`, toggle('defaultProtocolEnabled', s.defaultProtocolEnabled)) +
+        row('Auto-build their program', 'Built from their custom.pacificrimathletics.com page. Wins over the starting protocol, never over a coach\'s work.', toggle('autoBuildProtocolEnabled', s.autoBuildProtocolEnabled),
+          `<div class="um-sub"><select class="pra-select" id="umBuildUser"><option value="">Run it now for…</option></select><button class="pra-btn" type="button" id="umBuildBtn" style="font-size:.74rem;padding:7px 12px">Build</button><span class="um-saved" id="umBuildMsg"></span></div>`) +
+        row('Levels sheet row', 'Adds them at Foundation.', toggle('levelsRowOnNewStudent', s.levelsRowOnNewStudent)) +
+        row('APP sheet type', 'Keeps the TYPE column up to date. The map uses it.', toggle('appSheetTypeEnabled', s.appSheetTypeEnabled),
+          sheetField('app', 'Sheet:', 'appSheetId', sh.app.id, [sh.app.tab])))}
+      ${card(13, 'flag', 'Start dates &amp; Day 1',
+        row('Start-date glow for coaches', 'Their chat glows green and jumps to the top near their start date.', toggle('futureStartGlow', s.futureStartGlow), `<div>${umPill('#39ff14', 'Starts Jan 1')}</div>
+           <div class="um-sub">Starts ${num('futureStartDaysBefore', s.futureStartDaysBefore)} days before ${savedMsg('umMsg-futureStartDaysBefore')}</div>
+           <div class="um-sub">Stops after ${num('futureStartMaxDays', s.futureStartMaxDays)} days for Online ${savedMsg('umMsg-futureStartMaxDays')} and ${num('futureStartMaxDaysGym', s.futureStartMaxDaysGym)} for Gym ${savedMsg('umMsg-futureStartMaxDaysGym')}</div>
+           ${how('What clears it', ['A coach and the student have both sent a message', 'Or a meeting is booked with them', 'Opening the chat doesn\'t clear it'])}`) +
+        `<div class="um-row" style="display:block"><div class="um-name">Coming up <button type="button" class="um-link-btn" id="umFsRefresh">Refresh</button></div><div class="um-desc">Start dates from the buyers sheet (column C). Needs an app account to glow.</div><div id="umFutureStarts">Loading…</div></div>
         <div class="um-row" style="display:block" id="umDay1">Loading Day 1 message…</div>`)}
+      ${card(15, 'eye', 'No media',
+        ul(['Set with the <b>No media</b> box in the CRM\'s Enroll popup', 'Name shows as first name + last initial', 'Their video feed is off and they\'re left off the public Levels board', 'Their Levels row moves to the NO MEDIA tab', 'Unchecking the box undoes all of it']) +
+        `<div class="um-desc" style="margin-top:10px">${(state.noMedia || []).length ? `<b style="color:#fff">Now (${state.noMedia.length}):</b> ${state.noMedia.map(x => esc(x.name)).join(', ')}` : 'Nobody on the app is marked No media.'}${state.noMediaPending ? ` &middot; ${state.noMediaPending} waiting for sign-up` : ''}</div>`)}
 
-      ${card(10, '11. Renewals',
-        row('Renewal pills for coaches', 'Orange within 2 months of their end date (renewals are orange only; pink is for gym). Goes away on its own once a later End Date is on their ONLINE/GYM BUYERS row (a renewal or a hold moving it out). The "R" badge clears once a coach opens their chat; the color stays until the date moves.', toggle('renewalPillsStaff', s.renewalPillsStaff), `<div>${umPill('#ff9f1c', 'Renew by Jan 22 &middot; within 2 months')}</div>`,
-          ['shown to coaches.', 'hidden.']) +
-        row('Renewal notice for students', 'Their own notice at the top of the app. Use {{firstName}} and {{endDate}}.', toggle('renewalStudentNotice', s.renewalStudentNotice),
-          `<div class="um-sub" style="display:block"><textarea class="pra-input" data-str="renewalStudentText" rows="2" style="width:100%;max-width:none">${esc(s.renewalStudentText)}</textarea><button class="pra-btn um-save" type="button" data-str-save="renewalStudentText">Save text</button>${savedMsg('umMsg-renewalStudentText')}</div>`,
-          ['shown inside 2 months.', 'never shown.']) +
-        row('Renewal message', 'Posted once into their group. Use {{firstName}}, {{lastName}}, {{endDate}}.', toggle('renewalMessageEnabled', s.renewalMessageEnabled),
-          `<div class="um-sub">Send ${num('renewalMessageDaysBefore', s.renewalMessageDaysBefore)} days before, from <select class="pra-select" id="umRenewSender"><option value="">An admin in their group</option>${staffOpts}</select></div>
-           <div class="um-sub" style="display:block"><textarea class="pra-input" id="umRenewText" data-linktool rows="3" style="width:100%;max-width:none">${esc(s.renewalMessageText)}</textarea><button class="pra-btn um-save" type="button" id="umRenewSave">Save message</button>${savedMsg('umRenewMsg')}</div>`,
-          ['sent once per end date.', 'not sent.']))}
+      ${group('While they train')}
+      ${card(4, 'star', 'Profiles &amp; levels',
+        row('Moves on profiles', 'Shows the videos a student has posted. They can change their own.', toggle('movesPublicDefault', s.movesPublicDefault)) +
+        block('Levels sheet', 'Matched by first and last name.', sheetField('levels', 'Sheet:', 'levelsSheetId', sh.levels.id, ['GYM', 'ONLINE'])) +
+        block('Katas', 'The one for their level, from <a href="https://drive.google.com/drive/folders/1IpdnlRqiAcNAgJ5Vz7zN3zyEHJqsilnZ" target="_blank" rel="noopener">KATAS BY ELEMENT</a>.', ''))}
+      ${card(14, 'send', 'Level test invite', '<div class="um-row" style="display:block" id="umLevelInvite">Loading…</div>')}
+      ${card(12, 'pause', 'On hold',
+        row('On-hold pills for coaches', 'Shown from 2 weeks before the date until they\'re off hold.', toggle('holdPillsStaff', s.holdPillsStaff), `<div>${umPill('#ffd60a', 'Resumes Dec 6')}${umPill('#ffd60a', 'Reconnect Dec 6')}</div>`) +
+        block('How a hold works', '', ul(['Start: ON HOLD in the CRM, or long-press their chat &rarr; Put on hold', 'Needs a resume date, or a reconnect date if there isn\'t one', 'Their end date moves out by the length of the hold', 'A task lands on that date', 'End: pick Enrolled in the CRM &rarr; Resume'])))}
+      ${card(10, 'clock', 'Renewals',
+        row('Renewal pills for coaches', 'Shown within 2 months of their end date, until a later date is on the buyers sheet.', toggle('renewalPillsStaff', s.renewalPillsStaff), `<div>${umPill('#ff9f1c', 'Renew by Jan 22 &middot; within 2 months')}</div>`) +
+        row('Renewal notice for students', 'At the top of their app within 2 months. {{firstName}} and {{endDate}} work.', toggle('renewalStudentNotice', s.renewalStudentNotice),
+          textBox('', 'data-str="renewalStudentText"', 2, s.renewalStudentText, 'data-str-save="renewalStudentText"', 'Save text', 'umMsg-renewalStudentText')) +
+        row('Renewal message', 'Posted once in their group. {{firstName}}, {{lastName}} and {{endDate}} work.', toggle('renewalMessageEnabled', s.renewalMessageEnabled),
+          `<div class="um-sub">Send ${num('renewalMessageDaysBefore', s.renewalMessageDaysBefore)} days before, from <select class="pra-select" id="umRenewSender"><option value="">An admin in their group</option>${staffOpts}</select></div>` +
+          textBox('umRenewText', 'data-linktool', 3, s.renewalMessageText, 'id="umRenewSave"', 'Save message', 'umRenewMsg')))}
 
-      ${card(12, '12. On Hold',
-        row('How a hold works', 'Put a student on hold from the CRM (status ON HOLD) or here (long-press their chat &rarr; Put on hold). A resume date is required, or a reconnect date when there is no clear one. Their end date moves out by the length of the hold, a task lands on that date, and the CRM flows &quot;9 ON HOLD&quot; / &quot;10 OFF HOLD&quot; update the buyers sheet and CALLS TRACKING. To end a hold, pick Enrolled in the CRM &rarr; Resume.', '') +
-        row('On-hold pills for coaches', 'Yellow "Resumes" / "Reconnect" pill from 2 weeks before the resume or reconnect date set when they were put On Hold (CRM status or the chat long-press). Stays until they are taken off hold (no longer ON HOLD in the CRM).', toggle('holdPillsStaff', s.holdPillsStaff), `<div>${umPill('#ffd60a', 'Resumes Dec 6')}${umPill('#ffd60a', 'Reconnect Dec 6')}</div>`,
-          ['shown to coaches.', 'hidden.']))}
+      ${group('Low ticket')}
+      ${card(5, 'tag', 'Trainees',
+        ul(['Bought a program on its own', 'Account made at purchase, with the program and a group with Lee and Alexis', 'Build programs in the <a href="/chat-app/programs-editor.html" target="_blank" rel="noopener">Programs Editor</a>']) +
+        row('Welcome messages', 'Posted in their new group. Each product has its own below.', toggle('traineeWelcomeEnabled', s.traineeWelcomeEnabled)) +
+        row('Merge accounts', 'A later sign-up takes over the account their purchase made.', toggle('traineeCrosscheckEnabled', s.traineeCrosscheckEnabled !== false),
+          how('How it matches', ['Email, then phone, then full name', 'Only if nobody has logged in to it yet', 'The email they bought with still logs in', 'Off = the sign-up is refused as a duplicate'])) +
+        row('Make them a User on refund', 'Off = they stay a Trainee without the program. Students and staff only lose the program.', toggle('traineeRefundMakeUser', s.traineeRefundMakeUser),
+          ul(['To refund: right-click them in Users &amp; Roles', 'Refunds from the CRM or PayPal count too'])) +
+        block('Products', '', '<div id="umProducts">Loading products…</div>'))}
 
-      ${card(11, '13. Problems Banner',
-        row('Red banner for coaches &amp; admins', 'Missing program pages or videos, name mismatches, phones that can\'t be rung.', toggle('staffAlertsEnabled', s.staffAlertsEnabled), '<div id="umAlerts"></div>',
-          ['shown.', 'hidden (still listed here).']))}
-
-      ${card(14, '14. Level Test Invite', '<div class="um-row" style="display:block" id="umLevelInvite">Loading…</div>')}
+      ${group('Access')}
+      ${card(6, 'lock', 'What each role can open',
+        `<p class="um-what">Off = hidden from the menu and locked. Admins see everything.</p>${accessTable}${savedMsg('umAccessMsg')}`)}
+      ${card(8, 'down', 'Finished &amp; blacklist',
+        row('FINISHED in the CRM', 'Makes them a User here. They keep their group and history.', toggle('crmFinishedSync', s.crmFinishedSync)) +
+        row('BLACKLIST in the CRM', 'Logs them out everywhere and blocks login here too.', toggle('crmBlacklistArchive', s.crmBlacklistArchive),
+          ul(['Undo with <b>Restore</b> in Users &amp; Roles'])))}
+      ${card(11, 'alert', 'Problems banner',
+        row('Red banner for coaches &amp; admins', 'Missing pages or videos, name mismatches, phones that can\'t be rung.', toggle('staffAlertsEnabled', s.staffAlertsEnabled), '<div id="umAlerts"></div>'))}
     `;
     wire();
     setupAccordions();
@@ -2648,9 +2656,13 @@ window.addEventListener('pageshow', () => {
   }
   // "2 of 3 on" next to each section title.
   function updateCounts() {
+    const enroll = document.querySelector('#umBody [data-um="enrollSetupEnabled"]');
+    if (enroll) document.querySelectorAll('#umBody [data-path-state]').forEach(x => { x.textContent = enroll.checked ? 'On' : 'Off'; x.classList.toggle('ap-on', enroll.checked); });
     document.querySelectorAll('#umBody details.um-card').forEach(d => {
       const t = d.querySelectorAll('[data-um], [data-access]'), on = [...t].filter(x => x.checked).length;
-      d.querySelector('.um-count').textContent = t.length ? `${on} of ${t.length} on` : 'Info';
+      const n = d.querySelector('.um-count');
+      n.textContent = !t.length ? '' : on === t.length ? (t.length > 1 ? 'All on' : 'On') : on ? `${on} of ${t.length} on` : 'Off';
+      n.classList.toggle('ap-on', on > 0);
     });
   }
   async function save(patch) {
@@ -2707,7 +2719,6 @@ window.addEventListener('pageshow', () => {
         const ok = await save({ [key]: el.checked });
         if (!ok) { el.checked = !el.checked; alert('Could not save -- try again.'); return; }
         updateCounts();
-        if (key === 'traineeCrosscheckEnabled') loadProducts(); // each product shows the crosscheck state
         // Keep hidden copies elsewhere in the panel in step (their own saves send them too).
         const twin = document.getElementById(key);
         if (twin && twin !== el && twin.type === 'checkbox') twin.checked = el.checked;
@@ -2816,14 +2827,13 @@ window.addEventListener('pageshow', () => {
     const names = d.statusNames || {};
     const flowList = (flows, label) => (flows || []).length
       ? `<div class="um-desc" style="margin-top:4px"><b style="color:#cfd6dd">${label}:</b> ${flows.map(f => `${esc(f.name)}${f.active ? '' : ' (off)'}`).join(', ')}</div>` : '';
-    el.innerHTML = (d.crmError ? `<div class="um-desc" style="color:#ffb84d;margin-bottom:6px">CRM not reachable right now (${esc(d.crmError)}) -- showing what the app knows.</div>` : '') +
+    el.innerHTML = (d.crmError ? `<div class="um-desc" style="color:#ffb84d;margin-bottom:6px">CRM not reachable right now (${esc(d.crmError)}). Showing what the app knows.</div>` : '') +
       d.products.map(pr => {
         const opts = ['<option value="">No program</option>'].concat(d.programs.map(t => `<option value="${esc(t.id)}" ${t.id === pr.programId ? 'selected' : ''}>${esc(t.name)} (${t.days} days${t.addOns.length ? ', ' + t.addOns.length + ' add-ons' : ''})</option>`)).join('');
         const addOns = (pr.bumps || []).map(b => `${esc(b.name)}${b.price != null ? ' $' + esc(b.price) : ''}`).join(', ');
         return `<details class="um-product" data-prod="${esc(pr.sku)}"${openProds.has(pr.sku) ? ' open' : ''}>
           <summary><div class="um-name">${esc(pr.name)}${pr.price != null ? ` <span class="um-desc">$${esc(pr.price)}</span>` : ''}${pr.stats ? ` <span class="um-desc">&middot; ${pr.stats.paid} sold, ${pr.stats.refunded} refunded</span>` : ''}</div>${CHEV}</summary>
           ${addOns ? `<div class="um-desc">Add-ons: ${addOns}</div>` : ''}
-          <div class="um-desc" style="margin-top:4px"><b style="color:#cfd6dd">On purchase:</b> app account made right away as a Trainee, program added, group with Lee and Alexis. <b style="color:#cfd6dd">Crosscheck:</b> ${state.settings.traineeCrosscheckEnabled !== false ? '<span style="color:#22c55e">on</span>: if they sign up in the app later (any email) it merges into this account' : '<span style="color:#ffb84d">off</span>: a later sign-up is refused as a duplicate'}.</div>
           <div class="um-sub">Gives the program <select class="pra-select" data-product="${esc(pr.sku)}">${opts}</select> ${pr.programId ? `<a href="/chat-app/programs-editor.html?id=${esc(pr.programId)}" target="_blank" rel="noopener" style="color:#009bff">Edit program</a>` : ''} ${savedMsg('umProdMsg-' + pr.sku)}</div>
           ${flowList(pr.flows?.purchased, 'CRM on purchase')}
           ${flowList(pr.flows?.refunded, 'CRM on refund')}
@@ -2922,9 +2932,8 @@ window.addEventListener('pageshow', () => {
     const d = await fetch('/api/admin/level-invite').then(r => r.json()).catch(() => null);
     if (!d || !d.levelInvite) { box.innerHTML = '<span style="color:#ff8a8a">Could not load the Level Test Invite</span>'; return; }
     const li = d.levelInvite;
-    const ck = (k, label) => `<label style="display:inline-flex;align-items:center;gap:6px;margin-right:16px;cursor:pointer"><input type="checkbox" data-li="${k}" ${li[k] ? 'checked' : ''}/> ${label}</label>`;
-    box.innerHTML = `<div class="um-name">Level Test Invite message</div>
-      <div class="um-desc">What coaches send with the <b>Invite</b> button on the Levels page (one person, or everyone they multi-select). Goes out from the coach who taps it. {{firstName}} works if you want their name in it.</div>
+    const ck = (k, label) => `<label style="display:inline-flex;align-items:center;gap:6px;margin-right:16px;cursor:pointer"><input type="checkbox" class="pra-toggle" data-li="${k}" ${li[k] ? 'checked' : ''}/> ${label}</label>`;
+    box.innerHTML = `<div class="um-desc">Sent with the <b>Invite</b> button on the Levels page, from the coach who taps it. {{firstName}} works.</div>
       <textarea class="pra-input" data-li="text" style="width:100%;box-sizing:border-box;min-height:70px;margin:8px 0">${esc(li.text)}</textarea>
       <div class="um-sub">Email subject <input class="pra-input" data-li="emailSubject" value="${esc(li.emailSubject)}" style="width:100%;box-sizing:border-box;margin-top:4px"/></div>
       <div class="um-sub" style="margin-top:8px">${ck('chatEnabled', 'App chat')}${ck('smsEnabled', 'Text')}${ck('emailEnabled', 'Email')} <span id="liSaved" style="color:#22c55e;font-size:.78rem"></span></div>`;
@@ -2967,12 +2976,11 @@ window.addEventListener('pageshow', () => {
     const sw = (k, on) => `<input type="checkbox" class="pra-toggle" data-d1="${k}" ${on ? 'checked' : ''}/>`;
     box.innerHTML = `
       <div class="um-row" style="padding:0;border:0"><div class="um-txt"><div class="um-name">Day 1 message <span class="d1-status ${d1.enabled ? 'on' : 'off'}" id="d1Status">${d1.enabled ? 'ON' : 'OFF &middot; nothing sends'}</span></div>
-        <div class="um-desc">On their start date, one message from you to get their first session set up. Texts and emails go out through the CRM, so they land on the student&rsquo;s CRM thread. Use {{firstName}} and {{lastName}}. Goes once per person per start date.</div>
-        <div class="um-onoff"><span><b>On:</b> sent on Day 1.</span><span><b>Off:</b> nothing is sent.</span></div></div><div>${sw('enabled', d1.enabled)}</div></div>
+        <div class="um-desc">Sent once, on their start date, to set up their first session. {{firstName}} and {{lastName}} work. Texts and emails go through the CRM.</div></div><div>${sw('enabled', d1.enabled)}</div></div>
       <div class="um-sub">Send at <input class="pra-input" type="time" id="d1Time" value="${esc(d1.time)}" style="width:120px"/> Alaska time, from <select class="pra-select" id="d1Sender">${staffOpts}</select> <span class="um-saved" id="d1Msg"></span></div>
       <div class="um-sub" style="display:block">
-        <label style="display:flex;gap:10px;align-items:center;margin:6px 0">${sw('skipIfMeeting', d1.skipIfMeeting)}<span>Skip if a meeting is already set <span class="um-desc">(a session booked in the app or on the gym booking page since they enrolled)</span></span></label>
-        <label style="display:flex;gap:10px;align-items:center;margin:6px 0">${sw('skipIfChatted', d1.skipIfChatted)}<span>Skip if they&rsquo;ve messaged us since they enrolled <span class="um-desc">(app chat, text or email; enrollment date from their CRM contact)</span></span></label>
+        <label style="display:flex;gap:10px;align-items:center;margin:6px 0">${sw('skipIfMeeting', d1.skipIfMeeting)}<span>Skip if a meeting is already set <span class="um-desc">(app or gym page, since they enrolled)</span></span></label>
+        <label style="display:flex;gap:10px;align-items:center;margin:6px 0">${sw('skipIfChatted', d1.skipIfChatted)}<span>Skip if they&rsquo;ve messaged us since they enrolled <span class="um-desc">(chat, text or email)</span></span></label>
       </div>
       <div class="d1-tabs">${tab('chat', 'App chat', d1.chatEnabled)}${tab('sms', 'Text', d1.smsEnabled)}${tab('email', 'Email', d1.emailEnabled)}</div>
       <div class="d1-pane ${day1Tab === 'chat' ? 'on' : ''}" data-d1pane="chat">
@@ -2991,10 +2999,9 @@ window.addEventListener('pageshow', () => {
       <div class="d1-pane ${day1Tab === 'email' ? 'on' : ''}" data-d1pane="email">
         <label style="display:flex;gap:10px;align-items:center;margin-bottom:8px">${sw('emailEnabled', d1.emailEnabled)}<span>Email it to them</span></label>
         <div class="um-sub">Subject <input class="pra-input" id="d1Subject" value="${esc(d1.emailSubject)}" style="max-width:420px"/> ${d1Personalize('d1Subject', 'subject')}</div>
-        <div class="um-desc" style="margin:6px 0">In the email, click the text and use <b>Personalize</b> in its toolbar for first name, last name and the Apple | Android links.</div>
+        <div class="um-desc" style="margin:6px 0">Click the text and use <b>Personalize</b> for names and app links. Preview shows the Online footer.</div>
         <div class="um-sub">Footer for Online students ${footerSelect('d1FooterOnline', d1.emailFooterOnline, 'online')}</div>
         <div class="um-sub">Footer for Gym students ${footerSelect('d1FooterGym', d1.emailFooterGym, 'gym')}</div>
-        <div class="um-desc" style="margin:6px 0">Preview shows the Online footer.</div>
         <div id="d1EmailEditor"></div>
       </div>`;
     const name = (state.staff.find(u => u.id === senderId) || {}).name || 'Lee';
@@ -3310,7 +3317,7 @@ window.addEventListener('pageshow', () => {
     $('paiAutoLearn').checked = !!d.autoLearn;
     $('paiReviewCount').value = d.reviewCount; $('paiLearnDelay').value = d.learnDelayMinutes;
     $('paiExampleCount').value = d.exampleCount; $('paiModel').value = d.model; $('paiMaxTokens').value = d.maxTokens; $('paiTemperature').value = d.temperature;
-    $('paiDrafts').textContent = `${d.draftsLogged} AI draft${d.draftsLogged === 1 ? '' : 's'} on record to compare with what coaches saved (the last 3 per student, kept from now on).` + (d.learnScheduled ? ' An update is queued.' : '');
+    $('paiDrafts').textContent = `${d.draftsLogged} AI draft${d.draftsLogged === 1 ? '' : 's'} saved to compare with what coaches kept (last 3 per student).` + (d.learnScheduled ? ' An update is queued.' : '');
     $('paiHistory').innerHTML = (d.history || []).map((h, i) => `<div style="padding:8px 0;border-top:1px solid var(--pra-border)"><div>${esc(when(h.updatedAt))} ${esc(why[h.reason] || '')} <a href="#" data-restore="${i}" style="color:#009bff;margin-left:6px">Use this one</a></div><div style="opacity:.75">${esc(h.changes || '')}</div><details><summary style="cursor:pointer">Show</summary><pre style="white-space:pre-wrap;font-size:.74rem">${esc(h.text)}</pre></details></div>`).join('') || 'None yet.';
     $('paiSkillSum').textContent = sk ? 'updated ' + when(sk.updatedAt) : 'not learned yet';
     $('paiLearnSum').textContent = d.autoLearn ? `on · newest ${d.reviewCount}` : 'off';
