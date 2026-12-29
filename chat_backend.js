@@ -124,6 +124,9 @@ const PROTOCOL_STEP_TEMPLATES_FILE = "chat_protocol_step_templates.json";
 // any student — distinct from PROTOCOL_STEP_TEMPLATES_FILE above, which is
 // just individual saved text snippets for a single step.
 const PROTOCOL_TEMPLATES_FILE = "chat_protocol_templates.json";
+// Each coach/admin's own sort in the protocol popups: { userId: { saved|student|lowTicket: { mode, order: [templateId] } } }
+const PROTOCOL_SORTS_FILE = "chat_protocol_sorts.json";
+const PROTOCOL_SORT_MODES = ["az", "za", "edited", "newest", "oldest", "most", "fewest", "manual"];
 // Starting protocol defaults (both switchable in User Management): online
 // students with no matched page get Week 1 Homework, gym students get
 // Simple But Brutal.
@@ -11289,7 +11292,20 @@ export async function handleChatRequest(req, res, url) {
             accountId: accounts.get(nameKey(t.studentName)) || null,
             accountHasCustom: hasCustom(accounts.get(nameKey(t.studentName))) } : {}) }))
         .sort((a, b) => a.name.localeCompare(b.name));
-      return sendJson(res, 200, { templates: list });
+      return sendJson(res, 200, { templates: list, sortPrefs: readJson(PROTOCOL_SORTS_FILE, {})[user.id] || {} });
+    }
+    // Saves the signed-in coach/admin's own sort for one popup (never anyone else's).
+    if (p === "/api/chat/protocol-sort" && req.method === "PUT") {
+      if (!isStaff(user)) return sendJson(res, 403, { error: "Coaches and admins only" });
+      const { list, mode, order } = await readJsonBody(req);
+      if (!["saved", "student", "lowTicket"].includes(list)) return sendJson(res, 400, { error: "Unknown list" });
+      if (mode !== undefined && !PROTOCOL_SORT_MODES.includes(mode)) return sendJson(res, 400, { error: "Unknown sort" });
+      if (order !== undefined && !(Array.isArray(order) && order.length <= 2000 && order.every(id => typeof id === "string" && id.length <= 80))) return sendJson(res, 400, { error: "Bad order" });
+      const all = readJson(PROTOCOL_SORTS_FILE, {});
+      const mine = all[user.id] || {};
+      all[user.id] = { ...mine, [list]: { ...mine[list], ...(mode !== undefined ? { mode } : {}), ...(order !== undefined ? { order } : {}) } };
+      writeJson(PROTOCOL_SORTS_FILE, all);
+      return sendJson(res, 200, { ok: true });
     }
     if (p === "/api/chat/protocol-templates" && req.method === "POST") {
       if (!isStaff(user)) return sendJson(res, 403, { error: "Coaches and admins only" });

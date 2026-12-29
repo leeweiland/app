@@ -368,6 +368,9 @@
   .template-item { display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: 8px; cursor: pointer; }
   .template-item:hover { background: rgba(255,255,255,0.05); }
   .template-item-body { flex: 1; min-width: 0; }
+  .protocol-drag { flex-shrink: 0; display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; margin-left: -6px; color: var(--pra-dim); cursor: grab; touch-action: none; }
+  .protocol-drag:active { cursor: grabbing; }
+  .protocol-drag-ghost { opacity: .35; }
   .template-item-title { font-weight: 700; font-size: .85rem; }
   .template-item-text { font-family: var(--font-secondary); font-size: .74rem; color: var(--pra-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .template-delete-btn { flex-shrink: 0; background: none; border: none; color: #ff5c5c; cursor: pointer; font-size: .95rem; padding: 2px 4px; }
@@ -3693,21 +3696,57 @@ function setupAiGenerate() {
 }
 
 // Sort dropdown shared by the Saved, Low Ticket and Student Custom protocol
-// popups (Lee, 2026-12-29). Each popup remembers its last pick on this device.
-const PROTOCOL_SORTS = [['az', 'Name A-Z'], ['za', 'Name Z-A'], ['edited', 'Last edited'], ['newest', 'Newest first'], ['oldest', 'Oldest first'], ['most', 'Most steps'], ['fewest', 'Fewest steps']];
+// popups (Lee, 2026-12-29). Each popup remembers its last pick.
+const PROTOCOL_SORTS = [['az', 'Name A-Z'], ['za', 'Name Z-A'], ['edited', 'Last edited'], ['newest', 'Newest first'], ['oldest', 'Oldest first'], ['most', 'Most steps'], ['fewest', 'Fewest steps'], ['manual', 'Manual (drag)']];
 const protocolSortName = t => String(t.studentName || t.productName || t.name || '');
 const protocolEditedAt = t => t.updatedAt || t.createdAt || '';
-function setupProtocolSort(sel, key, redraw) {
+// Manual: drag rows by the handle. The order and the pick are saved to the
+// coach/admin's own account (PUT /api/chat/protocol-sort), so they follow them
+// to any device and nobody else's list changes.
+let protocolSortPrefs = {};
+let protocolSortSaving = Promise.resolve();
+function saveProtocolSort(key, patch) {
+  protocolSortPrefs[key] = { ...protocolSortPrefs[key], ...patch };
+  const body = JSON.stringify({ list: key, ...patch });
+  protocolSortSaving = protocolSortSaving.then(async () => {
+    const r = await fetch('/api/chat/protocol-sort', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body }).catch(() => null);
+    if (!r || !r.ok) alert('Could not save your sort order.');
+  });
+}
+function setupProtocolSort(sel, key, redraw, allRows) {
   const k = 'praProtocolSort.' + key;
-  let cur = 'az'; try { cur = localStorage.getItem(k) || 'az'; } catch {}
+  let cur = (protocolSortPrefs[key] || {}).mode;
+  if (!cur) { try { cur = localStorage.getItem(k); } catch {} }
   if (!PROTOCOL_SORTS.some(s => s[0] === cur)) cur = 'az';
   sel.innerHTML = PROTOCOL_SORTS.map(([v, l]) => `<option value="${v}"${v === cur ? ' selected' : ''}>Sort: ${l}</option>`).join('');
   sel.value = cur;
-  sel.onchange = () => { try { localStorage.setItem(k, sel.value); } catch {} redraw(); };
+  sel.onchange = () => {
+    const patch = { mode: sel.value };
+    // First time on Manual: start from the order that was on screen.
+    if (sel.value === 'manual' && !((protocolSortPrefs[key] || {}).order || []).length) patch.order = sortProtocols(allRows(), cur, key).map(t => t.id);
+    cur = sel.value;
+    try { localStorage.setItem(k, cur); } catch {}
+    saveProtocolSort(key, patch);
+    redraw();
+  };
 }
-function sortProtocols(rows, mode) {
+const PROTOCOL_DRAG_HANDLE = '<span class="protocol-drag" title="Drag to reorder"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 8h14M5 12h14M5 16h14"/></svg></span>';
+// Handles show on Manual with an empty search box (a filtered list can't be reordered).
+const canDragProtocols = (mode, searching) => mode === 'manual' && !searching && !!window.Sortable;
+function wireProtocolDrag(list, key, on) {
+  if (list._protocolSortable) { list._protocolSortable.destroy(); list._protocolSortable = null; }
+  if (!on) return;
+  list.querySelectorAll('.protocol-drag').forEach(h => { h.onclick = e => { e.preventDefault(); e.stopPropagation(); }; });
+  list._protocolSortable = Sortable.create(list, {
+    handle: '.protocol-drag', draggable: '.template-item', animation: 150, forceFallback: true, fallbackTolerance: 3, ghostClass: 'protocol-drag-ghost',
+    onEnd: e => { if (e.oldIndex !== e.newIndex) saveProtocolSort(key, { mode: 'manual', order: [...list.querySelectorAll('.template-item')].map(x => x.dataset.id) }); },
+  });
+}
+function sortProtocols(rows, mode, key) {
   const name = (a, b) => protocolSortName(a).localeCompare(protocolSortName(b), undefined, { numeric: true, sensitivity: 'base' });
   const time = v => Date.parse(v || '') || 0;
+  const spot = new Map(mode === 'manual' ? ((protocolSortPrefs[key] || {}).order || []).map((id, i) => [id, i]) : []);
+  const at = t => spot.has(t.id) ? spot.get(t.id) : -1; // saved since the last drag: on top, newest first
   const by = {
     za: (a, b) => name(b, a),
     edited: (a, b) => time(protocolEditedAt(b)) - time(protocolEditedAt(a)),
@@ -3715,6 +3754,7 @@ function sortProtocols(rows, mode) {
     oldest: (a, b) => time(a.createdAt) - time(b.createdAt),
     most: (a, b) => (b.stepCount || 0) - (a.stepCount || 0),
     fewest: (a, b) => (a.stepCount || 0) - (b.stepCount || 0),
+    manual: (a, b) => at(a) - at(b) || time(b.createdAt) - time(a.createdAt),
   }[mode] || name;
   return [...rows].sort((a, b) => by(a, b) || name(a, b));
 }
@@ -3733,18 +3773,24 @@ let studentProtocols = [];
 async function renderStudentProtocolList(filterOnly) {
   const list = document.getElementById('studentProtocolsResults');
   if (!filterOnly) {
-    setupProtocolSort(document.getElementById('studentProtocolsSort'), 'student', () => renderStudentProtocolList(true));
     list.innerHTML = '<div class="pra-muted" style="padding:8px;font-size:.82rem">Loading...</div>';
+    await protocolSortSaving;
     const r = await fetch('/api/chat/protocol-templates?kind=student');
     if (!r.ok) { list.innerHTML = '<div class="pra-muted" style="padding:8px;font-size:.82rem">Could not load student protocols.</div>'; return; }
-    studentProtocols = (await r.json()).templates || [];
+    const d = await r.json();
+    studentProtocols = d.templates || [];
+    protocolSortPrefs = d.sortPrefs || {};
+    setupProtocolSort(document.getElementById('studentProtocolsSort'), 'student', () => renderStudentProtocolList(true), () => studentProtocols);
   }
   const q = document.getElementById('studentProtocolsSearch').value.trim().toLowerCase();
   const sort = document.getElementById('studentProtocolsSort').value;
-  const rows = sortProtocols(studentProtocols.filter(t => !q || t.name.toLowerCase().includes(q) || (t.pageTitle || '').toLowerCase().includes(q)), sort);
+  const rows = sortProtocols(studentProtocols.filter(t => !q || t.name.toLowerCase().includes(q) || (t.pageTitle || '').toLowerCase().includes(q)), sort, 'student');
+  const drag = canDragProtocols(sort, q);
+  wireProtocolDrag(list, 'student', false);
   if (!rows.length) { list.innerHTML = `<div class="pra-muted" style="padding:8px;font-size:.82rem">${studentProtocols.length ? 'No match.' : 'No student protocols yet.'}</div>`; return; }
   list.innerHTML = rows.map(t => `
     <div class="template-item" data-id="${t.id}" style="cursor:default">
+      ${drag ? PROTOCOL_DRAG_HANDLE : ''}
       <div class="template-item-body">
         <div class="template-item-title">${escapeHtml(t.studentName || t.name)}${t.accountId ? ' <span style="color:#009bff;font-weight:600;font-size:.72rem">&middot; in app</span>' : ''}</div>
         <div class="template-item-text">${t.days} day${t.days === 1 ? '' : 's'} &middot; ${t.videos} video${t.videos === 1 ? '' : 's'} ${protocolSortNote(t, sort) ? ' &middot; ' + protocolSortNote(t, sort) : ''} &middot; ${escapeHtml(t.pageTitle || '')}</div>
@@ -3755,9 +3801,10 @@ async function renderStudentProtocolList(filterOnly) {
   list.querySelectorAll('.template-item').forEach(row => {
     const t = rows.find(x => x.id === row.dataset.id);
     row.style.cursor = 'pointer';
-    row.onclick = (e) => { if (e.target.closest('button, a')) return; editStudentProtocol(t); };
+    row.onclick = (e) => { if (e.target.closest('button, a, .protocol-drag')) return; editStudentProtocol(t); };
     row.querySelector('.template-delete-btn').onclick = () => deleteSavedProtocol(t, () => renderStudentProtocolList());
   });
+  wireProtocolDrag(list, 'student', drag);
 }
 
 // Edit: a student in the app with their own custom protocol -> that
@@ -3965,6 +4012,7 @@ async function openLowTicketFolder() {
   const close = () => wrap.remove();
   wrap.onclick = e => { if (e.target === wrap) close(); };
   wrap.querySelector('.lt-close').onclick = close;
+  await protocolSortSaving;
   const d = await fetch('/api/chat/protocol-templates').then(r => r.ok ? r.json() : { templates: [] }).catch(() => ({ templates: [] }));
   const programs = (d.templates || []).filter(t => t.isProgram && !isSavedPageTemplate(t));
   const list = wrap.querySelector('.lt-list'), search = wrap.querySelector('.lt-search'), sortSel = wrap.querySelector('.lt-sort');
@@ -3972,16 +4020,21 @@ async function openLowTicketFolder() {
   const programHref = id => 'training-protocol.html?userId=' + encodeURIComponent(me.id) + '&programTemplate=' + encodeURIComponent(id);
   const draw = () => {
   const words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
-  const shown = sortProtocols(programs.filter(t => words.every(w => `${t.productName || ''} ${t.name || ''}`.toLowerCase().includes(w))), sortSel.value);
+  const shown = sortProtocols(programs.filter(t => words.every(w => `${t.productName || ''} ${t.name || ''}`.toLowerCase().includes(w))), sortSel.value, 'lowTicket');
+  const drag = canDragProtocols(sortSel.value, words.length);
+  wireProtocolDrag(list, 'lowTicket', false);
   const note = t => { const n = /edited|newest|oldest/.test(sortSel.value) ? protocolSortNote(t, sortSel.value) : ''; return n ? ' · ' + n : ''; };
   list.innerHTML = shown.length ? shown.map(t => `
-    <a class="template-item" href="${escapeHtml(programHref(t.id))}" style="cursor:pointer;color:inherit;text-decoration:none">
+    <a class="template-item" data-id="${t.id}" href="${escapeHtml(programHref(t.id))}" style="cursor:pointer;color:inherit;text-decoration:none">
+      ${drag ? PROTOCOL_DRAG_HANDLE : ''}
       <div class="template-item-body"><div class="template-item-title">${escapeHtml(t.productName || t.name)}</div>
         <div class="template-item-text">${t.days ?? ''}${t.days != null ? ' days · ' : ''}${t.stepCount} steps${note(t)}</div></div>
     </a>`).join('') : `<div class="pra-muted" style="padding:8px;font-size:.82rem">${programs.length ? 'No match.' : 'No programs yet.'}</div>`;
+  wireProtocolDrag(list, 'lowTicket', drag);
   };
   search.oninput = draw;
-  setupProtocolSort(sortSel, 'lowTicket', draw);
+  protocolSortPrefs = d.sortPrefs || {};
+  setupProtocolSort(sortSel, 'lowTicket', draw, () => programs);
   draw();
   search.focus();
 }
@@ -3993,21 +4046,27 @@ async function renderProtocolTemplateList(filterOnly) {
   if (!filterOnly) {
     search.value = '';
     search.oninput = () => renderProtocolTemplateList(true);
-    setupProtocolSort(document.getElementById('protocolTemplateSort'), 'saved', () => renderProtocolTemplateList(true));
     list.innerHTML = '<div class="pra-muted" style="padding:8px;font-size:.82rem">Loading…</div>';
+    await protocolSortSaving;
     const r = await fetch('/api/chat/protocol-templates');
     if (!r.ok) { list.innerHTML = '<div class="pra-muted" style="padding:8px;font-size:.82rem">Could not load templates.</div>'; return; }
     // Low-ticket programs live in their own folder; a template with a public
     // CRM page (settings.publicSlug: quizzes, week-1 homework) is a saved
     // protocol, not a product, so it's listed here (Lee, 2026-11-30).
-    savedProtocolList = ((await r.json()).templates || []).filter(t => !t.isProgram || isSavedPageTemplate(t));
+    const d = await r.json();
+    savedProtocolList = (d.templates || []).filter(t => !t.isProgram || isSavedPageTemplate(t));
+    protocolSortPrefs = d.sortPrefs || {};
+    setupProtocolSort(document.getElementById('protocolTemplateSort'), 'saved', () => renderProtocolTemplateList(true), () => savedProtocolList);
   }
   const words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
   const sort = document.getElementById('protocolTemplateSort').value;
-  const templates = sortProtocols(savedProtocolList.filter(t => words.every(w => String(t.name || '').toLowerCase().includes(w))), sort);
+  const templates = sortProtocols(savedProtocolList.filter(t => words.every(w => String(t.name || '').toLowerCase().includes(w))), sort, 'saved');
+  const drag = canDragProtocols(sort, words.length);
+  wireProtocolDrag(list, 'saved', false);
   if (!templates.length) { list.innerHTML = `<div class="pra-muted" style="padding:8px;font-size:.82rem">${savedProtocolList.length ? 'No match.' : 'No saved templates yet.'}</div>`; return; }
   list.innerHTML = templates.map(t => `
     <div class="template-item" data-id="${t.id}">
+      ${drag ? PROTOCOL_DRAG_HANDLE : ''}
       <div class="template-item-body">
         <div class="template-item-title">${escapeHtml(t.name)}</div>
         <div class="template-item-text">${t.stepCount} step${t.stepCount === 1 ? '' : 's'} · ${sort === 'edited' ? protocolSortNote(t, sort) : new Date(t.createdAt).toLocaleDateString()}</div>
@@ -4020,9 +4079,10 @@ async function renderProtocolTemplateList(filterOnly) {
     const t = templates.find(x => x.id === id);
     row.style.cursor = 'default';
     row.style.cursor = 'pointer';
-    row.onclick = (e) => { if (e.target.closest('button, a')) return; openInFlowBuilder(t, 'loadProtocolTemplateModal'); };
+    row.onclick = (e) => { if (e.target.closest('button, a, .protocol-drag')) return; openInFlowBuilder(t, 'loadProtocolTemplateModal'); };
     row.querySelector('.template-delete-btn').onclick = () => deleteSavedProtocol(t, () => renderProtocolTemplateList());
   });
+  wireProtocolDrag(list, 'saved', drag);
 }
 
 const APPLY_TO_BLANK_VALUE = '__blank__';
