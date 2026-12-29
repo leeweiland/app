@@ -11823,6 +11823,9 @@ async function setupNativePush() {
       document.addEventListener('visibilitychange', recheck);
       return true; // don't also fall back to the web flow
     }
+    // Android's fallback channel is silent-ish: no banner pops up. 5 = banner +
+    // sound, app open or closed. chat_backend.js sends to this id.
+    if (Capacitor.getPlatform() === 'android') await PushNotifications.createChannel({ id: 'pra_messages', name: 'Messages', description: 'New messages and updates', importance: 5, visibility: 1, vibration: true }).catch(() => {});
     PushNotifications.addListener('registration', (token) => {
       window.__praApnsToken = token.value;
       window.__praSendVoip?.();

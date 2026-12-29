@@ -5475,14 +5475,13 @@ async function sendPushToTargets(targets, payload) {
           // for a backgrounded app (Doze mode, battery optimization), and
           // no sound field means it may not audibly alert even when shown.
           // Both are well-documented "server accepted it, device never
-          // surfaced it" causes. Not setting a custom channelId here — an
-          // Android channel ID that doesn't actually exist on the device
-          // silently drops the notification entirely, which is worse than
-          // omitting it and letting the plugin's own default channel apply.
+          // surfaced it" causes. Messages go to "pra_messages" (banner +
+          // sound), which chat.html creates on load; a phone that hasn't
+          // made it yet falls back to the default channel.
           // payload.ring (incoming calls) goes to the app's "calls" channel
           // (MainActivity.createCallsChannel: ringtone + vibration). FCM falls
           // back to the default channel on builds that don't have it.
-          android: { priority: "high", notification: { sound: "default", visibility: "public", icon: "ic_stat_notify", color: "#009BFF", ...(payload.ring ? { channelId: "calls" } : {}) } },
+          android: { priority: "high", notification: { sound: "default", visibility: "public", icon: "ic_stat_notify", color: "#009BFF", channelId: payload.ring ? "calls" : "pra_messages" } },
         });
       }
     } catch (e) {
