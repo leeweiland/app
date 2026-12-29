@@ -370,6 +370,7 @@
   .template-item-body { flex: 1; min-width: 0; }
   .protocol-drag { flex-shrink: 0; display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; margin-left: -6px; color: var(--pra-dim); cursor: grab; touch-action: none; }
   .protocol-drag:active { cursor: grabbing; }
+  .protocol-draggable, .protocol-draggable * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   .protocol-drag-ghost { opacity: .35; }
   .template-item-title { font-weight: 700; font-size: .85rem; }
   .template-item-text { font-family: var(--font-secondary); font-size: .74rem; color: var(--pra-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -3735,8 +3736,12 @@ const PROTOCOL_DRAG_HANDLE = '<span class="protocol-drag" title="Drag to reorder
 const canDragProtocols = (mode, searching) => mode === 'manual' && !searching && !!window.Sortable;
 function wireProtocolDrag(list, key, on) {
   if (list._protocolSortable) { list._protocolSortable.destroy(); list._protocolSortable = null; }
+  list.classList.toggle('protocol-draggable', on);
   if (!on) return;
-  list.querySelectorAll('.protocol-drag').forEach(h => { h.onclick = e => { e.preventDefault(); e.stopPropagation(); }; });
+  list.querySelectorAll('.protocol-drag').forEach(h => {
+    h.onclick = e => { e.preventDefault(); e.stopPropagation(); };
+    h.onmousedown = e => e.preventDefault(); // no text highlight while dragging
+  });
   list._protocolSortable = Sortable.create(list, {
     handle: '.protocol-drag', draggable: '.template-item', animation: 150, forceFallback: true, fallbackTolerance: 3, ghostClass: 'protocol-drag-ghost',
     onEnd: e => { if (e.oldIndex !== e.newIndex) saveProtocolSort(key, { mode: 'manual', order: [...list.querySelectorAll('.template-item')].map(x => x.dataset.id) }); },

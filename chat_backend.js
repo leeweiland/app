@@ -5832,18 +5832,32 @@ function crmFetch(path, opts = {}) {
   if (!key) return Promise.reject(new Error("CRM link not configured (PRA_APP_BRIDGE_KEY)"));
   return fetch(CRM_BASE_URL + path, { ...opts, headers: { ...(opts.headers || {}), "x-pra-app-key": key, "Content-Type": "application/json" } });
 }
-// Product names as the CRM has them, for the Low Ticket list. Kept 1 minute; the
-// last good answer is used when the CRM doesn't reply.
-let crmProductNamesCache = { at: 0, list: [] };
-async function crmProductNames() {
-  if (Date.now() - crmProductNamesCache.at < 60000) return crmProductNamesCache.list;
-  try {
-    const r = await crmFetch("/api/hc/bridge/products", { signal: AbortSignal.timeout(6000) });
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    crmProductNamesCache = { at: Date.now(), list: (await r.json()).products || [] };
-  } catch (e) { console.error("[crm product names]", e.message); }
+// Product names as the CRM has them, for the Low Ticket list. Never waited on:
+// the last known names (kept on disk, so a restart has them too) are returned at
+// once and refreshed in the background when over a minute old. Waiting here made
+// the protocol popups open up to 6 seconds late (Lee, 2026-12-29).
+const CRM_PRODUCT_NAMES_FILE = "chat_crm_product_names.json";
+let crmProductNamesCache = null; // { at, list }
+let crmProductNamesInFlight = null;
+function crmProductNames() {
+  if (!crmProductNamesCache) crmProductNamesCache = { at: 0, list: readJson(CRM_PRODUCT_NAMES_FILE, []) };
+  if (Date.now() - crmProductNamesCache.at >= 60000 && !crmProductNamesInFlight) {
+    crmProductNamesInFlight = (async () => {
+      try {
+        const r = await crmFetch("/api/hc/bridge/products", { signal: AbortSignal.timeout(20000) });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const list = ((await r.json()).products || []).map(p => ({ sku: p.sku, name: p.name }));
+        if (JSON.stringify(list) !== JSON.stringify(crmProductNamesCache.list)) writeJson(CRM_PRODUCT_NAMES_FILE, list);
+        crmProductNamesCache = { at: Date.now(), list };
+      } catch (e) {
+        console.error("[crm product names]", e.message);
+        crmProductNamesCache = { ...crmProductNamesCache, at: Date.now() - 30000 }; // try again in 30s
+      } finally { crmProductNamesInFlight = null; }
+    })();
+  }
   return crmProductNamesCache.list;
 }
+if (process.env.PRA_APP_BRIDGE_KEY) setTimeout(crmProductNames, 5000).unref?.(); // ready before the first open
 // ON HOLD students (Lee, 2026-11-22): yellow glow from 2 weeks before their
 // resume / reconnect date until they're taken off hold (no longer ON HOLD
 // in the CRM). Staff only, cached 2 minutes like the enrolled list.
@@ -11279,7 +11293,7 @@ export async function handleChatRequest(req, res, url) {
       // its own title on the page is separate and neither renames the other.
       const productNames = new Map();
       if (!wantStudent && templates.some(t => t.kind === "program")) {
-        for (const pr of await crmProductNames()) { const pt = PRODUCTS[pr.sku] && findProductTemplate(templates, pr.sku); if (pt && pr.name) productNames.set(pt.id, pr.name); }
+        for (const pr of crmProductNames()) { const pt = PRODUCTS[pr.sku] && findProductTemplate(templates, pr.sku); if (pt && pr.name) productNames.set(pt.id, pr.name); }
       }
       const list = templates
         .map(t => ({ id: t.id, name: t.name, createdAt: t.createdAt, updatedAt: t.updatedAt || null, stepCount: t.steps.length,
