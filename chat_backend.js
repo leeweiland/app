@@ -731,6 +731,7 @@ export function getConfig() {
   if (cfg.signupEnabled === undefined) cfg.signupEnabled = true;
   if (cfg.studentCrosscheckEnabled === undefined) cfg.studentCrosscheckEnabled = false;
   if (cfg.studentCrosscheckCrm === undefined) cfg.studentCrosscheckCrm = true;
+  if (cfg.enrollSetupEnabled === undefined) cfg.enrollSetupEnabled = true;
   if (cfg.autoBuildProtocolEnabled === undefined) cfg.autoBuildProtocolEnabled = true;
   // Starting protocol (User Management > New Student Setup; applyStartProtocol).
   if (cfg.startProtocolEnabled === undefined) cfg.startProtocolEnabled = true;
@@ -2423,8 +2424,9 @@ function everLoggedIn(u) {
 // The purchase account a sign-up should take over: email, then phone, then a
 // first+last name only one purchase account has. Returns { user, by } or null.
 function findClaimableTrainee(users, { email, phone, first, last }) {
-  if (getConfig().traineeCrosscheckEnabled === false) return null;
-  const pool = users.filter(u => u.createdVia === "crm-bridge" && !u.archived && !u.claimedAt && !everLoggedIn(u));
+  // An account Enroll made for them is always theirs to take over.
+  const purchases = getConfig().traineeCrosscheckEnabled !== false;
+  const pool = users.filter(u => u.createdVia === "crm-bridge" && (purchases || u.enrollSetupAt) && !u.archived && !u.claimedAt && !everLoggedIn(u));
   const em = normEmail(email), ph = phone10(phone);
   const byEmail = em && pool.find(u => userHasEmail(u, em));
   if (byEmail) return { user: byEmail, by: "email" };
@@ -2982,13 +2984,25 @@ async function syncStudentRoles(usersArg, onlyId = null) {
     const users = readJson(USERS_FILE, []);
     const upgraded = [];
     users.forEach(u => {
-      if (u.role !== "user" || u.archived || (onlyId && u.id !== onlyId)) return;
+      if ((u.role !== "user" && u.role !== "trainee") || u.archived || (onlyId && u.id !== onlyId)) return;
       const key = nameKey(u.first, u.last);
       if (blacklisted.has(key)) return;
+      // A low-ticket buyer who enrolled high ticket moves up too -- only on
+      // their own email/phone in the CRM, never on a name alone.
+      if (u.role === "trainee") {
+        const c = crm && crm.find(x => enrollmentIsTheirs(x, u) && x.enrollKind !== "travel" && isClientRole(x.programType));
+        if (!c) return;
+        u.role = c.programType;
+        upgraded.push(u);
+        console.log(`[student role sync] trainee ${u.first} ${u.last} -> ${u.role} (CRM ENROLLED)`);
+        return;
+      }
       const fromCrm = crmRole(u);
       const next = (sheet?.gym.has(key) || fromCrm === "gym") ? "gym" : (sheet?.online.has(key) || fromCrm === "online") ? "online" : null;
       if (!next) return;
       u.role = next;
+      const host = crm && familyGroupHost(u, crm, users);
+      if (host) u.sharedGroupWith = host.id;
       upgraded.push(u);
       console.log(`[student role sync] ${u.first} ${u.last} -> ${next} (${sheet?.[next].has(key) ? "sheet" : "CRM ENROLLED"})`);
     });
@@ -3005,6 +3019,76 @@ async function syncStudentRoles(usersArg, onlyId = null) {
     console.error("[student role sync]", e.message); // best-effort — never blocks the admin panel from loading
     return [];
   }
+}
+// Same person by email or phone (including other emails/phones on either side).
+function enrollmentIsTheirs(c, u) {
+  const mails = [u.email, ...(u.purchaseEmails || [])].map(normEmail).filter(Boolean);
+  const ph = last10(u.phone);
+  return [c.email, ...(c.altEmails || [])].map(normEmail).some(e => e && mails.includes(e))
+    || (ph.length === 10 && [c.phone, ...(c.altPhones || [])].some(x => last10(x) === ph));
+}
+// Enroll popup's "Same group" for an added family member: whose group they
+// join when they get their own account. null = they get their own.
+function familyGroupHost(u, crm, users) {
+  const key = `${u.first || ""} ${u.last || ""}`.trim().toLowerCase();
+  const c = crm.find(x => !enrollmentIsTheirs(x, u) && (x.familyPlan || []).some(m => m.group === "same" && String(m.name).trim().toLowerCase() === key));
+  return c ? users.find(h => h.id !== u.id && !h.archived && isClientRole(h.role) && enrollmentIsTheirs(c, h)) || null : null;
+}
+// ── Enroll in the CRM = set up here right away (Lee, 2026-12-29) ─────────
+// High ticket now works like low ticket: the moment someone is ENROLLED they
+// get an app account (or the one they have moves up from User / Trainee), and
+// syncDefaultGroups makes their group, welcome message and protocol. A new
+// account has a password nobody knows: signing up in the app with their email
+// or phone takes it over (findClaimableTrainee), so the usual welcome email's
+// app links work as they are.
+function setUpEnrolledStudent(c) {
+  if (getConfig().enrollSetupEnabled === false) return { action: "off" };
+  const role = String(c.programType || "").toLowerCase();
+  if (!isClientRole(role)) return { action: "no-program-type" };
+  if (String(c.enrollKind || "").toLowerCase() === "travel") return { action: "travel" };
+  const users = readJson(USERS_FILE, []);
+  let u = users.find(x => enrollmentIsTheirs(c, x));
+  const first = String(c.first || "").trim(), last = String(c.last || "").trim();
+  if (!u && first && last) {
+    const same = users.filter(x => !x.archived && !isStaff(x) && nameKey(x.first, x.last) === nameKey(first, last));
+    if (same.length === 1) u = same[0];
+  }
+  if (u && isStaff(u)) return { action: "staff", userId: u.id };
+  if (u && u.archived) return { action: "blacklisted-in-app", userId: u.id };
+  if (u && isClientRole(u.role)) return { action: "already", userId: u.id, role: u.role };
+  const now = new Date().toISOString();
+  let action = "upgraded";
+  if (u) u.role = role;
+  else {
+    const email = normEmail(c.email);
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { action: "no-email" };
+    const { salt, hash } = hashPassword(randomBytes(24).toString("hex"));
+    u = {
+      id: randomUUID(), first: first || email.split("@")[0], last, email, phone: String(c.phone || "").trim(),
+      passwordSalt: salt, passwordHash: hash, role, profilePictureFileId: null, ip: null, geo: null,
+      createdAt: now, createdVia: "crm-bridge",
+    };
+    applyRogueRecord(u, findRogueRecord({ email, phone: u.phone, first, last }));
+    applyPendingNoMedia(u);
+    users.push(u);
+    action = "created";
+  }
+  u.enrollSetupAt = now;
+  writeJson(USERS_FILE, users);
+  syncDefaultGroups();
+  ensureStudentLevelsRow(u).catch(e => console.error("[levels row]", e.message));
+  if (action === "upgraded") syncAppSheetRole(u).catch(e => console.error("[APP sheet role sync]", e.message));
+  const groupId = readJson(CONVOS_FILE, []).find(g => g.autoGroupType === "student" && g.autoGroupUserId === u.id)?.id || null;
+  console.log(`[enroll setup] ${u.first} ${u.last} ${action} -> ${u.role}, group ${groupId || "none"}`);
+  return { action, userId: u.id, role: u.role, groupId };
+}
+// Safety net for a missed call (this app restarting while someone enrolls):
+// anyone enrolled in the last 3 days, checked with the CRM list every 15 min.
+function catchUpEnrolled(contacts) {
+  const since = Date.now() - 3 * 24 * 60 * 60 * 1000;
+  (contacts || []).filter(c => Date.parse(c.enrollDate) >= since).forEach(c => {
+    try { setUpEnrolledStudent(c); } catch (e) { console.error("[enroll setup]", c.id, e.message); }
+  });
 }
 // Sign-up / login: give the check a few seconds so they land already
 // upgraded; if it's slower, it still finishes in the background.
@@ -5819,6 +5903,9 @@ async function crmEnrolledContactsPull() {
     // student on it, and "The Kiriakos". Empty for a one-person enrollment.
     familyMembers: parseFamilyMembers(c.customFields?.["family-members"], c.last),
     familyName: String(c.customFields?.["family-name"] || "").trim(),
+    familyPlan: parseFamilyPlan(c.customFields?.familyPlan),
+    enrollKind: String(c.customFields?.enrollKind || "").toLowerCase(),
+    enrollDate: String(c.customFields?.enrollDate || ""),
   }));
   crmEnrolledCache = { at: Date.now(), contacts };
   syncFamilyLevelsRows(contacts).catch(e => console.error("[levels] family rows", e.message));
@@ -5858,6 +5945,10 @@ function crmEnrolledSnapshot() {
 // "Nick Kiriako, Victoria Kiriako" -> [{first,last}...]. Same rules as the
 // CRM's enroll-popup.js parseMemberList: the family's own last name stays
 // whole even when it's several words, otherwise the last word is the last name.
+// Enroll popup, per added family member: [{ name, group: "same"|"new", protocol }].
+function parseFamilyPlan(value) {
+  try { const a = JSON.parse(value || "[]"); return Array.isArray(a) ? a.filter(x => x && x.name) : []; } catch { return []; }
+}
 function parseFamilyMembers(value, familyLast) {
   const fl = String(familyLast || "").trim();
   const out = String(value || "").split(/[,\n;]+/).map(s => s.trim().replace(/\s+/g, " ")).filter(Boolean).map(full => {
@@ -6437,8 +6528,8 @@ function canCreateDm(creator, otherUser) {
 syncDefaultGroups();
 // Family group names ("Campbell Family") need the CRM family list: once it
 // has loaded, and every 15 minutes after (families change in the CRM).
-crmEnrolledContacts().then(() => syncDefaultGroups()).catch(() => {});
-setInterval(() => { crmEnrolledContacts().then(() => syncDefaultGroups()).catch(() => {}); }, 15 * 60 * 1000);
+crmEnrolledContacts().then(list => { catchUpEnrolled(list); syncDefaultGroups(); }).catch(() => {});
+setInterval(() => { crmEnrolledContacts().then(list => { catchUpEnrolled(list); syncDefaultGroups(); }).catch(() => {}); }, 15 * 60 * 1000);
 
 // ── Read receipts (WhatsApp-style: sent / delivered / read) ────────────────
 // "Delivered" is set the moment a recipient's own client actually fetches
@@ -7576,6 +7667,12 @@ export async function handleChatRequest(req, res, url) {
     console.log(`[bridge student-status] ${u.first} ${u.last} ${st} -> ${action}`);
     return sendJson(res, 200, { ok: true, matched: true, action });
   }
+  // CRM contact just became ENROLLED (or a renewal was recorded).
+  if (p === "/api/bridge/enroll" && req.method === "POST") {
+    if (!bridgeKeyOk(req)) return sendJson(res, 401, { error: "Bad key" });
+    crmEnrolledCache = null; // their enrollment is newer than the cached list
+    return sendJson(res, 200, { ok: true, ...setUpEnrolledStudent(await readJsonBody(req)) });
+  }
   // CRM Enroll popup "No media" checkbox (2026-11-24): name shown as First L.
   // (publicUser), video feed off, Levels row moved to the NO MEDIA tab. Not on
   // the app yet -> remembered and applied when they sign up.
@@ -7834,14 +7931,19 @@ export async function handleChatRequest(req, res, url) {
       setSessionCookie(res, token);
       console.log(`[trainee crosscheck] sign-up merged into purchase account ${u.id} (matched by ${claim.by})`);
       const locationStr = geo ? [geo.city, geo.region, geo.country].filter(Boolean).join(", ") : "";
-      upsertAppSheetRow({ first, last, email: u.email, phone: u.phone, ip, location: locationStr }).catch(e => console.error("[APP sheet sync]", e.message));
+      upsertAppSheetRow({ first, last, email: u.email, phone: u.phone, ip, location: locationStr })
+        .then(() => isClientRole(u.role) ? syncAppSheetRole(u) : null).catch(e => console.error("[APP sheet sync]", e.message));
+      // Started on the fallback protocol before they had a phone to match:
+      // check again for the homework page they came from.
+      const pr = readJson(TRAINING_PROTOCOLS_FILE, {})[u.id];
+      if (isClientRole(u.role) && pr?.startProtocol?.signal === "fallback" && pr.protocolName === pr.startProtocol.name) applyStartProtocol(u).catch(e => console.error("[start protocol]", e.message));
       return sendJson(res, 200, { ok: true, merged: true, user: publicUser(u) });
     }
     const dupReason = findDuplicateUserReason(users, { email, phone, first, last });
     if (dupReason) {
       // Their purchase account is already in use: point them at logging in.
       const owner = users.find(u => u.createdVia === "crm-bridge" && !u.archived && (userHasEmail(u, email) || (first && last && nameKey(u.first, u.last) === nameKey(first, last))));
-      if (owner) return sendJson(res, 409, { error: "You already have an account from your program purchase. Sign in with the email you bought with, or tap Forgot password." });
+      if (owner) return sendJson(res, 409, { error: "You already have an account. Sign in with that email, or tap Forgot password." });
       return sendJson(res, 409, { error: dupReason });
     }
     const { salt, hash } = hashPassword(password);
@@ -7961,6 +8063,7 @@ export async function handleChatRequest(req, res, url) {
     const token = createSession(user.id);
     setSessionCookie(res, token);
     if (user.role === "user") { const upgradedRole = await upgradeOnArrival(user.id); if (upgradedRole) user.role = upgradedRole; }
+    else if (user.role === "trainee") syncStudentRoles(null, user.id).catch(() => {}); // never holds up their login
     return sendJson(res, 200, { ok: true, user: publicUser(user) });
   }
 
@@ -9125,7 +9228,7 @@ export async function handleChatRequest(req, res, url) {
     // ── User Management tab (admin panel) ───────────────────────────────
     if (p === "/api/admin/user-management") {
       if (!isAdmin(user)) return sendJson(res, 403, { error: "Admins only" });
-      const BOOL_KEYS = ["signupEnabled", "forgotPasswordEnabled", "studentCrosscheckEnabled", "studentCrosscheckCrm", "studentGroupEnabled", "autoBuildProtocolEnabled",
+      const BOOL_KEYS = ["signupEnabled", "forgotPasswordEnabled", "studentCrosscheckEnabled", "studentCrosscheckCrm", "enrollSetupEnabled", "studentGroupEnabled", "autoBuildProtocolEnabled",
         "levelsRowOnNewStudent", "appSheetTypeEnabled", "staffAlertsEnabled", "defaultProtocolEnabled", "welcomeMessageEnabled", "movesPublicDefault",
         "renewalMessageEnabled", "renewalPillsStaff", "holdPillsStaff", "renewalStudentNotice", "crmFinishedSync", "crmBlacklistArchive", "futureStartGlow",
         "traineeWelcomeEnabled", "traineeRefundMakeUser", "traineeCrosscheckEnabled", "startProtocolEnabled"];
