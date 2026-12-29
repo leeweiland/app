@@ -11280,7 +11280,7 @@ export async function handleChatRequest(req, res, url) {
         for (const pr of await crmProductNames()) { const pt = PRODUCTS[pr.sku] && findProductTemplate(templates, pr.sku); if (pt && pr.name) productNames.set(pt.id, pr.name); }
       }
       const list = templates
-        .map(t => ({ id: t.id, name: t.name, createdAt: t.createdAt, stepCount: t.steps.length,
+        .map(t => ({ id: t.id, name: t.name, createdAt: t.createdAt, updatedAt: t.updatedAt || null, stepCount: t.steps.length,
           ...(productNames.has(t.id) ? { productName: productNames.get(t.id) } : {}),
           ...(t.kind ? { kind: t.kind } : {}),
           // Program templates (drip settings live on the template itself).

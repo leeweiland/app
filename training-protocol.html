@@ -751,7 +751,8 @@
     <div class="pra-panel modal-box">
       <div class="pra-h2" style="margin-bottom:6px">Student Custom Protocols</div>
       <div class="pra-muted" style="font-size:.78rem;margin-bottom:10px">Built from each student's custom page. Tap one to open it; use Apply To inside to put it on a student.</div>
-      <input class="pra-input" id="studentProtocolsSearch" placeholder="Search students..." style="margin-bottom:8px"/>
+      <input class="pra-input" id="studentProtocolsSearch" placeholder="Search students..." style="margin-bottom:8px;flex-shrink:0"/>
+      <select class="pra-input" id="studentProtocolsSort" aria-label="Sort protocols" style="margin-bottom:8px;flex-shrink:0"></select>
       <div id="studentProtocolsResults" class="modal-scroll-body"></div>
       <button class="pra-btn pra-btn-ghost" style="margin-top:14px;width:100%;flex-shrink:0" onclick="closeModal('studentProtocolsModal')">Cancel</button>
     </div>
@@ -776,6 +777,7 @@
       <div class="pra-muted" style="font-size:.78rem;margin-bottom:10px">Tap one to open it. Use Apply To inside to put it on a student.</div>
       <button class="pra-btn pra-btn-ghost" id="newBlankProtocolBtn" style="width:100%;margin-bottom:10px;flex-shrink:0">+ New blank protocol in the Flow Builder</button>
       <input class="pra-input" id="protocolTemplateSearch" placeholder="Search saved protocols..." autocomplete="off" style="margin-bottom:8px;flex-shrink:0"/>
+      <select class="pra-input" id="protocolTemplateSort" aria-label="Sort protocols" style="margin-bottom:8px;flex-shrink:0"></select>
       <div id="protocolTemplateResults" class="modal-scroll-body"></div>
       <button class="pra-btn pra-btn-ghost" style="margin-top:14px;width:100%;flex-shrink:0" onclick="closeModal('loadProtocolTemplateModal')">Cancel</button>
     </div>
@@ -3690,25 +3692,62 @@ function setupAiGenerate() {
   };
 }
 
+// Sort dropdown shared by the Saved, Low Ticket and Student Custom protocol
+// popups (Lee, 2026-12-29). Each popup remembers its last pick on this device.
+const PROTOCOL_SORTS = [['az', 'Name A-Z'], ['za', 'Name Z-A'], ['edited', 'Last edited'], ['newest', 'Newest first'], ['oldest', 'Oldest first'], ['most', 'Most steps'], ['fewest', 'Fewest steps']];
+const protocolSortName = t => String(t.studentName || t.productName || t.name || '');
+const protocolEditedAt = t => t.updatedAt || t.createdAt || '';
+function setupProtocolSort(sel, key, redraw) {
+  const k = 'praProtocolSort.' + key;
+  let cur = 'az'; try { cur = localStorage.getItem(k) || 'az'; } catch {}
+  if (!PROTOCOL_SORTS.some(s => s[0] === cur)) cur = 'az';
+  sel.innerHTML = PROTOCOL_SORTS.map(([v, l]) => `<option value="${v}"${v === cur ? ' selected' : ''}>Sort: ${l}</option>`).join('');
+  sel.value = cur;
+  sel.onchange = () => { try { localStorage.setItem(k, sel.value); } catch {} redraw(); };
+}
+function sortProtocols(rows, mode) {
+  const name = (a, b) => protocolSortName(a).localeCompare(protocolSortName(b), undefined, { numeric: true, sensitivity: 'base' });
+  const time = v => Date.parse(v || '') || 0;
+  const by = {
+    za: (a, b) => name(b, a),
+    edited: (a, b) => time(protocolEditedAt(b)) - time(protocolEditedAt(a)),
+    newest: (a, b) => time(b.createdAt) - time(a.createdAt),
+    oldest: (a, b) => time(a.createdAt) - time(b.createdAt),
+    most: (a, b) => (b.stepCount || 0) - (a.stepCount || 0),
+    fewest: (a, b) => (a.stepCount || 0) - (b.stepCount || 0),
+  }[mode] || name;
+  return [...rows].sort((a, b) => by(a, b) || name(a, b));
+}
+// What the row shows for the sort in use: the date or step count it's ordered by.
+function protocolSortNote(t, mode) {
+  const day = v => { const d = new Date(v || ''); return isNaN(d) ? '' : d.toLocaleDateString(); };
+  if (mode === 'edited') return day(protocolEditedAt(t)) && 'edited ' + day(protocolEditedAt(t));
+  if (mode === 'newest' || mode === 'oldest') return day(t.createdAt);
+  if (mode === 'most' || mode === 'fewest') return `${t.stepCount} step${t.stepCount === 1 ? '' : 's'}`;
+  return '';
+}
+
 // Student Custom Protocols list (GET /api/chat/protocol-templates?kind=student).
 // Fetched once per opening; typing in the search box just re-filters.
 let studentProtocols = [];
 async function renderStudentProtocolList(filterOnly) {
   const list = document.getElementById('studentProtocolsResults');
   if (!filterOnly) {
+    setupProtocolSort(document.getElementById('studentProtocolsSort'), 'student', () => renderStudentProtocolList(true));
     list.innerHTML = '<div class="pra-muted" style="padding:8px;font-size:.82rem">Loading...</div>';
     const r = await fetch('/api/chat/protocol-templates?kind=student');
     if (!r.ok) { list.innerHTML = '<div class="pra-muted" style="padding:8px;font-size:.82rem">Could not load student protocols.</div>'; return; }
     studentProtocols = (await r.json()).templates || [];
   }
   const q = document.getElementById('studentProtocolsSearch').value.trim().toLowerCase();
-  const rows = studentProtocols.filter(t => !q || t.name.toLowerCase().includes(q) || (t.pageTitle || '').toLowerCase().includes(q));
+  const sort = document.getElementById('studentProtocolsSort').value;
+  const rows = sortProtocols(studentProtocols.filter(t => !q || t.name.toLowerCase().includes(q) || (t.pageTitle || '').toLowerCase().includes(q)), sort);
   if (!rows.length) { list.innerHTML = `<div class="pra-muted" style="padding:8px;font-size:.82rem">${studentProtocols.length ? 'No match.' : 'No student protocols yet.'}</div>`; return; }
   list.innerHTML = rows.map(t => `
     <div class="template-item" data-id="${t.id}" style="cursor:default">
       <div class="template-item-body">
         <div class="template-item-title">${escapeHtml(t.studentName || t.name)}${t.accountId ? ' <span style="color:#009bff;font-weight:600;font-size:.72rem">&middot; in app</span>' : ''}</div>
-        <div class="template-item-text">${t.days} day${t.days === 1 ? '' : 's'} &middot; ${t.videos} video${t.videos === 1 ? '' : 's'} &middot; ${escapeHtml(t.pageTitle || '')}</div>
+        <div class="template-item-text">${t.days} day${t.days === 1 ? '' : 's'} &middot; ${t.videos} video${t.videos === 1 ? '' : 's'} ${protocolSortNote(t, sort) ? ' &middot; ' + protocolSortNote(t, sort) : ''} &middot; ${escapeHtml(t.pageTitle || '')}</div>
       </div>
       ${SP_DELETE_BTN}
     </div>
@@ -3919,6 +3958,7 @@ async function openLowTicketFolder() {
   wrap.innerHTML = `<div class="sp-box"><h3 style="margin-bottom:4px">Low-ticket programs</h3><div class="pra-muted" style="font-size:.8rem;margin-bottom:12px">Programs people buy on their own. Tap one to open it here &mdash; drag and tap to edit it right in the view.</div>
     <a class="pra-btn pra-btn-ghost" href="/chat-app/programs-editor.html" target="_blank" rel="noopener" style="display:block;text-align:center;margin-bottom:10px;text-decoration:none">+ New program</a>
     <input class="pra-input lt-search" placeholder="Search programs..." autocomplete="off" style="width:100%;margin-bottom:8px"/>
+    <select class="pra-input lt-sort" aria-label="Sort protocols" style="width:100%;margin-bottom:8px"></select>
     <div class="lt-list"><div class="pra-muted" style="padding:8px;font-size:.82rem">Loading…</div></div>
     <button type="button" class="pra-btn pra-btn-ghost lt-close" style="width:100%;margin-top:12px">Close</button></div>`;
   document.body.appendChild(wrap);
@@ -3927,19 +3967,21 @@ async function openLowTicketFolder() {
   wrap.querySelector('.lt-close').onclick = close;
   const d = await fetch('/api/chat/protocol-templates').then(r => r.ok ? r.json() : { templates: [] }).catch(() => ({ templates: [] }));
   const programs = (d.templates || []).filter(t => t.isProgram && !isSavedPageTemplate(t));
-  const list = wrap.querySelector('.lt-list'), search = wrap.querySelector('.lt-search');
+  const list = wrap.querySelector('.lt-list'), search = wrap.querySelector('.lt-search'), sortSel = wrap.querySelector('.lt-sort');
   // Real links, so middle-click / Ctrl+click open a new tab (Lee, 2026-12-28).
   const programHref = id => 'training-protocol.html?userId=' + encodeURIComponent(me.id) + '&programTemplate=' + encodeURIComponent(id);
   const draw = () => {
   const words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
-  const shown = programs.filter(t => words.every(w => `${t.productName || ''} ${t.name || ''}`.toLowerCase().includes(w)));
+  const shown = sortProtocols(programs.filter(t => words.every(w => `${t.productName || ''} ${t.name || ''}`.toLowerCase().includes(w))), sortSel.value);
+  const note = t => { const n = /edited|newest|oldest/.test(sortSel.value) ? protocolSortNote(t, sortSel.value) : ''; return n ? ' · ' + n : ''; };
   list.innerHTML = shown.length ? shown.map(t => `
     <a class="template-item" href="${escapeHtml(programHref(t.id))}" style="cursor:pointer;color:inherit;text-decoration:none">
       <div class="template-item-body"><div class="template-item-title">${escapeHtml(t.productName || t.name)}</div>
-        <div class="template-item-text">${t.days ?? ''}${t.days != null ? ' days · ' : ''}${t.stepCount} steps</div></div>
+        <div class="template-item-text">${t.days ?? ''}${t.days != null ? ' days · ' : ''}${t.stepCount} steps${note(t)}</div></div>
     </a>`).join('') : `<div class="pra-muted" style="padding:8px;font-size:.82rem">${programs.length ? 'No match.' : 'No programs yet.'}</div>`;
   };
   search.oninput = draw;
+  setupProtocolSort(sortSel, 'lowTicket', draw);
   draw();
   search.focus();
 }
@@ -3951,6 +3993,7 @@ async function renderProtocolTemplateList(filterOnly) {
   if (!filterOnly) {
     search.value = '';
     search.oninput = () => renderProtocolTemplateList(true);
+    setupProtocolSort(document.getElementById('protocolTemplateSort'), 'saved', () => renderProtocolTemplateList(true));
     list.innerHTML = '<div class="pra-muted" style="padding:8px;font-size:.82rem">Loading…</div>';
     const r = await fetch('/api/chat/protocol-templates');
     if (!r.ok) { list.innerHTML = '<div class="pra-muted" style="padding:8px;font-size:.82rem">Could not load templates.</div>'; return; }
@@ -3960,13 +4003,14 @@ async function renderProtocolTemplateList(filterOnly) {
     savedProtocolList = ((await r.json()).templates || []).filter(t => !t.isProgram || isSavedPageTemplate(t));
   }
   const words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
-  const templates = savedProtocolList.filter(t => words.every(w => String(t.name || '').toLowerCase().includes(w)));
+  const sort = document.getElementById('protocolTemplateSort').value;
+  const templates = sortProtocols(savedProtocolList.filter(t => words.every(w => String(t.name || '').toLowerCase().includes(w))), sort);
   if (!templates.length) { list.innerHTML = `<div class="pra-muted" style="padding:8px;font-size:.82rem">${savedProtocolList.length ? 'No match.' : 'No saved templates yet.'}</div>`; return; }
   list.innerHTML = templates.map(t => `
     <div class="template-item" data-id="${t.id}">
       <div class="template-item-body">
         <div class="template-item-title">${escapeHtml(t.name)}</div>
-        <div class="template-item-text">${t.stepCount} step${t.stepCount === 1 ? '' : 's'} · ${new Date(t.createdAt).toLocaleDateString()}</div>
+        <div class="template-item-text">${t.stepCount} step${t.stepCount === 1 ? '' : 's'} · ${sort === 'edited' ? protocolSortNote(t, sort) : new Date(t.createdAt).toLocaleDateString()}</div>
       </div>
       ${SP_DELETE_BTN}
     </div>
