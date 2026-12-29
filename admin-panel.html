@@ -403,21 +403,8 @@
   .ad-set-c > .ad-num { flex: 0 0 76px; width: 76px; }
   .ad-set-wide { grid-template-columns: 1fr; } .ad-set-wide textarea { width: 100%; resize: vertical; font-family: var(--font-primary); font-size: .84rem; line-height: 1.5; }
   .ad-open { flex: none; font-size: .78rem; font-weight: 700; color: #009bff; text-decoration: none; } .ad-open:hover { text-decoration: underline; }
-  /* Counts across the top of User Management */
-  .ad-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
-  .ad-stat { padding: 12px 14px; border: 1px solid var(--pra-border); border-radius: 12px; background: var(--pra-panel-2); }
-  .ad-stat b { display: block; font-size: 1.35rem; line-height: 1.15; color: #fff; } .ad-stat span { font-size: .76rem; font-weight: 400; color: var(--ad-text); }
   #apptConfigSection label, #apptConfigSection .pra-label, #apptConfigSection h4 { font-family: var(--font-primary); font-size: .8rem; letter-spacing: 0; text-transform: none; }
   #calendarBlockingSection .ad-ul { margin-bottom: 16px; }
-  /* The two ways in, drawn as steps */
-  .ad-paths { display: grid; gap: 10px; margin-top: 10px; }
-  .ad-path { border: 1px solid var(--pra-border); border-radius: 12px; background: var(--pra-panel-2); padding: 13px 16px 15px; }
-  .ad-path-t { display: flex; justify-content: space-between; align-items: center; font-size: .88rem; font-weight: 700; margin-bottom: 12px; }
-  .ad-path .um-count { font-size: .74rem; font-weight: 400; color: var(--ad-text); }
-  .ad-path ol { list-style: none; margin: 0; padding: 0; display: flex; }
-  .ad-path li { flex: 1; min-width: 0; position: relative; padding-right: 14px; }
-  .ad-path li:not(:last-child)::before { content: ''; position: absolute; left: 38px; right: 8px; top: 15px; height: 2px; background: linear-gradient(90deg, rgba(0,155,255,.55), rgba(0,155,255,.12)); }
-  .ad-path li b { display: block; margin-top: 9px; font-size: .82rem; } .ad-path li span:not(.ap-icon) { display: block; margin-top: 2px; font-size: .76rem; font-weight: 400; line-height: 1.4; color: var(--ad-text); }
   /* Users & Roles */
   .ad-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
   .ad-chip { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--pra-border); background: transparent; color: var(--ad-text); font: inherit; font-size: .78rem; font-weight: 400; cursor: pointer; white-space: nowrap; }
@@ -446,14 +433,11 @@
   .um-access th, .um-fs th { font-family: var(--font-primary); font-size: .76rem; letter-spacing: 0; text-transform: none; color: var(--ad-text); }
   .um-fs td { font-weight: 400; } .um-access tbody tr:hover td { background: rgba(255,255,255,.02); }
   @media (max-width: 720px) {
-    .ad-path ol { flex-direction: column; gap: 14px; } .reminder-row { flex-wrap: wrap; } .reminder-row .reminder-label { flex: 1 0 100%; } .reminder-row .reminder-value { width: 58px; } .reminder-row .reminder-unit { flex: 1 1 60px; width: auto; min-width: 0; } .arch-img-col { min-width: 0; } #umBody span { overflow-wrap: anywhere; }
-    .ad-path li { display: flex; gap: 12px; align-items: flex-start; padding: 0; } .ad-path li b { margin-top: 0; }
-    .ad-path li:not(:last-child)::before { left: 14px; right: auto; top: 32px; bottom: -12px; width: 2px; height: auto; background: rgba(0,155,255,.4); }
+    .reminder-row { flex-wrap: wrap; } .reminder-row .reminder-label { flex: 1 0 100%; } .reminder-row .reminder-value { width: 58px; } .reminder-row .reminder-unit { flex: 1 1 60px; width: auto; min-width: 0; } .arch-img-col { min-width: 0; } #umBody span { overflow-wrap: anywhere; }
     .wrap { padding: 20px 12px 60px; } .section { padding: 16px; }
     .ad-set { grid-template-columns: 1fr; } .ad-set-c { justify-content: flex-start; }
     /* a lone switch stays on the right of its name */
     .ad-set:has(.ad-set-c > .pra-toggle) { grid-template-columns: minmax(0, 1fr) auto; }
-    .ad-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .um-card > summary { padding: 12px; gap: 10px; flex-wrap: nowrap; } .um-card-body, .um-card .ap-body { padding: 12px; }
     .um-card .um-count { max-width: 40%; white-space: normal; text-align: right; }
     .ad-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-right: -16px; } .ad-chip { flex: none; }
@@ -527,7 +511,7 @@
 
 
     <div class="pra-panel section" id="userManagementSection" style="display:none">
-      <div class="ad-head"><div class="pra-h2">User Management</div><div class="ad-subtitle">What happens to a person from sign-up to finished. Switches save right away.</div></div>
+      <div class="ad-head"><div class="pra-h2">User Management</div></div>
       <div id="umBody">Loading…</div>
     </div>
     <div class="pra-panel section" id="chatConfigSection" style="display:none">
@@ -2526,7 +2510,7 @@ window.addEventListener('pageshow', () => {
   }
 
   function render() {
-    const s = state.settings, c = state.counts, sh = state.sheets, dp = state.defaultProtocol;
+    const s = state.settings, sh = state.sheets, dp = state.defaultProtocol;
     const sp = state.startProtocol || { templates: [], pages: [] };
     const spEx = sp.pages.find(pg => pg.slug === 'week-1-homework') || sp.pages[0] || {};
     const startSelect = (id, cur) => `<select class="pra-select" id="${id}"><option value="">None (leave them empty)</option>${sp.templates.map(t => `<option value="${esc(t.id)}" ${t.id === cur ? 'selected' : ''}>${esc(t.name)}${t.slug ? ' (/p/' + esc(t.slug) + ')' : ''}</option>`).join('')}</select>`;
@@ -2538,16 +2522,7 @@ window.addEventListener('pageshow', () => {
     }</tbody></table></div>`;
 
     const textBox = (id, attrs, rows, val, saveAttrs, label, msg) => `<div class="um-sub" style="display:block"><textarea class="pra-input" ${id ? `id="${id}"` : ''} ${attrs} rows="${rows}" style="width:100%;max-width:none">${esc(val)}</textarea><button class="pra-btn um-save" type="button" ${saveAttrs}>${label}</button>${savedMsg(msg)}</div>`;
-    // The two ways in, step by step.
-    const path = (title, on, steps) => `<div class="ad-path"><div class="ad-path-t">${title}<span class="um-count ${on ? 'ap-on' : ''}" data-path-state>${on ? 'On' : 'Off'}</span></div><ol>${steps.map(([i, t, d]) => `<li>${ico(i)}<div><b>${t}</b><span>${d}</span></div></li>`).join('')}</ol></div>`;
-    const stat = (n, label) => `<div class="ad-stat"><b>${n || 0}</b><span>${label}</span></div>`;
     document.getElementById('umBody').innerHTML = `
-      <div class="ad-stats">${stat(c.online, 'Online')}${stat(c.gym, 'Gym')}${stat(c.trainees, 'Trainees')}${stat(c.users, 'Users')}${stat(c.archived, 'Blacklisted')}</div>
-      <div class="ad-paths">
-        ${path('Low ticket moves up', s.enrollSetupEnabled !== false, [['tag', 'Buys a program', 'Trainee'], ['chat', 'Group made', 'Lee + Alexis'], ['check', 'Enrolls', 'Online or Gym'], ['users', 'Same group', 'Every coach joins, history stays'], ['send', 'Set up', 'Welcome + protocol']])}
-        ${path('Straight to coaching', s.enrollSetupEnabled !== false, [['check', 'Enrolls', 'Online or Gym'], ['users', 'Group made', 'Every coach'], ['send', 'Set up', 'Welcome + protocol'], ['key', 'Signs up', 'Takes over the account']])}
-      </div>
-
       ${group('Getting in')}
       ${card(1, 'key', 'Sign up &amp; log in',
         row('Public sign-up', 'Anyone can make an account. They start as a User.', toggle('signupEnabled', s.signupEnabled)) +
@@ -2656,8 +2631,6 @@ window.addEventListener('pageshow', () => {
   }
   // "2 of 3 on" next to each section title.
   function updateCounts() {
-    const enroll = document.querySelector('#umBody [data-um="enrollSetupEnabled"]');
-    if (enroll) document.querySelectorAll('#umBody [data-path-state]').forEach(x => { x.textContent = enroll.checked ? 'On' : 'Off'; x.classList.toggle('ap-on', enroll.checked); });
     document.querySelectorAll('#umBody details.um-card').forEach(d => {
       const t = d.querySelectorAll('[data-um], [data-access]'), on = [...t].filter(x => x.checked).length;
       const n = d.querySelector('.um-count');
