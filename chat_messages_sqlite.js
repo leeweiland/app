@@ -268,6 +268,10 @@ export function deleteMessageById(id) {
   db.prepare("DELETE FROM messages WHERE id = ?").run(id);
 }
 
+// Two groups for one person merged into one (mergeDuplicateGroups).
+export function moveConversationMessages(fromId, toId) {
+  return db.prepare("UPDATE messages SET conversationId = ? WHERE conversationId = ?").run(toId, fromId).changes;
+}
 export function deleteMessagesForConversation(conversationId) {
   db.prepare("DELETE FROM messages WHERE conversationId = ?").run(conversationId);
 }

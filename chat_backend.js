@@ -6310,9 +6310,38 @@ function rankBadgesFor(viewer, { counts, users }) {
 // collides with the wrong person's group. A group stays put (frozen, not
 // deleted) once someone's archived or promoted out of user/online/gym --
 // preserves history instead of losing it.
+// One group per person (Lee, 2026-12-29). Someone with both a trainee and a
+// coaching group keeps the older one; the other's messages, calls and read
+// marks move into it and it's removed.
+function mergeDuplicateGroups(convos, users) {
+  const mine = (u, type) => convos.find(c => c.autoGroupType === type && c.autoGroupUserId === u.id);
+  for (const u of users) {
+    if (u.archived || !isClientRole(u.role)) continue;
+    const a = mine(u, "student"), b = mine(u, "trainee");
+    if (!a || !b) continue;
+    const [keep, drop] = String(a.createdAt) <= String(b.createdAt) ? [a, b] : [b, a];
+    const moved = MessagesDB.moveConversationMessages(drop.id, keep.id);
+    keep.autoGroupType = "student";
+    keep.participantIds = [...new Set([...a.participantIds, ...b.participantIds])];
+    if (a.sharedUserIds) keep.sharedUserIds = a.sharedUserIds;
+    convos.splice(convos.indexOf(drop), 1);
+    // Per-user marks: read times keep the newer, lists swap the id.
+    for (const x of users) for (const v of Object.values(x)) {
+      if (Array.isArray(v)) { const i = v.indexOf(drop.id); if (i >= 0) { if (v.includes(keep.id)) v.splice(i, 1); else v[i] = keep.id; } }
+      else if (v && typeof v === "object" && drop.id in v) { if (!(keep.id in v) || String(v[drop.id]) > String(v[keep.id])) v[keep.id] = v[drop.id]; delete v[drop.id]; }
+    }
+    writeJson(USERS_FILE, users);
+    for (const f of [CALLS_FILE, "chat_appointments.json", FAVORITES_FILE]) {
+      const raw = JSON.stringify(readJson(f, null));
+      if (raw && raw.includes(drop.id)) writeJson(f, JSON.parse(raw.split(drop.id).join(keep.id)));
+    }
+    console.log(`[groups] merged ${u.first} ${u.last}'s two groups into ${keep.id} (${moved} messages moved)`);
+  }
+}
 function syncDefaultGroups() {
   const users = readJson(USERS_FILE, []);
   const convos = readJson(CONVOS_FILE, []);
+  mergeDuplicateGroups(convos, users);
   const active = users.filter(u => !u.archived);
   const adminIds = active.filter(u => isAdmin(u)).map(u => u.id);
   const coachIds = active.filter(u => u.role === "coach").map(u => u.id);
@@ -6361,6 +6390,12 @@ function syncDefaultGroups() {
     const also = autoType === "student" && Array.isArray(person.groupAlsoIds) ? person.groupAlsoIds.filter(id => active.some(a => a.id === id)) : [];
     const desired = Array.from(new Set([person.id, ...extra, ...also, ...staffIds]));
     let convo = convos.find(c => c.autoGroupType === autoType && c.autoGroupUserId === person.id);
+    // A trainee who enrolls keeps their group: it becomes the coaching group
+    // (every coach joins, history stays) and gets the new-student messages.
+    if (!convo && autoType === "student") {
+      convo = convos.find(c => c.autoGroupType === "trainee" && c.autoGroupUserId === person.id);
+      if (convo) { convo.autoGroupType = "student"; newlyCreatedGroups.push({ convo, person, staffIds }); }
+    }
     // `groupName`: a shared family login's own group name ("Mooring Kids").
     // Otherwise a family whose people all share a last name is
     // "<Last> Family" (Lee 2026-12-15: Cody + Zack = "Henderson Family",
@@ -6393,7 +6428,7 @@ function syncDefaultGroups() {
     if (isClientRole(u.role) && sharesGroup) return;
     if (isClientRole(u.role)) ensurePersonalGroup(u, "student", [...adminIds, ...coachIds]);
     // Handstand Protocol trainee: their own group with Lee + Alexis only.
-    // Left as-is (frozen) if they later become a student or user.
+    // Becomes their coaching group if they enroll (ensurePersonalGroup).
     else if (isTrainee(u)) ensurePersonalGroup(u, "trainee", traineeStaff);
     // Made a plain "user" again: pulled from their own coaching group (staff
     // keep it and its history). Going back to online/gym re-adds them above.
