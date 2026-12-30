@@ -5632,6 +5632,12 @@ const pageSettingsOf = t => (t && (t.settings || t.pageSettings)) || null;
 function findTemplateByPublicSlug(templates, slug) {
   return templates.find(t => t.kind !== "student" && pageSettingsOf(t) && pageSettingsOf(t).publicSlug === slug) || null;
 }
+// Saved protocols only for enrolled students and staff: every online/gym
+// student and coach has them in their protocol dropdown; trainees and plain
+// users (Ronin, Rogues) can't open them, even with the link (Lee, 2026-12-30).
+// By template id, so a new name or link slug changes nothing.
+const STUDENT_ONLY_PAGE_IDS = ["65008041-6193-476d-844a-d6f30410c363"]; // Holiday Training
+const canOpenSavedPage = (u, t) => !STUDENT_ONLY_PAGE_IDS.includes(t?.id) || (!!u && (isClientRole(u.role) || isStaff(u)));
 // The title at the top of a program's page (program-view.js .pv-title).
 const programTitle = (t) => String(t?.settings?.displayTitle || "").trim() || String(t?.name || "").replace(/^Powerbatics\s+/i, "").trim();
 function programSettings(template) {
@@ -8747,7 +8753,7 @@ export async function handleChatRequest(req, res, url) {
     if (fileId === GYM_WARMUP_VIDEO_ID && (mediaUser.role === "gym" || isStaff(mediaUser))) isKata = true;
     // A clip in a saved protocol with a public page (Holiday Training...): that page
     // is open on the website, so any signed-in person plays it in the app too (Lee, 2026-12-22).
-    if (!isProfilePic && !isKata && readJson(PROTOCOL_TEMPLATES_FILE, []).some(t => t.kind !== "student" && (pageSettingsOf(t) || {}).publicSlug && (t.steps || []).some(st => st.driveFileId === fileId))) isKata = true;
+    if (!isProfilePic && !isKata && readJson(PROTOCOL_TEMPLATES_FILE, []).some(t => t.kind !== "student" && (pageSettingsOf(t) || {}).publicSlug && canOpenSavedPage(mediaUser, t) && (t.steps || []).some(st => st.driveFileId === fileId))) isKata = true;
     // A step video/image in the viewer's OWN protocol (or a shared family
     // login's person) -- checked for chat attachments too: a coach sending a
     // protocol clip in some other chat used to lock every student who has it
@@ -10475,10 +10481,10 @@ export async function handleChatRequest(req, res, url) {
       const slug = decodeURIComponent(programPageMatch[1]).trim().toLowerCase();
       if (!PUBLIC_SLUG_RE.test(slug)) return sendJson(res, 400, { error: "Bad link" });
       const st = findTemplateByPublicSlug(readJson(PROTOCOL_TEMPLATES_FILE, []), slug);
-      if (!st || !Array.isArray(st.steps)) return sendJson(res, 404, { error: "This page isn't available." });
+      if (!st || !Array.isArray(st.steps) || !canOpenSavedPage(user, st)) return sendJson(res, 404, { error: "This page isn't available." });
       // A student who opens it keeps it: it joins their protocol dropdown
       // (training-protocol GET -> pages), so a link sent once is enough.
-      if (!isStaff(user)) {
+      if (!isStaff(user) && !STUDENT_ONLY_PAGE_IDS.includes(st.id)) {
         const all = readJson(TRAINING_PROTOCOLS_FILE, {});
         const rec = all[user.id] || {};
         const pages = Array.isArray(rec.pages) ? rec.pages : [];
@@ -10590,10 +10596,20 @@ export async function handleChatRequest(req, res, url) {
           // programs, a dropdown when there's more than one (Lee, 2026-12-22).
           pages: (() => {
             const templates = readJson(PROTOCOL_TEMPLATES_FILE, []);
-            return (all[targetUserId]?.pages || []).map(pg => {
-              const st = findTemplateByPublicSlug(templates, String(pg.slug || "").toLowerCase());
-              return st ? { slug: String(pg.slug).toLowerCase(), name: (pageSettingsOf(st) || {}).displayTitle || st.name || pg.slug } : null;
+            const owner = readJson(USERS_FILE, []).find(u => u.id === protocolOwnerId(targetUserId));
+            const view = (st, slug, extra) => ({ slug, name: (pageSettingsOf(st) || {}).displayTitle || st.name || slug, ...extra });
+            const out = (all[targetUserId]?.pages || []).map(pg => {
+              const slug = String(pg.slug || "").toLowerCase();
+              const st = findTemplateByPublicSlug(templates, slug);
+              return st && canOpenSavedPage(owner, st) ? view(st, slug) : null;
             }).filter(Boolean);
+            // everyone: given by role, not assigned by a coach -- in the
+            // dropdown, but never the page the Protocol tab opens on by itself.
+            if (owner) for (const id of STUDENT_ONLY_PAGE_IDS) {
+              const st = templates.find(t => t.id === id), slug = st && (pageSettingsOf(st) || {}).publicSlug;
+              if (slug && canOpenSavedPage(owner, st) && !out.some(x => x.slug === slug)) out.push(view(st, slug, { everyone: true }));
+            }
+            return out;
           })(),
         });
       }

@@ -819,8 +819,10 @@ const params = new URLSearchParams(location.search);
 // ?page=<slug>: a quiz / homework link tapped inside the app (chat-header.js)
 // opens here, on the person's own Protocol page, as a protocol.
 let pageSlug = (params.get('page') || params.get('s') || '').trim().toLowerCase(); // ?s= from /go/protocol links
-// Removed from the app (Lee, 2026-12-29): an old link to one opens the person's own protocol instead.
-const REMOVED_PAGES = ['holiday-training'];
+// Old Holiday Training links open today's page.
+if (pageSlug === 'holiday-training') pageSlug = 'holiday';
+// Online/gym students and staff only (the server checks it too): anyone else's link opens their own protocol (Lee, 2026-12-30).
+const STUDENT_ONLY_PAGES = ['holiday'];
 let targetUserId = params.get('userId');
 const sourceConvoId = params.get('convo');
 let me = null, canEdit = false, steps = [], protocolName = '';
@@ -1123,7 +1125,7 @@ async function showProgramView(opt = {}) {
   viewMode = 'program';
   document.querySelectorAll('#viewModeToggle .view-mode-btn').forEach(b => b.classList.remove('active'));
   // Coaches: the program view IS the Low Ticket page (edit it right there).
-  document.getElementById(opt.btnId || (canEdit ? 'lowTicketBtn' : 'programViewBtn')).classList.add('active');
+  document.getElementById(opt.btnId || (canEdit && !opt.page ? 'lowTicketBtn' : 'programViewBtn')).classList.add('active');
   applyViewModeDisplay();
   const box = document.getElementById('programView');
   // Re-showing the same program after an edit/delete keeps the current view on screen
@@ -1223,7 +1225,7 @@ async function init() {
   const meRes = await fetch('/api/auth/me');
   if (!meRes.ok) { location.href = '/chat-app/login.html?next=' + encodeURIComponent(location.pathname + location.search); return; }
   me = (await meRes.json()).user;
-  if (REMOVED_PAGES.includes(pageSlug)) {
+  if (STUDENT_ONLY_PAGES.includes(pageSlug) && !['online', 'gym', 'coach', 'admin', 'admin2'].includes(me.role)) {
     pageSlug = '';
     if (!targetUserId) targetUserId = me.id;
     try { const u = new URL(location.href); u.searchParams.delete('s'); u.searchParams.delete('page'); history.replaceState(null, '', u); } catch {}
@@ -1313,6 +1315,8 @@ async function init() {
     const openLatest = me.role === 'trainee' && (params.get('launch') === '1' || params.get('latest') === '1');
     try { const k = localStorage.getItem('praProtocolChoice.' + targetUserId); saved = !canEdit && !pageSlug && !params.get('program') && !openLatest && k ? protocolChoices().find(c => c.key === k) : null; } catch {}
     if (saved) await showProgramView(saved.opt);
+    // A page every student has (Holiday Training) and nothing else: the tab is there, their own page still opens first.
+    else if (!enrolledPrograms.length && (canEdit || assignedPages.every(x => x.everyone)) && params.get('view') !== 'program') {}
     else if (!pageSlug && (params.get('program') || params.get('view') === 'program' || !steps.length || me.role === 'trainee')) await showProgramView(enrolledPrograms.length ? {} : protocolChoices()[0].opt);
   }
   if (pageSlug) await showProgramView({ page: pageSlug });
@@ -1479,7 +1483,7 @@ async function loadSteps() {
   lastAiPrompt = d.lastAiPrompt || '';
   protocolName = d.protocolName || '';
   loadedTemplateId = d.templateId || null;
-  if (activeId === targetUserId) { enrolledPrograms = (d.programs || []).filter(x => x.installed); assignedPages = (d.pages || []).filter(pg => !REMOVED_PAGES.includes(String(pg.slug || '').toLowerCase())); }
+  if (activeId === targetUserId) { enrolledPrograms = (d.programs || []).filter(x => x.installed); assignedPages = d.pages || []; }
   programFlow = false;
   if (!steps.length && !canEdit && me && activeId === me.id && enrolledPrograms.length) await loadProgramFlow();
   updateProtocolTitleHint();
@@ -2733,12 +2737,14 @@ function syncCoachMenu() {
   $('pickStudentPageBtn').style.display = ownPage && !programBtns ? '' : 'none';
   $('katasViewBtn').style.display = '';
   $('lowTicketBtn').style.display = '';
-  $('programViewBtn').style.display = 'none';
+  // Coaches: the saved protocols this person has (Holiday Training) as a tab.
+  const hasPages = assignedPages.length > 0;
+  $('programViewBtn').style.display = hasPages ? '' : 'none';
   const order = [
     ownPage ? 'flowViewBtn' : 'ownFlowBtn', ownPage ? 'pageViewBtn' : 'ownPageBtn', 'katasViewBtn', 'warmupViewBtn',
     programBtns ? 'programFlowBtn' : ownPage ? 'pickStudentFlowBtn' : 'flowViewBtn',
     programBtns ? 'programPageBtn' : ownPage ? 'pickStudentPageBtn' : 'pageViewBtn',
-    'studentKatasBtn', 'flowBuilderBtn', 'pageBuilderBtn', 'lowTicketBtn',
+    'studentKatasBtn', 'programViewBtn', 'flowBuilderBtn', 'pageBuilderBtn', 'lowTicketBtn',
   ];
   document.querySelectorAll('#viewModeToggle .view-mode-btn').forEach(b => { b.style.order = 50; });
   order.forEach((id, i) => { $(id).style.order = i; });
