@@ -394,6 +394,10 @@
   .tpl-save-status { font-size: .72rem; color: var(--pra-dim); min-height: 1em; }
   .tpl-save-status.err { color: #ff7b7b; }
   /* The program editor gets the room: your own name, icons and the title (it's in the dropdown) step aside. */
+  /* Editing a program: the whole width, and Undo / Save stay on screen as the page scrolls. */
+  .program-edit .wrap { max-width: none; }
+  .program-edit .protocol-head, .program-edit .protocol-controls-row { display: contents; }
+  .program-edit .hs-wrap:has(> #protocolTools), .program-edit .protocol-controls-row > #protocolTools { position: sticky; z-index: 31; padding: 6px 20px; margin: 0 -20px; background: #07090c; }
   .program-edit #clientBadges, .program-edit #protocolTitleInput, .program-edit #clientName { display: none !important; }
   .step-form-field { margin-bottom: 12px; }
   .step-form-field .pra-label { display: block; margin-bottom: 4px; }
@@ -1096,7 +1100,7 @@ const programLabel = (n) => String(n || 'Program').replace(/^Powerbatics\s+/i, '
 // protocols. One = a plain tab; more = a dropdown listing them (Lee, 2026-12-22).
 function protocolChoices() {
   return [
-    ...enrolledPrograms.map(p => ({ key: 'p:' + p.templateId, label: programLabel(p.name), opt: { enrolledId: p.templateId } })),
+    ...enrolledPrograms.map(p => ({ key: 'p:' + p.templateId, label: p.title || programLabel(p.name), opt: { enrolledId: p.templateId } })),
     ...assignedPages.map(pg => ({ key: 's:' + pg.slug, label: programLabel(pg.name), opt: { page: pg.slug } })),
   ];
 }
@@ -2684,18 +2688,24 @@ function currentLowTicket() {
   const theirs = targetUserId !== me.id && enrolledPrograms[0] && enrolledPrograms[0].templateId;
   return lowTicketPrograms.find(t => t.id === programPreviewTemplateId) || lowTicketPrograms.find(t => t.id === theirs) || lowTicketPrograms[0] || null;
 }
+// A program is called what its page is called: the big title at the top (Lee, 2026-12-31).
+function lowTicketTitle(t) {
+  const open = editingTemplate?.id === t.id;
+  const s = { ...(t.settings || {}), ...(open ? { ...(editingTemplate.record?.settings || {}), ...(tplDraft.settings || {}) } : {}) };
+  return String(s.displayTitle || '').trim() || programLabel(t.name);
+}
 function syncLowTicketBtn() {
   const b = document.getElementById('lowTicketBtn'), cur = currentLowTicket();
   if (!cur) return;
   b.title = 'Low-ticket programs';
-  b.innerHTML = escapeHtml(programLabel(cur.name)) + '<svg class="pv-caret" viewBox="0 0 12 12" fill="none"><path d="M2.5 4.5L6 8l3.5-3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  b.innerHTML = escapeHtml(lowTicketTitle(cur)) + '<svg class="pv-caret" viewBox="0 0 12 12" fill="none"><path d="M2.5 4.5L6 8l3.5-3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 }
 async function openLowTicket() {
   if (!lowTicketPrograms.length) await loadLowTicketPrograms();
   if (!lowTicketPrograms.length) { alert('No low-ticket program is set up yet.'); return; }
   const cur = currentLowTicket(), b = document.getElementById('lowTicketBtn');
   if (lowTicketPrograms.length < 2 || !window.PRAMenu) { pickLowTicket(cur.id); return; }
-  PRAMenu.open(b, { items: lowTicketPrograms.map(t => ({ value: t.id, label: programLabel(t.name), selected: t.id === cur.id })), onPick: it => pickLowTicket(it.value) });
+  PRAMenu.open(b, { items: lowTicketPrograms.map(t => ({ value: t.id, label: lowTicketTitle(t), selected: t.id === cur.id })), onPick: it => pickLowTicket(it.value) });
 }
 async function pickLowTicket(id) {
   const href = 'training-protocol.html?userId=' + encodeURIComponent(me.id) + '&programTemplate=' + encodeURIComponent(id);
@@ -4547,6 +4557,7 @@ async function publishTemplateDraft() {
   const b = document.getElementById('tplSaveBtn'); if (b) b.disabled = true;
   const fresh = await fetch('/api/chat/protocol-templates/' + encodeURIComponent(id)).then(x => x.json()).catch(() => ({}));
   if (fresh.template && editingTemplate?.id === id) editingTemplate.record = fresh.template;
+  loadLowTicketPrograms(); // the dropdown shows each page's title
   if (!tplDirty) setTplStatus('Saved ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }));
   return true;
 }

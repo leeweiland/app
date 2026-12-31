@@ -10596,7 +10596,7 @@ export async function handleChatRequest(req, res, url) {
             const templates = readJson(PROTOCOL_TEMPLATES_FILE, []);
             return newestFirst(all[targetUserId]?.programs).map(e => {
               const t = findProgramTemplate(templates, e);
-              return { templateId: t?.id || e.templateId || null, name: t?.name || e.templateName || "", startedAt: e.startedAt || null, installed: !!t };
+              return { templateId: t?.id || e.templateId || null, name: t?.name || e.templateName || "", title: t ? programTitle(t) : "", startedAt: e.startedAt || null, installed: !!t };
             });
           })(),
           // Saved protocols (publicSlug pages, e.g. Holiday Training) a coach

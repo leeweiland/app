@@ -24,7 +24,7 @@
   };
   const STYLE_CSS = `
   .pve { position: relative; text-align: left; }
-  .pve-bar { display: flex; align-items: center; gap: 4px; padding: 6px 8px; border: 1px solid var(--pra-border); border-radius: 12px; background: var(--pra-panel); overflow-x: auto; scrollbar-width: none; }
+  .pve-bar { position: sticky; z-index: 30; display: flex; align-items: center; gap: 4px; padding: 6px 8px; border: 1px solid var(--pra-border); border-radius: 12px; background: var(--pra-panel); overflow-x: auto; scrollbar-width: none; }
   .pve-bar::-webkit-scrollbar { display: none; }
   .pve-bar > * { flex-shrink: 0; }
   .pve-b { height: 30px; min-width: 30px; padding: 0 8px; border: 1px solid transparent; border-radius: 8px; background: none; color: #fff; font: inherit; font-size: .78rem; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
@@ -37,9 +37,11 @@
   .pve-size { width: 42px; height: 30px; text-align: center; border: 1px solid var(--pra-border); border-radius: 8px; background: rgba(255,255,255,.04); color: #fff; font: inherit; font-size: .78rem; padding: 0; }
   .pve-sep { width: 1px; height: 20px; background: var(--pra-border); margin: 0 4px; }
   .pve-sw { width: 16px; height: 16px; border-radius: 4px; border: 1px solid rgba(255,255,255,.35); }
-  .pve-zoom { position: absolute; left: 12px; bottom: 12px; z-index: 20; display: flex; align-items: center; gap: 2px; padding: 3px; border: 1px solid var(--pra-border); border-radius: 10px; background: rgba(12,15,18,.92); }
+  .pve-zoom { position: sticky; z-index: 20; width: max-content; margin: 8px 0 0 12px; display: flex; align-items: center; gap: 2px; padding: 3px; border: 1px solid var(--pra-border); border-radius: 10px; background: rgba(12,15,18,.92); }
   .pve-gap { flex: 1 0 8px !important; }
-  .pve-view { position: relative; overflow: auto; margin-top: 8px; border: 1px solid var(--pra-border); border-radius: 14px; background: #050607; touch-action: pan-x pan-y; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #333b44 transparent; overflow-anchor: none; }
+  /* No window of its own: the page scrolls, the bar stays on top. Sideways only when zoomed in. */
+  .pve-view { position: relative; overflow-x: auto; overflow-y: hidden; margin: 8px -20px 0; touch-action: pan-x pan-y; scrollbar-width: none; overflow-anchor: none; }
+  .pve-view::-webkit-scrollbar { display: none; }
   .pve-sizer { position: relative; overflow: hidden; }
   .pve-stage { position: absolute; top: 0; left: 0; transform-origin: 0 0; padding: 0 14px 20px; box-sizing: border-box; container-type: inline-size; }
   .pve-stage .pv-app { display: block; }
@@ -122,6 +124,7 @@
       return { set(plain, html) {
         if (f === 'goal') tplDraft.goal = plain;
         else if (b) draft(a)[b] = plain; else draft()[f] = plain;
+        if (f === 'displayTitle') syncLowTicketBtn();
         const r = draft('rich'); if (html) r[f] = html; else delete r[f];
       } };
     }
@@ -186,7 +189,7 @@
   function refresh() {
     if (!stage) return;
     PRAProgram.render(stage, program(), { preview: true, edit: { tools }, observeVideo: (v) => { if (!v._pve) { v._pve = 1; stepVideoLazyObserver.observe(v); } } });
-    shapes(); sortables(); size();
+    shapes(); sortables(); size(); syncLowTicketBtn();
   }
   // Each clip's shape is remembered, so nothing jumps under the mouse while videos load.
   let ratios = {}; try { ratios = JSON.parse(localStorage.getItem('pra-clip-shapes') || '{}'); } catch {}
@@ -436,7 +439,7 @@
     el.addEventListener('mousedown', e => { if (e.target.tagName !== 'INPUT') e.preventDefault(); });
     const cur = () => (range ? Math.round(parseFloat(getComputedStyle(range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentElement).fontSize)) : 16);
     const align = (v) => onBlocks(bs => bs.forEach(x => { x.style.textAlign = v; }));
-    const center = () => { const r = view.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+    const center = middle;
     const does = {
       style: (a) => optPop(a, STYLES.map(([l, s]) => [l, s, s === 'label' ? `font-family:Aldrich;color:${BLUE};letter-spacing:.14em;text-transform:uppercase;font-size:12px` : s ? Object.entries(s).filter(([k]) => k !== 'lineHeight').map(([k, v]) => k.replace(/[A-Z]/g, c => '-' + c.toLowerCase()) + ':' + v).join(';') : '']), setStyle),
       font: (a) => { PRAProgram.loadFonts(PRAProgram.fonts); optPop(a, FONTS.map(([l, v]) => [l, v, 'font-family:' + v]), v => exec('fontName', v)); },
@@ -467,44 +470,46 @@
   function foldAll(open) { stage.querySelectorAll('details.pv-block').forEach(d => { d.open = open; }); size(); }
 
   // ── Zoom and pan ────────────────────────────────────────────────────────
-  // The page sits scaled inside a scrolling box, so panning is plain scrolling.
-  const padX = () => view.clientWidth * .6, padY = () => view.clientHeight * .6;
+  // The protocol lies on the page at full width; the page itself scrolls (root).
+  const root = () => (box && box.closest('.pra-root')) || document.scrollingElement;
+  const navTop = () => { const n = document.getElementById('chat-app-bottom-bar'); return n && n.offsetHeight ? n.getBoundingClientRect().top : innerHeight; };
+  const middle = () => [innerWidth / 2, (bar.getBoundingClientRect().bottom + navTop()) / 2];
   function size() {
     if (!view) return;
-    const h = stage.offsetHeight;
-    sizer.style.width = W * z + 2 * padX() + 'px'; sizer.style.height = h * z + 12 + padY() + 'px';
-    stage.style.transform = `translate(${padX()}px, 12px) scale(${z})`;
+    const w = view.clientWidth;
+    sizer.style.width = Math.max(w, W * z) + 'px'; sizer.style.height = stage.offsetHeight * z + 'px';
+    stage.style.transform = `translate(${Math.max(0, (w - W * z) / 2)}px, 0) scale(${z})`;
   }
-  function zoomTo(next, cx, cy) {
+  function zoomTo(next, cx, cy) { // what is under the pointer stays under it
     next = Math.max(.04, Math.min(4, next));
-    const r = view.getBoundingClientRect(), px = cx - r.left, py = cy - r.top;
-    const x = (view.scrollLeft + px - padX()) / z, y = (view.scrollTop + py - 12) / z;
+    const a = stage.getBoundingClientRect(), x = (cx - a.left) / z, y = (cy - a.top) / z;
     z = next; size();
-    view.scrollLeft = x * z + padX() - px; view.scrollTop = y * z + 12 - py;
+    const b = stage.getBoundingClientRect();
+    view.scrollLeft += b.left + x * z - cx; root().scrollTop += b.top + y * z - cy;
     box.querySelector('[data-t=zoom]').textContent = Math.round(z * 100) + '%';
   }
   function fit() {
-    const r = view.getBoundingClientRect();
-    zoomTo(Math.min(1, (r.height - 24) / stage.offsetHeight, r.width / Math.min(W, 740)), r.left, r.top);
-    view.scrollLeft = padX() - (view.clientWidth - W * z) / 2; view.scrollTop = 0;
+    const top = bar.getBoundingClientRect().bottom;
+    zoomTo(Math.min(1, (navTop() - top - 24) / stage.offsetHeight), innerWidth / 2, top);
+    root().scrollTop = 0;
   }
   function layout() {
     if (!view || !view.isConnected || !view.offsetParent) return;
-    const mid = W ? (view.scrollLeft + view.clientWidth / 2 - padX()) / (W * z) : .5;
-    const nav = document.getElementById('chat-app-bottom-bar'), end = nav && nav.offsetHeight ? nav.getBoundingClientRect().top : innerHeight;
-    view.style.height = Math.max(340, end - view.getBoundingClientRect().top - 8) + 'px';
-    W = Math.max(320, view.clientWidth); stage.style.width = W + 'px';
-    size(); view.scrollLeft = mid * W * z + padX() - view.clientWidth / 2;
+    const head = document.getElementById('chat-app-header'), r = root().getBoundingClientRect();
+    const top = Math.max(0, (head ? head.getBoundingClientRect().bottom : 0) - Math.max(0, r.top)), own = document.getElementById('protocolTools'), tools = own.closest('.hs-wrap') || own;
+    tools.style.top = top + 'px'; bar.style.top = top + tools.offsetHeight + 'px';
+    box.querySelector('.pve-zoom').style.bottom = Math.max(0, Math.min(innerHeight, r.bottom) - navTop()) + 12 + 'px';
+    const w = Math.max(320, view.clientWidth);
+    if (w !== W) { W = w; stage.style.width = W + 'px'; }
+    size();
   }
   function wireView() {
-    let trackpad = false, lastWheel = 0;
-    view.addEventListener('wheel', e => {
+    // Ctrl + wheel (and a trackpad pinch, which arrives the same way) zooms; a plain wheel scrolls the page.
+    box.firstChild.addEventListener('wheel', e => {
+      if (!e.ctrlKey && !e.metaKey) return;
       e.preventDefault(); closePop();
-      if (e.timeStamp - lastWheel > 250) trackpad = !(e.wheelDeltaY && Math.abs(e.wheelDeltaY) % 120 === 0 && !e.deltaX);
-      lastWheel = e.timeStamp;
-      if (e.ctrlKey || e.metaKey) zoomTo(z * Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * .01), e.clientX, e.clientY);
-      else if (e.shiftKey || trackpad) { const side = Math.abs(e.deltaX) > Math.abs(e.deltaY) * .5 && !e.shiftKey; view.scrollTop += e.shiftKey ? e.deltaY || e.deltaX : e.deltaY; if (side) view.scrollLeft += e.deltaX; }
-      else zoomTo(z * (e.deltaY < 0 ? 1.12 : 1 / 1.12), e.clientX, e.clientY);
+      const notch = Math.abs(e.deltaY) >= 50;
+      zoomTo(z * (notch ? (e.deltaY < 0 ? 1.12 : 1 / 1.12) : Math.exp(-e.deltaY * .01)), e.clientX, e.clientY);
     }, { passive: false });
     // Drag anywhere that isn't a text or a control; middle button or Space + drag anywhere.
     let space = false, moved = false;
@@ -515,14 +520,12 @@
       moved = false;
       const free = !e.target.closest('[data-ed], button, a, input, video, iframe, .inplace-tools, .pv-timer, .pra-vp, .pv-yt');
       if (!(e.button === 1 || (e.button === 0 && (space || free)))) return;
-      const r = view.getBoundingClientRect();
-      if (e.clientX > r.left + view.clientWidth || e.clientY > r.top + view.clientHeight) return; // the scrollbars
       if (e.button === 1 || space) e.preventDefault();
-      const x = e.clientX, y = e.clientY, sx = view.scrollLeft, sy = view.scrollTop;
+      const x = e.clientX, y = e.clientY, sx = view.scrollLeft, sy = root().scrollTop;
       const move = ev => {
         if (!moved && Math.hypot(ev.clientX - x, ev.clientY - y) < 4) return;
         if (!moved) { moved = true; getSelection().removeAllRanges(); document.body.style.userSelect = 'none'; }
-        ev.preventDefault(); view.scrollLeft = sx - (ev.clientX - x); view.scrollTop = sy - (ev.clientY - y);
+        ev.preventDefault(); view.scrollLeft = sx - (ev.clientX - x); root().scrollTop = sy - (ev.clientY - y);
       };
       const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); document.body.style.userSelect = ''; setTimeout(() => { moved = false; }, 0); };
       addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
@@ -535,7 +538,7 @@
     view.addEventListener('touchmove', e => {
       if (!pinch || e.touches.length !== 2) return;
       e.preventDefault(); const n = two(e.touches);
-      zoomTo(pinch.z * n.d / pinch.d, n.x, n.y); view.scrollLeft -= n.x - pinch.x; view.scrollTop -= n.y - pinch.y; pinch.x = n.x; pinch.y = n.y;
+      zoomTo(pinch.z * n.d / pinch.d, n.x, n.y); view.scrollLeft -= n.x - pinch.x; root().scrollTop -= n.y - pinch.y; pinch.x = n.x; pinch.y = n.y;
     }, { passive: false });
     ['gesturestart', 'gesturechange'].forEach(t => view.addEventListener(t, e => e.preventDefault()));
   }
@@ -700,7 +703,7 @@
     stage.addEventListener('keyup', e => { if (e.key === ' ' && e.target.closest('summary [data-ed]')) e.preventDefault(); });
     stage.addEventListener('paste', e => {
       const el = e.target.closest('[data-ed]'); if (!el) return;
-      e.preventDefault();
+      e.preventDefault(); snapshot();
       const t = e.clipboardData.getData('text/plain').replace(/\r/g, '');
       if (!el.dataset.multi) document.execCommand('insertText', false, t.replace(/\s*\n\s*/g, ' '));
       else if (el.dataset.multi === '1' && /\n/.test(t)) document.execCommand('insertHTML', false, PRAProgram.textInner(t));
@@ -732,7 +735,7 @@
     view = box.querySelector('.pve-view'); sizer = box.querySelector('.pve-sizer'); stage = box.querySelector('.pve-stage');
     bar = toolbar(); view.before(bar);
     wireView(); wireTyping(); refresh(); layout(); buttons();
-    view.scrollLeft = padX() - (view.clientWidth - W) / 2; view.scrollTop = 0;
+    root().scrollTop = 0;
     new ResizeObserver(size).observe(stage);
     new ResizeObserver(layout).observe(box);
   }
@@ -741,7 +744,7 @@
   document.addEventListener('mousedown', e => { if (pop && !pop.contains(e.target) && !pop._for.contains(e.target)) closePop(); }, true);
   document.addEventListener('keydown', e => {
     if (!view || !view.offsetParent || !(e.ctrlKey || e.metaKey)) return;
-    const r = view.getBoundingClientRect(), c = [r.left + r.width / 2, r.top + r.height / 2];
+    const c = middle();
     if (e.key === 's') { e.preventDefault(); publishTemplateDraft(); }
     else if (e.key === '0') { e.preventDefault(); zoomTo(1, ...c); }
     else if (e.key === '=' || e.key === '+') { e.preventDefault(); zoomTo(z * 1.25, ...c); }
