@@ -62,14 +62,7 @@
   .pve-row button, .pve-add { border: 1px solid var(--pra-border); background: rgba(255,255,255,.03); color: var(--pra-dim); border-radius: 8px; padding: 4px 10px; font: inherit; font-size: .72rem; }
   .pve-row button:hover, .pve-add:hover { color: #fff; border-color: ${BLUE}; }
   .pve-add { display: block; width: 100%; padding: 9px; border-style: dashed; }
-  .pv-levels .pve-row { padding: 0 0 6px; margin-left: -26px; }
   .pv-lv-video { position: relative; min-height: 44px; }
-  .pve-stage .pv-lv-move { user-select: text; min-height: 1.4em; }
-  .pve-stage .pv-lv-locktext { pointer-events: auto; }
-  .pve-stage .pv-lv-locked:has(.pv-lv-move:focus) .pv-lv-move, .pve-names .pv-lv-move { color: #fff; text-shadow: none; }
-  .pve-stage .pv-lv-lockover { transition: opacity .12s; }
-  .pve-stage .pv-lv-locked:has(.pv-lv-move:focus) .pv-lv-lockover, .pve-names .pv-lv-lockover { opacity: .1; }
-  .pve-names .pv-lv-locktext { pointer-events: none; }
   .pve-pop { position: fixed; z-index: 4000; padding: 10px; border-radius: 12px; border: 1px solid var(--pra-border); background: #14181d; box-shadow: 0 14px 40px rgba(0,0,0,.6); color: #fff; max-height: 60vh; overflow: auto; }
   .pve-pop .pve-opt { display: block; width: 100%; min-width: 170px; text-align: left; padding: 7px 10px; border: 0; border-radius: 8px; background: none; color: #fff; font-size: .95rem; }
   .pve-pop .pve-opt:hover, .pve-pop .pve-opt.on { background: rgba(0,155,255,.2); }
@@ -217,7 +210,6 @@
     if (what === 'addday') return '<button type="button" class="pve-add" data-act="newday">+ Add a day</button>';
     if (what === 'addbonus') return '<button type="button" class="pve-add" data-act="newbonus">+ Add a bonus</button>';
     if (what === 'levels') return `<div class="inplace-tools" data-levels="${esc(s._bump ? 'b:' + s._bump : s.id)}">${videoBtn(!!s.driveFileId)}${s.driveFileId ? xBtn('Remove this video', 'lvx') : ''}</div>`;
-    if (what === 'levelcount') return `<div class="pve-row" data-levels="${esc(s._bump ? 'b:' + s._bump : s.id)}">${btn('lvless', '−', 'One level less')}${btn('lvmore', '+', 'One more level')}${btn('lvnames', 'Show level names', 'See and type the hidden names')}</div>`;
     if (what === 'move') return `<div class="inplace-tools">${videoBtn(!!(s.m.clip || s.m.driveFileId))}${xBtn('Delete this move')}</div>`;
     if (what === 'moveimg') return `<div class="inplace-tools"><button type="button" class="inplace-video" data-act="moveimg" title="Change picture">${ICON.img}<span>Picture</span></button>${xBtn('Remove this picture', 'moveimgx')}</div>`;
     if (what === 'diag') return `<div class="pve-row" style="padding:4px 0 0">${btn('diag', '+ Add line')}</div>`;
@@ -561,7 +553,7 @@
   }
   const TYPES = [
     ['Text', () => ({ type: 'text', content: '' })], ['Video', 'video'], ['Picture', 'image'],
-    ['Levels (treasure chest)', () => ({ type: 'levels', title: 'The path to the …', lockedCount: 9, finalName: 'Pinnacle move' })],
+    ['Pinnacle move', () => ({ type: 'levels', finalName: 'Pinnacle move' })],
     ['Button', () => ({ type: 'cta', agitate: '', solve: '', buttonText: 'Book My Body Mastery Call', url: ctaUrl(), srcTag: 'protocol' })],
     ['Accordion', () => ({ type: 'group', title: 'New accordion', num: '', numLabel: '' })],
     ['Timer', () => ({ type: 'timer', rounds: 5, workSeconds: 60, restSeconds: 30 })], ['YouTube video', 'youtube'],
@@ -628,8 +620,6 @@
       else openVideoPanel(id);
     }
     else if (a === 'lvx') change(() => { delete levelsObj(lv.dataset.levels).driveFileId; });
-    else if (a === 'lvless' || a === 'lvmore') change(() => { const o = levelsObj(lv.dataset.levels); o.lockedCount = Math.max(1, Math.min(12, PRAProgram.levelCount(o) + (a === 'lvmore' ? 1 : -1))); });
-    else if (a === 'lvnames') { const on = b.closest('.pv-levels').classList.toggle('pve-names'); b.textContent = on ? 'Show the chest' : 'Show level names'; }
     else if (a === 'image') openImagePanel({ apply: f => change(() => { st.driveFileId = f; }) });
     else if (a === 'moveimg') { const f = b.closest('[data-img-field]').dataset.imgField; openImagePanel({ apply: x => change(() => { move()[f] = x; }) }); }
     else if (a === 'moveimgx') change(() => { delete move()[b.closest('[data-img-field]').dataset.imgField]; });

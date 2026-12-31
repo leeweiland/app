@@ -180,23 +180,9 @@
   .pv-call-cal iframe { display: block; width: 100%; height: 700px; border: 0; border-radius: 12px; }
   .pv-call-wait { opacity: .6; cursor: default; }
   .pv-call-wait:hover { box-shadow: none; transform: none; }
-  .pv-levels { position: relative; margin: 4px 0 2px; padding-left: 26px; }
-  .pv-levels::before { content: ''; position: absolute; left: 9px; top: 10px; bottom: 18px; width: 2px; background: linear-gradient(var(--pra-border), ${NEON}); }
-  .pv-levels-title { margin: 0 0 8px -26px; }
-  .pv-lv { position: relative; display: flex; align-items: center; gap: 12px; height: 38px; }
-  .pv-lv::before { content: ''; position: absolute; left: -22px; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--pra-border); background: var(--pra-panel); }
-  .pv-lv-n { font-family: var(--font-secondary); font-size: .68rem; letter-spacing: .14em; color: var(--pra-dim); width: 62px; flex-shrink: 0; }
-  .pv-lv-move { flex: 1; color: transparent; text-shadow: 0 0 7px rgba(255,255,255,.55); user-select: none; font-weight: 700; white-space: nowrap; overflow: hidden; }
-  .pv-lv .pv-lock-ico { width: 18px; height: 18px; }
-  .pv-lv-locked { position: relative; }
-  .pv-lv-lockover { position: absolute; inset: 0 0 0 -26px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; pointer-events: none; }
-  .pv-lv-lockover .pv-chest-ico { width: 96px; height: 96px; flex-shrink: 0; color: #fff; filter: drop-shadow(0 0 14px rgba(0,0,0,.9)) drop-shadow(0 0 22px rgba(0,155,255,.35)); }
-  .pv-lv-locktext { max-width: min(380px, 100%); text-wrap: balance; font-family: var(--font-secondary); font-size: .86rem; letter-spacing: .02em; text-transform: none; color: ${NEON}; font-weight: 700; line-height: 1.45; text-shadow: 0 0 10px rgba(0,0,0,.95); }
-  @media (max-width: 700px) { .pv-lv-lockover { left: 66px; } } /* clear of the LEVEL labels */
-  .pv-lv-top { padding-top: 6px; }
-  .pv-lv-top::before { top: 12px; border-color: ${NEON}; background: ${NEON}; }
-  .pv-lv-top .pv-lv-n { color: ${NEON}; }
-  .pv-lv-top .pv-lv-name { font-weight: 800; color: #fff; margin: 0 0 8px; }
+  .pv-pinnacle { margin: 4px 0 2px; }
+  .pv-pinnacle-why { margin-bottom: 14px; }
+  .pv-pinnacle-name { font-weight: 800; color: #fff; margin: 0 0 8px; }
   .pv-bonus-block .pv-num { border-color: rgba(0,155,255,0.45); }
   .pv-bonus-block .pv-num small { color: ${NEON}; }
   /* The Body Mastery Call card pulses blue until it's opened, then stays lit (Lee, 2026-12-27). */
@@ -502,25 +488,18 @@
     if (s.type === 'group') return `<div class="pv-section-badge">${esc([s.numLabel, s.num].filter(Boolean).join(' '))}<br>${esc(s.title || 'Accordion')}</div>`;
     if (s.type === 'section') return `<div class="pv-section-badge">${esc(s.title || s.content || 'Section')}</div>`;
     if (s.type === 'levels') {
-      if (compact) return `<div class="step-type">Levels</div><div class="pv-compact">${esc(s.title || 'Path')}<br><b>Levels 1-${levelCount(s)} locked · Level ${levelCount(s) + 1}: ${esc(s.finalName || '')}</b></div>`;
+      if (compact) return `<div class="step-type">Pinnacle move</div><div class="pv-compact"><b>${esc(s.finalName || '')}</b></div>`;
       return levelsHtml(s);
     }
     return '';
   }
-  // The path to the pinnacle move (Lee, 2026-12-15): Levels 1-9 locked (blurred
-  // move name + padlock, about half a page), then the top level with its video.
-  const BLUR_MOVES = ['Hollow Body Hold', 'Tuck Balance', 'Straddle Shift', 'Pike Lean Press', 'Negative Press', 'Half Lever', 'Wall Shoulder Press', 'Bent Arm Balance', 'Straddle Lean'];
-  function levelCount(s) { return Math.max(1, Math.min(12, Number(s.lockedCount) || 9)); }
-  const LOCK_TEXT = "And to get to even higher Levels of Strength &amp; Skill, 1&nbsp;on&nbsp;1 customized Coaching is recommended for 1.&nbsp;your safety and 2.&nbsp;to Fast Track your progress to heights you didn't realize were possible.  Like the example here.";
+  // The pinnacle move a card builds toward: its name and video. The text step above it
+  // says how ("HOW IT BUILDS YOUR ..."). No level numbers, nothing blurred or locked
+  // (Lee, 2026-12-31: buyers read Levels 1-9 as something they bought and couldn't open).
   function levelsHtml(s) {
-    const n = levelCount(s), p = s._path || 's|' + s.id + '|', names = s.levelNames || [], nums = s.levelLabels || [];
-    // One big treasure chest over every blurred level (Lee, 2026-12-28; was a
-    // padlock), his words with his capitalization. All of it is editable.
-    const num = (i) => `<span class="pv-lv-n"${ed(p + 'levelLabels.' + i)}>${rich(s, 'levelLabels.' + i, esc(nums[i] || 'LEVEL ' + (i + 1)))}</span>`;
-    const rows = `<div class="pv-lv-locked">${Array.from({ length: n }, (_, i) => `<div class="pv-lv">${num(i)}<span class="pv-lv-move"${EDIT ? '' : ' aria-hidden="true"'}${ed(p + 'levelNames.' + i, 'Move name')}>${rich(s, 'levelNames.' + i, esc(names[i] || BLUR_MOVES[i % BLUR_MOVES.length]))}</span></div>`).join('')}<div class="pv-lv-lockover">${CHEST_SVG}<div class="pv-lv-locktext"${ed(p + 'lockText', 'Text under the chest')}>${rich(s, 'lockText', s.lockText ? esc(s.lockText) : LOCK_TEXT)}</div></div></div>`;
+    const p = s._path || 's|' + s.id + '|';
     const vid = s.driveFileId ? `<video data-src="${mediaUrl(s.driveFileId)}#t=0.5" controls loop autoplay muted preload="metadata" playsinline></video>` : '';
-    const top = `<div class="pv-lv-top"><div class="pv-lv">${num(n)}</div><div class="pv-lv-name"${ed(p + 'finalName', 'Pinnacle move')}>${rich(s, 'finalName', esc(s.finalName || ''))}</div>${EDIT ? `<div class="pv-lv-video">${tools('levels', s)}${vid}</div>` : vid}</div>`;
-    return `<div class="pv-levels">${s.title || EDIT ? `<div class="pv-label pv-levels-title"${ed(p + 'title', 'The path to…')}>${rich(s, 'title', esc(s.title || ''))}</div>` : ''}${tools('levelcount', s)}${rows}${top}</div>`;
+    return `<div class="pv-pinnacle">${s.why || (EDIT && s._bump) ? `<div class="pv-text pv-pinnacle-why"><div class="pv-words"${ed(p + 'why', 'HOW IT BUILDS YOUR …', true)}>${rich(s, 'why', textInner(s.why || ''))}</div></div>` : ''}<div class="pv-pinnacle-name"${ed(p + 'finalName', 'Pinnacle move')}>${rich(s, 'finalName', esc(s.finalName || ''))}</div>${EDIT ? `<div class="pv-lv-video">${tools('levels', s)}${vid}</div>` : vid}</div>`;
   }
 
   function programStepHtml(s, ctx) {
@@ -559,7 +538,6 @@
     return `<div class="pv-num"><b${p ? ed(p + 'num') : ''}>${rich(o, 'num', esc((o && o.num) || pad2(n)))}</b><small${p ? ed(p + f) : ''}>${rich(o, f, esc((o && o[f]) || label))}</small></div>`;
   }
   const LOCK_SVG = '<svg class="pv-lock-ico" viewBox="0 0 24 24" fill="none"><rect x="5" y="10.5" width="14" height="10" rx="2" stroke="currentColor" stroke-width="1.7"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>';
-  const CHEST_SVG = '<svg class="pv-chest-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round"><path d="M3 11V9.5A4.5 4.5 0 0 1 7.5 5h9A4.5 4.5 0 0 1 21 9.5V11"/><path d="M3 11h18v8.5H3z"/><path d="M6.5 5.1V11M17.5 5.1V11M6.5 11v8.5M17.5 11v8.5"/><rect x="10" y="9.4" width="4" height="4.6" rx=".8" fill="#0b0d10"/><path d="M12 11.3v1"/></svg>';
   const CHAT_SVG = '<svg viewBox="0 0 24 24" fill="none"><path d="M4 5.5h16v10H9l-5 4v-14Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>';
 
   const every = (st) => `${st.waitAmount} ${Number(st.waitAmount) === 1 ? String(st.waitUnit).replace(/s$/, '') : st.waitUnit}`;
@@ -1019,5 +997,5 @@
   }
   function hideFloatingTimer() { const el = document.querySelector('.pv-ftimer'); if (el) el.style.display = 'none'; }
 
-  window.PRAProgram = { cleanRich, textInner, loadFonts, fonts: Object.keys(WEB_FONTS), blurMoves: BLUR_MOVES, levelCount, render, stepHtml, mountTimers, textHtml, fmtCountdown, showFloatingTimer, hideFloatingTimer };
+  window.PRAProgram = { cleanRich, textInner, loadFonts, fonts: Object.keys(WEB_FONTS), render, stepHtml, mountTimers, textHtml, fmtCountdown, showFloatingTimer, hideFloatingTimer };
 })();
