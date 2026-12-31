@@ -24,7 +24,7 @@
   };
   const STYLE_CSS = `
   .pve { position: relative; text-align: left; }
-  .pve-bar { position: sticky; z-index: 30; display: flex; align-items: center; gap: 4px; padding: 6px 8px; border: 1px solid var(--pra-border); border-radius: 12px; background: var(--pra-panel); overflow-x: auto; scrollbar-width: none; }
+  .pve-bar { position: sticky; z-index: 30; width: fit-content; max-width: 100%; margin: 0 auto; box-sizing: border-box; display: flex; align-items: center; gap: 4px; padding: 6px 8px; border: 1px solid var(--pra-border); border-radius: 12px; background: var(--pra-panel); overflow-x: auto; scrollbar-width: none; }
   .pve-bar::-webkit-scrollbar { display: none; }
   .pve-bar > * { flex-shrink: 0; }
   .pve-b { height: 30px; min-width: 30px; padding: 0 8px; border: 1px solid transparent; border-radius: 8px; background: none; color: #fff; font: inherit; font-size: .78rem; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
@@ -38,7 +38,7 @@
   .pve-sep { width: 1px; height: 20px; background: var(--pra-border); margin: 0 4px; }
   .pve-sw { width: 16px; height: 16px; border-radius: 4px; border: 1px solid rgba(255,255,255,.35); }
   .pve-zoom { position: sticky; z-index: 20; width: max-content; margin: 8px 0 0 12px; display: flex; align-items: center; gap: 2px; padding: 3px; border: 1px solid var(--pra-border); border-radius: 10px; background: rgba(12,15,18,.92); }
-  .pve-gap { flex: 1 0 8px !important; }
+  .pve-gap { flex: 0 0 8px !important; }
   /* No window of its own: the page scrolls, the bar stays on top. Sideways only when zoomed in. */
   .pve-view { position: relative; overflow-x: auto; overflow-y: hidden; margin: 8px -20px 0; touch-action: pan-x pan-y; scrollbar-width: none; overflow-anchor: none; }
   .pve-view::-webkit-scrollbar { display: none; }
