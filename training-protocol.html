@@ -12,6 +12,7 @@
 <script src="/chat-app/katas.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
 <script src="/chat-app/program-view.js"></script>
+<script src="/chat-app/protocol-editor.js"></script>
 <style>
   body { margin: 0; }
   /* Capacitor's iOS build runs with ios.scrollEnabled:false (see
@@ -392,6 +393,8 @@
   .tpl-bar-actions .pra-btn { padding: 7px 14px; font-size: .74rem; }
   .tpl-save-status { font-size: .72rem; color: var(--pra-dim); min-height: 1em; }
   .tpl-save-status.err { color: #ff7b7b; }
+  /* The program editor gets the room: your own name, icons and the title (it's in the dropdown) step aside. */
+  .program-edit #clientBadges, .program-edit #protocolTitleInput, .program-edit #clientName { display: none !important; }
   .step-form-field { margin-bottom: 12px; }
   .step-form-field .pra-label { display: block; margin-bottom: 4px; }
   .step-form-field .pra-input, .step-form-field .pra-textarea { width: 100%; box-sizing: border-box; }
@@ -552,6 +555,7 @@
       <div class="pra-h2" id="videoPanelTitle" style="margin-bottom:12px;flex-shrink:0">Choose a Video</div>
       <div class="vp-tabs" id="videoPanelTabs">
         <button type="button" class="vp-tab active" data-tab="library">Library</button>
+        <button type="button" class="vp-tab" data-tab="drive">Google Drive</button>
         <button type="button" class="vp-tab" data-tab="upload">Upload new</button>
         <button type="button" class="vp-tab" data-tab="youtube">YouTube link</button>
       </div>
@@ -559,6 +563,7 @@
         <input class="pra-input" id="videoSearchInput" placeholder="Search video name…" style="margin-bottom:12px;flex-shrink:0"/>
         <div id="videoResults" class="modal-scroll-body"></div>
       </div>
+      <div class="vp-body" data-body="drive" style="display:none"></div>
       <div class="vp-body" data-body="upload" style="display:none">
         <div class="vp-drop" id="vpUploadDrop">Pick a video from this device<div class="pra-muted" style="font-size:.78rem;margin-top:6px">It's saved to Drive and used here.</div></div>
         <div class="pra-muted" id="vpUploadMsg" style="font-size:.82rem;margin-top:10px;min-height:1em"></div>
@@ -897,7 +902,9 @@ let lastAiPrompt = '';
 // sense immediately after an undo, not after doing something new).
 const MAX_HISTORY = 50;
 let undoStack = [], redoStack = [];
+const editingProgramPage = () => viewMode === 'program' && builderMode === 'tpl' && !!editingTemplate && PVEditor.isOpen(editingTemplate.id);
 function snapshotBeforeChange() {
+  if (editingProgramPage()) return PVEditor.snapshot();
   undoStack.push(JSON.parse(JSON.stringify(steps)));
   if (undoStack.length > MAX_HISTORY) undoStack.shift();
   redoStack = [];
@@ -908,6 +915,7 @@ function updateUndoRedoButtons() {
   document.getElementById('redoBtn').disabled = !redoStack.length;
 }
 async function undo() {
+  if (editingProgramPage()) return PVEditor.undo();
   if (!undoStack.length) return;
   redoStack.push(JSON.parse(JSON.stringify(steps)));
   steps = undoStack.pop();
@@ -916,6 +924,7 @@ async function undo() {
   await saveSteps();
 }
 async function redo() {
+  if (editingProgramPage()) return PVEditor.redo();
   if (!redoStack.length) return;
   undoStack.push(JSON.parse(JSON.stringify(steps)));
   steps = redoStack.pop();
@@ -1105,7 +1114,7 @@ function syncProgramBtn() {
   };
 }
 let programSettingsForSteps = null; // CTA link for program steps shown in Flow/Page
-const programPreviewTemplateId = params.get('programTemplate');
+let programPreviewTemplateId = params.get('programTemplate');
 function dayNumberOfStep(s) {
   let cur = s, guard = 0;
   while (cur && guard++ < 1000) {
@@ -1128,6 +1137,9 @@ async function showProgramView(opt = {}) {
   document.getElementById(opt.btnId || (canEdit && !opt.page ? 'lowTicketBtn' : 'programViewBtn')).classList.add('active');
   applyViewModeDisplay();
   const box = document.getElementById('programView');
+  // A coach's Low Ticket page is the visual editor (protocol-editor.js): drawn here
+  // from the draft, never re-fetched while it's open.
+  if (canEdit && !opt.page && !opt.enrolledId && (opt.templateId || programPreviewTemplateId)) return openProgramEditor(box, opt.templateId || programPreviewTemplateId);
   // Re-showing the same program after an edit/delete keeps the current view on screen
   // until the new one is ready, so PRAProgram.render can keep the open blocks and the
   // scroll position. "Loading…" only when there's nothing to keep (Lee, 2026-11-17).
@@ -1177,7 +1189,19 @@ async function showProgramView(opt = {}) {
     chatLabel: me.role === 'trainee' ? 'Questions? Message Lee & Alexis' : 'Open your group chat',
     onUnlock: () => showProgramView(opt),
   });
-  if (canEdit && preview) wireProgramViewEditing(box, pr.templateId);
+}
+
+async function openProgramEditor(box, id) {
+  if (PVEditor.isOpen(id) && editingTemplate?.id === id) { PVEditor.refresh(); PVEditor.layout(); return; }
+  box.innerHTML = '<div class="pra-muted" style="text-align:center;padding:40px 0">Loading…</div>';
+  const [view, ready] = await Promise.all([
+    fetch('/api/chat/protocol-program/template/' + encodeURIComponent(id)).then(r => r.json()).catch(() => ({})),
+    ensureProgramEditState(id),
+  ]);
+  if (programPreviewTemplateId !== id && editingTemplate?.id !== id) return; // another program was picked meanwhile
+  if (!ready || !view.program) { box.innerHTML = `<div class="pra-muted" style="text-align:center;padding:40px 0">${escapeHtml(view.error || 'Could not load this program.')}</div>`; return; }
+  currentProgramTemplateId = id;
+  if (viewMode === 'program') PVEditor.open(box, id, view.program);
 }
 
 function openModal(id) {
@@ -1759,7 +1783,7 @@ function computeLayout(list) {
 // neighbor. That's what makes "the next column over" (e.g. Day 2) land
 // underneath everything nested under the column before it (Day 1) instead
 // of interleaving the two Days' sub-steps.
-function isLeaf(list, step) { return !primaryChildOf(list, step) && !branchChildrenOf(list, step)[0]; }
+function isLeaf(list, step) { return !['day', 'section'].includes(step.type) && !primaryChildOf(list, step) && !branchChildrenOf(list, step)[0]; }
 
 function linearStepOrder(list) {
   const out = [];
@@ -1955,35 +1979,6 @@ async function ensureProgramEditState(templateId) {
   await loadTemplateSteps();
   return builderMode === 'tpl' && editingTemplate?.id === templateId;
 }
-async function wireProgramViewEditing(box, templateId) {
-  if (!(await ensureProgramEditState(templateId))) return;
-  const order = linearStepOrder(steps);
-  const sections = order.filter(s => s.type === 'section');
-  const headFor = (body) => body.dataset.day != null
-    ? steps.find(s => s.type === 'day' && String(s.dayNumber) === String(body.dataset.day))?.id
-    : sections[Number(body.dataset.section)]?.id;
-  box.querySelectorAll('.pv-body').forEach(body => {
-    const head = headFor(body);
-    if (!head) return;
-    body.dataset.head = head;
-    const chain = new Set(chainBelow(head).map(s => s.id));
-    body.querySelectorAll('.pv-step[data-step-id]').forEach(el => {
-      el.classList.add('editable-card');
-      el.dataset.chain = chain.has(el.dataset.stepId) ? '1' : '0';
-      if (chain.has(el.dataset.stepId)) el.insertAdjacentHTML('afterbegin', DRAG_HANDLE_HTML);
-    });
-  });
-  wireProgramHeroEditing(box, templateId);
-  wireBumpEditing(box);
-  box.querySelectorAll('.pv-block').forEach(block => {
-    const body = block.querySelector('.pv-body[data-head]');
-    const head = body && steps.find(s => s.id === body.dataset.head);
-    if (!head) return;
-    block.querySelectorAll('summary [data-edit]').forEach(el => makeTextEditable(el, head, el.dataset.edit, { single: true }));
-  });
-  wireInPlaceEditing(box, '.pv-body[data-head]', '.pv-step', el => el.dataset.head, async () => { await saveSteps(); });
-}
-
 // ── Click-to-edit text ───────────────────────────────────────────────────
 // Click the words and type: the text itself becomes editable right where it
 // is (Enter / clicking away saves, Esc cancels). Popups are only for
@@ -2161,124 +2156,10 @@ function wireTextEditing(card, st) {
     if (label) makeTextEditable(label, st, 'moveLabel', { single: true });
   }
 }
-// The top of the Low Ticket view (kicker, title, goal, "Get the app"):
-// program-level fields, saved onto the program itself.
-function wireProgramHeroEditing(box, templateId) {
-  const rec = editingTemplate?.record || {};
-  const settings = rec.settings || {};
-  const fields = {
-    kicker: { get: () => tplDraft.settings?.kicker ?? settings.kicker ?? 'Powerbatics', patch: v => ({ settings: { kicker: v } }) },
-    displayTitle: { get: () => tplDraft.settings?.displayTitle ?? settings.displayTitle ?? String(rec.name || '').replace(/^Powerbatics\s+/i, ''), patch: v => ({ settings: { displayTitle: v } }) },
-    goal: { get: () => tplDraft.goal ?? rec.goal ?? '', patch: v => ({ goal: v }) },
-    appHeading: { get: () => tplDraft.settings?.appButtons?.heading ?? settings.appButtons?.heading ?? 'Get the app', patch: v => ({ settings: { appButtons: { heading: v } } }) },
-  };
-  box.querySelectorAll('[data-hero]').forEach(el => {
-    const f = fields[el.dataset.hero];
-    if (!f || el.dataset.editOn) return;
-    el.dataset.editOn = el.dataset.hero;
-    el.title = 'Click to edit';
-    if (!el.textContent.trim()) { el.textContent = 'Add a goal line'; el.style.opacity = '.45'; }
-    wireClickToEdit(el, {
-      single: true,
-      before: () => f.get(),
-      onStart: () => { el.style.opacity = ''; },
-      read: (e2) => flatText(e2.innerText),
-      changed: (after, before) => after !== before.trim(),
-      commit: (after) => {
-        const p2 = f.patch(after);
-        if (p2.goal !== undefined) tplDraft.goal = p2.goal;
-        if (p2.settings) {
-          const cur = tplDraft.settings || {};
-          tplDraft.settings = { ...cur, ...p2.settings, ...(p2.settings.appButtons ? { appButtons: { ...(cur.appButtons || {}), ...p2.settings.appButtons } } : {}) };
-        }
-        markTemplateDirty();
-      },
-      refresh: () => showProgramView(lastProgramViewOpt),
-    });
-  });
-}
-// Add-ons, edited right in the Low Ticket view: click a title / intro /
-// move name / how / why to type; Video button and X per move; X on a move's
-// video or picture; "+ Add move". All of it is part of the draft until Save.
+// Add-ons are part of the draft until Save, like everything else in the program.
 function bumpsDraftObj() {
   if (!tplDraft.bumps) tplDraft.bumps = JSON.parse(JSON.stringify(editingTemplate?.record?.bumps || {}));
   return tplDraft.bumps;
-}
-function bumpsChanged() { markTemplateDirty(); if (viewMode === 'program' && lastProgramViewOpt) showProgramView(lastProgramViewOpt); }
-function inlineTextEdit(el, { get, set, single = false, placeholder = '' }) {
-  if (!el || el.dataset.editOn) return;
-  el.dataset.editOn = '1';
-  el.title = 'Click to edit';
-  if (!el.textContent.trim() && placeholder) { el.textContent = placeholder; el.dataset.placeholderOn = '1'; el.style.display = 'block'; }
-  wireClickToEdit(el, {
-    single,
-    before: () => String(get()),
-    read: (e2) => {
-      const t = e2.innerText.replace(/\u00a0/g, ' ').replace(/\r/g, '');
-      return single ? flatText(t) : t.replace(/\n{3,}/g, '\n\n').trim();
-    },
-    changed: (after, before) => after !== before.trim() && !(flatText(after) === flatText(before) && !/\n/.test(after)),
-    commit: (after) => { set(after); markTemplateDirty(); },
-    refresh: () => showProgramView(lastProgramViewOpt),
-  });
-}
-function wireBumpEditing(box) {
-  if (!canEdit || builderMode !== 'tpl') return;
-  box.querySelectorAll('.pv-bump[data-bump]').forEach(block => {
-    const key = block.dataset.bump;
-    const bump = () => bumpsDraftObj()[key] || (bumpsDraftObj()[key] = { moves: [] });
-    const moves = () => { const b = bump(); if (!Array.isArray(b.moves)) b.moves = []; return b.moves; };
-    const field = (f) => ({ get: () => (tplDraft.bumps || editingTemplate?.record?.bumps || {})[key]?.[f] || '', set: v => { bump()[f] = v; } });
-    inlineTextEdit(block.querySelector('[data-bump-field="title"]'), { ...field('title'), single: true });
-    inlineTextEdit(block.querySelector('[data-bump-field="intro"]'), { ...field('intro'), placeholder: 'Add an intro' });
-    block.querySelectorAll('.pv-bump-move[data-mi]').forEach(mv => {
-      const mi = Number(mv.dataset.mi);
-      const cur = () => moves()[mi] || {};
-      const mf = (f) => ({ get: () => cur()[f] || '', set: v => { if (moves()[mi]) moves()[mi][f] = v; } });
-      inlineTextEdit(mv.querySelector('[data-move-field="move"]'), { ...mf('move'), single: true, placeholder: 'Move name' });
-      inlineTextEdit(mv.querySelector('[data-move-field="how"]'), { ...mf('how'), placeholder: 'Add how' });
-      inlineTextEdit(mv.querySelector('[data-move-field="why"]'), { ...mf('why'), placeholder: 'Add why' });
-      // Dose (one line) and Diagnosis (red-X lines, stored with the "✕ " prefix): click to edit,
-      // clearing a line removes it, "+ Add line" adds one. Part of the draft until Save, like the rest.
-      inlineTextEdit(mv.querySelector('[data-move-field="dose"]'), { ...mf('dose'), single: true, placeholder: 'Add dose' });
-      const diag = () => { const m = moves()[mi]; if (!m) return []; if (!Array.isArray(m.diagnosis)) m.diagnosis = []; return m.diagnosis; };
-      mv.querySelectorAll('[data-diag-i]').forEach(li => {
-        const di = Number(li.dataset.diagI);
-        inlineTextEdit(li, { get: () => String(diag()[di] || '').replace(/^\s*✕\s*/, ''), set: v => { const d = diag(); const txt = String(v).replace(/^\s*✕\s*/, '').trim(); if (di >= d.length) return; if (txt) d[di] = '✕ ' + txt; else d.splice(di, 1); }, single: true, placeholder: 'Fault to check' });
-      });
-      const dl = mv.querySelector('[data-diag-list]');
-      if (dl) {
-        dl.insertAdjacentHTML('afterend', '<button type="button" class="pra-btn pra-btn-ghost bump-add-diag" style="padding:2px 10px;font-size:.72rem;margin:2px 0 4px">+ Add line</button>');
-        dl.nextElementSibling.onclick = (e) => { e.preventDefault(); e.stopPropagation(); diag().push('✕ New fault'); bumpsChanged(); };
-      }
-      // The move: Video (add / change) and X (delete the whole move).
-      const tools = document.createElement('div');
-      tools.className = 'inplace-tools';
-      tools.style.top = '12px';
-      tools.innerHTML = `<button type="button" class="inplace-video" title="${mv.querySelector('video') ? 'Change video' : 'Add a video'}">${VIDEO_BTN_SVG}<span>Video</span></button>${X_BTN('Delete this move')}`;
-      tools.querySelector('.inplace-video').onclick = (e) => { e.preventDefault(); e.stopPropagation(); openVideoPanel({ bump: key, mi }); };
-      tools.querySelector('.inplace-x').onclick = (e) => { e.preventDefault(); e.stopPropagation(); moves().splice(mi, 1); bumpsChanged(); };
-      mv.insertAdjacentElement('afterbegin', tools);
-      if (!mv.querySelector('video')) mv.style.paddingTop = '48px';
-      // X on just the video / just the picture.
-      const vid = mv.querySelector('.pv-bump-media:not(.pv-bump-imgwrap)');
-      if (vid) {
-        vid.insertAdjacentHTML('afterbegin', X_BTN('Remove this video'));
-        vid.querySelector('.inplace-x').onclick = (e) => { e.preventDefault(); e.stopPropagation(); const m = moves()[mi]; if (m) { delete m.clip; delete m.driveFileId; } bumpsChanged(); };
-      }
-      // Each picture (handstand picture, anatomy picture) removes only itself.
-      mv.querySelectorAll('.pv-bump-imgwrap[data-img-field]').forEach(img => {
-        const f = img.dataset.imgField;
-        img.insertAdjacentHTML('afterbegin', X_BTN('Remove this picture'));
-        img.querySelector('.inplace-x').onclick = (e) => { e.preventDefault(); e.stopPropagation(); const m = moves()[mi]; if (m) delete m[f]; bumpsChanged(); };
-      });
-    });
-    const body = block.querySelector('.pv-body');
-    if (body) {
-      body.insertAdjacentHTML('beforeend', '<button type="button" class="pra-btn pra-btn-ghost bump-add-move">+ Add move</button>');
-      body.querySelector('.bump-add-move').onclick = (e) => { e.preventDefault(); e.stopPropagation(); moves().push({ move: 'New move', clip: '', how: '', why: '' }); bumpsChanged(); };
-    }
-  });
 }
 // Image steps: a popup to upload the replacement picture.
 let imagePanelTarget = null;
@@ -2441,6 +2322,7 @@ function applyViewModeDisplay() {
   document.getElementById('pageDaySelectRow').style.display =
     (hasSteps && viewMode === 'page' && document.getElementById('pageDaySelect').options.length > 1) ? 'flex' : 'none';
   document.getElementById('autoplayRow').style.display = 'none';
+  document.body.classList.toggle('program-edit', viewMode === 'program' && builderMode === 'tpl');
   // The floating 60-second timer on every training view, not just programs (Lee, 2026-12-22).
   if (viewMode !== 'program' && window.PRAProgram && PRAProgram.showFloatingTimer) {
     if (viewMode === 'katas' || viewMode === 'warmup' || hasSteps) PRAProgram.showFloatingTimer(); else PRAProgram.hideFloatingTimer();
@@ -2776,11 +2658,11 @@ async function openStudentPicker(view) {
   input.focus();
 }
 // ── Sticky picks (Lee, 2026-11-24) ──
-// The student and the low-ticket program you last picked stay picked as you
+// The student you last picked stays picked as you
 // move between tabs: Student Flow / Student Page / Student Katas all open that
 // same student, and Low Ticket reopens that same program. Tapping the tab
 // you're already on opens the picker to switch. Per device.
-const PICK_STUDENT = 'pra-tp-student', PICK_PROGRAM = 'pra-tp-program';
+const PICK_STUDENT = 'pra-tp-student';
 function rememberPick(key, id) { try { if (id) localStorage.setItem(key, id); } catch {} }
 function rememberedPick(key) { try { return localStorage.getItem(key) || ''; } catch { return ''; } }
 function studentUrl(id, view) { return 'training-protocol.html?userId=' + encodeURIComponent(id) + '&view=' + view; }
@@ -2788,23 +2670,45 @@ function openPickedStudent(view) {
   const s = rememberedPick(PICK_STUDENT);
   if (s && s !== me.id) location.href = studentUrl(s, view); else openStudentPicker(view);
 }
+// The Low Ticket tab is a dropdown like the one buyers have (Lee, 2026-12-31): it
+// reads the program bought most recently (by this student on their page, by anyone
+// on yours), or the one that's open, and lists them all.
+let lowTicketPrograms = [];
+async function loadLowTicketPrograms() {
+  const d = await fetch('/api/chat/protocol-templates').then(r => r.ok ? r.json() : {}).catch(() => ({}));
+  lowTicketPrograms = (d.templates || []).filter(t => t.isProgram && t.kind === 'program')
+    .sort((a, b) => String(b.lastOrderedAt || '').localeCompare(String(a.lastOrderedAt || '')));
+  syncLowTicketBtn();
+}
+function currentLowTicket() {
+  const theirs = targetUserId !== me.id && enrolledPrograms[0] && enrolledPrograms[0].templateId;
+  return lowTicketPrograms.find(t => t.id === programPreviewTemplateId) || lowTicketPrograms.find(t => t.id === theirs) || lowTicketPrograms[0] || null;
+}
+function syncLowTicketBtn() {
+  const b = document.getElementById('lowTicketBtn'), cur = currentLowTicket();
+  if (!cur) return;
+  b.title = 'Low-ticket programs';
+  b.innerHTML = escapeHtml(programLabel(cur.name)) + '<svg class="pv-caret" viewBox="0 0 12 12" fill="none"><path d="M2.5 4.5L6 8l3.5-3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+}
 async function openLowTicket() {
-  // Coaches/admins: always the editing screen for the program they last
-  // picked (Handstand Protocol until they pick another).
-  if (canEdit) {
-    if (programPreviewTemplateId && targetUserId === me.id) { await showProgramView(); return; }
-    let id = rememberedPick(PICK_PROGRAM);
-    if (!id) {
-      const d = await fetch('/api/chat/protocol-templates').then(r => r.ok ? r.json() : { templates: [] }).catch(() => ({ templates: [] }));
-      const t = (d.templates || []).filter(x => x.isProgram).find(x => /handstand/i.test(x.name || '')) || (d.templates || []).find(x => x.isProgram);
-      if (!t) { alert('No low-ticket program is set up yet.'); return; }
-      id = t.id;
-    }
-    location.href = 'training-protocol.html?userId=' + encodeURIComponent(me.id) + '&programTemplate=' + encodeURIComponent(id);
-    return;
+  if (!lowTicketPrograms.length) await loadLowTicketPrograms();
+  if (!lowTicketPrograms.length) { alert('No low-ticket program is set up yet.'); return; }
+  const cur = currentLowTicket(), b = document.getElementById('lowTicketBtn');
+  if (lowTicketPrograms.length < 2 || !window.PRAMenu) { pickLowTicket(cur.id); return; }
+  PRAMenu.open(b, { items: lowTicketPrograms.map(t => ({ value: t.id, label: programLabel(t.name), selected: t.id === cur.id })), onPick: it => pickLowTicket(it.value) });
+}
+async function pickLowTicket(id) {
+  const href = 'training-protocol.html?userId=' + encodeURIComponent(me.id) + '&programTemplate=' + encodeURIComponent(id);
+  if (targetUserId !== me.id) { location.href = href; return; }
+  if (builderMode === 'tpl' && tplDirty && editingTemplate?.id !== id) {
+    if (confirm('Save your program changes before leaving? (Cancel throws them away.)')) { if (!(await publishTemplateDraft())) return; }
+    tplDirty = false; tplDraft = { settings: null, goal: undefined };
+    document.getElementById('tplSaveBtn').disabled = true; setTplStatus('');
   }
-  // A trainee's own program view is right here.
-  if (programPreviewTemplateId || enrolledPrograms.length) { await showProgramView(); return; }
+  programPreviewTemplateId = id;
+  history.replaceState(null, '', href);
+  syncLowTicketBtn();
+  await showProgramView();
 }
 function setupViewModeToggle() {
   const ownKatas = !canEdit || targetUserId === me.id;
@@ -2823,7 +2727,6 @@ function setupViewModeToggle() {
   if (canEdit) {
     // This page's student / program becomes the sticky pick (see openPickedStudent).
     if (targetUserId !== me.id) rememberPick(PICK_STUDENT, targetUserId);
-    if (programPreviewTemplateId) rememberPick(PICK_PROGRAM, programPreviewTemplateId);
     // Your Katas from a student's page goes back to your own katas.
     if (targetUserId !== me.id) document.getElementById('katasViewBtn').onclick = () => { location.href = 'training-protocol.html?userId=' + encodeURIComponent(me.id) + '&view=katas'; };
     document.getElementById('pickStudentFlowBtn').onclick = () => openPickedStudent('flow');
@@ -2831,6 +2734,7 @@ function setupViewModeToggle() {
     // On your own page, Student Katas opens the picked student's katas too.
     if (targetUserId === me.id) document.getElementById('studentKatasBtn').onclick = () => openPickedStudent('katas');
     document.getElementById('lowTicketBtn').onclick = () => openLowTicket();
+    loadLowTicketPrograms();
     // Tapping the Student tab you're already on = switch student.
     document.getElementById('viewModeToggle').addEventListener('click', (e) => {
       const b = e.target.closest('button');
@@ -2912,6 +2816,8 @@ document.getElementById('defaultProtocolToggle').addEventListener('change', asyn
 
 function render() {
   restoreInlineEditors(); // an editor open inside a card goes home before the cards are rebuilt
+  // The program editor draws itself; building the hidden Flow and Page views too was the lag.
+  if (viewMode === 'program' && builderMode === 'tpl') { document.getElementById('viewModeToggle').style.display = ''; applyViewModeDisplay(); return; }
   const emptyHint = document.getElementById('emptyHint');
   const firstBtn = document.getElementById('addFirstStepBtn');
   firstBtn.style.display = canEdit ? '' : 'none';
@@ -4284,6 +4190,7 @@ function wireModals() {
     const r = await fetch('/api/chat/training-protocol/upload-image', { method: 'POST', body: fd });
     const d = await r.json();
     if (!r.ok) { msg.textContent = d.error || 'Upload failed.'; return; }
+    if (imagePanelTarget && imagePanelTarget.apply) { const t = imagePanelTarget; imagePanelTarget = null; closeModal('imageModal'); t.apply(d.driveFileId); return; }
     if (imagePanelTarget) {
       const s = steps.find(x => x.id === imagePanelTarget);
       imagePanelTarget = null;
@@ -4355,12 +4262,13 @@ let videoSentinelObserver = null;
 // YouTube link (that step becomes a YouTube step).
 const VIDEO_BTN_SVG = '<svg viewBox="0 0 24 24" fill="none"><rect x="3" y="6" width="13" height="12" rx="2" stroke="currentColor" stroke-width="1.7"/><path d="M16 10.5l5-3v9l-5-3" stroke="#009bff" stroke-width="1.7" stroke-linejoin="round"/></svg>';
 let videoPanelTarget = null; // step id being changed, or null = add a new step
-function openVideoPanel(targetStepId, tab = 'library') {
+function openVideoPanel(targetStepId, tab) {
+  if (!tab) { try { tab = localStorage.getItem('pra-video-tab') === 'drive' ? 'drive' : 'library'; } catch { tab = 'library'; } }
   videoPanelTarget = targetStepId || null;
   document.getElementById('videoPanelTitle').textContent = targetStepId ? 'Change Video' : 'Add a Video';
   // Add-on moves play library / uploaded clips only.
   const ytTab = document.querySelector('#videoPanelTabs .vp-tab[data-tab="youtube"]');
-  if (ytTab) ytTab.style.display = targetStepId && typeof targetStepId === 'object' ? 'none' : '';
+  if (ytTab) ytTab.style.display = targetStepId && targetStepId.noYoutube ? 'none' : '';
   ['vpUploadMsg', 'vpYoutubeMsg'].forEach(id => { document.getElementById(id).textContent = ''; });
   document.getElementById('vpYoutubeInput').value = '';
   document.getElementById('videoSearchInput').value = '';
@@ -4373,6 +4281,8 @@ function openVideoPanel(targetStepId, tab = 'library') {
 function showVideoPanelTab(tab) {
   document.querySelectorAll('#videoPanelTabs .vp-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
   document.querySelectorAll('#videoModal .vp-body').forEach(b => { b.style.display = b.dataset.body === tab ? 'flex' : 'none'; });
+  if (tab === 'library' || tab === 'drive') { try { localStorage.setItem('pra-video-tab', tab); } catch {} }
+  if (tab === 'drive') PVEditor.showDrive();
 }
 function extractDriveId(v) {
   const t = String(v || '').trim();
@@ -4389,15 +4299,7 @@ async function applyVideoChoice(choice) {
   closeModal('videoModal');
   const targetId = videoPanelTarget;
   videoPanelTarget = null;
-  if (targetId && typeof targetId === 'object' && targetId.bump) {
-    if (!choice.driveFileId) return;
-    const b = bumpsDraftObj()[targetId.bump];
-    const m = b && Array.isArray(b.moves) ? b.moves[targetId.mi] : null;
-    if (!m) return;
-    if ('driveFileId' in m && !('clip' in m)) m.driveFileId = choice.driveFileId; else { m.clip = choice.driveFileId; delete m.driveFileId; }
-    bumpsChanged();
-    return;
-  }
+  if (targetId && targetId.apply) { targetId.apply(choice); return; }
   if (!targetId) {
     if (choice.youtubeId) { await commitNewStep({ type: 'youtube', youtubeId: choice.youtubeId, title: choice.title || '' }); return; }
     const step = await commitNewStep({ type: 'video', driveFileId: choice.driveFileId, name: choice.name || 'Video' });
@@ -4558,7 +4460,7 @@ async function submitNewTemplate() {
 // in place. Steps keep their own ids; every change is a PATCH of the
 // template's steps; the shared Flow Builder draft (__builder__) is never
 // read or written here, so its auto-apply setting doesn't come into it.
-const STEP_TYPE_LABELS = { section: 'Section', day: 'Day', video: 'Video', image: 'Image', text: 'Text', timer: 'Timer', cta: 'Button (CTA)', youtube: 'YouTube', placeholder: 'Empty slot' };
+const STEP_TYPE_LABELS = { section: 'Section', day: 'Day', group: 'Accordion', levels: 'Levels', video: 'Video', image: 'Image', text: 'Text', timer: 'Timer', cta: 'Button (CTA)', youtube: 'YouTube', placeholder: 'Empty slot' };
 let tplSaveChain = Promise.resolve();
 function setTplStatus(text, isError) {
   const el = document.getElementById('tplSaveStatus');
@@ -4606,8 +4508,9 @@ async function loadTemplateSteps() {
 // live in `steps`; the top-of-view texts in tplDraft.
 let tplDirty = false;
 let tplDraft = { settings: null, goal: undefined };
+let tplRev = 0; // counts changes, so typing during a save isn't taken for saved
 function markTemplateDirty() {
-  tplDirty = true;
+  tplDirty = true; tplRev++;
   const b = document.getElementById('tplSaveBtn'); if (b) b.disabled = false;
   setTplStatus('Unsaved changes');
 }
@@ -4621,7 +4524,7 @@ function saveTemplateSteps() {
 async function publishTemplateDraft() {
   const id = editingTemplate?.id;
   if (!id || !tplDirty) return true;
-  const body = { steps };
+  const body = { steps, baseUpdatedAt: editingTemplate.record?.updatedAt || null }, rev = tplRev;
   if (tplDraft.bumps) {
     // A move left without a name gets dropped if it's empty, else it's an error.
     for (const [k, b] of Object.entries(tplDraft.bumps)) {
@@ -4638,12 +4541,13 @@ async function publishTemplateDraft() {
   const r = await fetch('/api/chat/protocol-templates/' + encodeURIComponent(id), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null);
   const d = r ? await r.json().catch(() => ({})) : {};
   if (!r || !r.ok) { setTplStatus(`Not saved: ${d.error || 'connection problem'}`, true); return false; }
+  if (editingTemplate?.record) editingTemplate.record.updatedAt = d.updatedAt;
+  if (rev !== tplRev) { setTplStatus('Unsaved changes'); return true; } // typed on while it saved
   tplDirty = false; tplDraft = { settings: null, goal: undefined };
   const b = document.getElementById('tplSaveBtn'); if (b) b.disabled = true;
   const fresh = await fetch('/api/chat/protocol-templates/' + encodeURIComponent(id)).then(x => x.json()).catch(() => ({}));
   if (fresh.template && editingTemplate?.id === id) editingTemplate.record = fresh.template;
-  setTplStatus('Saved ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }));
-  if (viewMode === 'program' && lastProgramViewOpt) showProgramView(lastProgramViewOpt);
+  if (!tplDirty) setTplStatus('Saved ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }));
   return true;
 }
 window.addEventListener('beforeunload', (e) => { if (tplDirty) { e.preventDefault(); e.returnValue = ''; } });
@@ -4811,6 +4715,7 @@ function openStepEditor(step, newFields) {
       if (!changed) return;
       snapshotBeforeChange();
       Object.assign(live, changes);
+      if (live.rich) Object.keys(changes).forEach(k => { delete live.rich[k]; }); // new words: their old styling goes
       render();
       await saveSteps();
     } else {

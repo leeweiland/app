@@ -5291,6 +5291,8 @@ async function getAllDescendantFolderIds(rootId, accessToken) {
   return all;
 }
 
+const driveFolderCache = new Map(); // folder id -> { id, name, parent, at } (drive-browse)
+
 // Cache of the training-protocol video library's full file list (id+name),
 // keyed by folder id — same 5-minute-TTL idea as folderTreeCache above, so
 // an AI-generate call doesn't re-walk + re-list a potentially large Drive
@@ -5670,6 +5672,12 @@ function sanitizeProgramSettings(input, current) {
   if (input.dayLabel !== undefined) next.dayLabel = String(input.dayLabel).slice(0, 20);
   if (input.dayOrder !== undefined) next.dayOrder = input.dayOrder === "asc" ? "asc" : "";
   if (input.openPanel !== undefined) next.openPanel = !!input.openPanel;
+  // Words that belong to the whole program ("Add-ons", "Interval Timer"...) and the
+  // styled versions of the top texts, from the visual editor (protocol-editor.js).
+  for (const [k, max] of [["labels", 600], ["rich", 20000]]) {
+    if (input[k] === undefined || !input[k] || typeof input[k] !== "object" || Array.isArray(input[k])) continue;
+    next[k] = Object.fromEntries(Object.entries(input[k]).filter(([n, v]) => /^[\w.]{1,60}$/.test(n) && typeof v === "string" && v).slice(0, 80).map(([n, v]) => [n, v.slice(0, max)]));
+  }
   if (input.bumpWhyLabel !== undefined) next.bumpWhyLabel = String(input.bumpWhyLabel).slice(0, 60);
   // Saved protocols (2026-11-30): a public, no-login page on the CRM at
   // {CRM}/p/<publicSlug> mirrors this template (bridge ?slug=, below). Empty = no page.
@@ -5727,7 +5735,7 @@ function linearProtocolSteps(list) {
   list.forEach(s => { const k = s.parentId || null; if (!kids.has(k)) kids.set(k, []); kids.get(k).push(s); });
   const primary = n => (kids.get(n.id) || []).find(k => !k.isBranchRoot) || null;
   const below = n => (kids.get(n.id) || []).find(k => k.isBranchRoot) || null;
-  const isLeaf = n => !primary(n) && !below(n);
+  const isLeaf = n => !["day", "section"].includes(n.type) && !primary(n) && !below(n);
   const out = [], seen = new Set();
   const visit = (n) => {
     if (seen.has(n.id)) return;
@@ -5749,8 +5757,8 @@ function buildProgramView(template, enr, { staffView, ownedBumps, now = Date.now
   let cur = null;
   for (const s of order) {
     // A bonus day (day step with bonus: true, e.g. the Jump Start's Foundation Kata) is open from the start and isn't part of the drip.
-    if (s.type === "day") { cur = { id: s.id, dayNumber: Number(s.dayNumber) || days.length + 1, title: s.title || "", category: s.category || "", timer: s.timer || null, ...(s.bonus ? { bonus: true, chip: s.chip || "BONUS" } : {}), steps: [] }; days.push(cur); continue; }
-    if (s.type === "section") { cur = { id: s.id, title: s.title || s.content || "", chip: s.chip || "", steps: [] }; sections.push(cur); continue; }
+    if (s.type === "day") { cur = { id: s.id, dayNumber: Number(s.dayNumber) || days.length + 1, title: s.title || "", category: s.category || "", timer: s.timer || null, ...(s.num ? { num: s.num } : {}), ...(s.numLabel ? { numLabel: s.numLabel } : {}), ...(s.rich ? { rich: s.rich } : {}), ...(s.bonus ? { bonus: true, chip: s.chip || "BONUS" } : {}), steps: [] }; days.push(cur); continue; }
+    if (s.type === "section") { cur = { id: s.id, title: s.title || s.content || "", chip: s.chip || "", ...(s.num ? { num: s.num } : {}), ...(s.numLabel ? { numLabel: s.numLabel } : {}), ...(s.rich ? { rich: s.rich } : {}), steps: [] }; sections.push(cur); continue; }
     if (!cur) { cur = { title: "", steps: [] }; sections.push(cur); }
     cur.steps.push(s);
   }
@@ -5767,12 +5775,12 @@ function buildProgramView(template, enr, { staffView, ownedBumps, now = Date.now
     visibleDays = days.filter(d => d.unlocked);
     // The next day shows as a locked card (title + countdown, no content);
     // anything after it isn't sent at all.
-    if (firstLocked) visibleDays.push({ id: firstLocked.id, dayNumber: firstLocked.dayNumber, title: firstLocked.title, category: firstLocked.category, unlocked: false, unlocksAt: firstLocked.unlocksAt, steps: [] });
+    if (firstLocked) visibleDays.push({ id: firstLocked.id, dayNumber: firstLocked.dayNumber, title: firstLocked.title, category: firstLocked.category, ...(firstLocked.rich ? { rich: firstLocked.rich } : {}), unlocked: false, unlocksAt: firstLocked.unlocksAt, steps: [] });
   }
   const owned = new Set(ownedBumps || []);
   const bumps = Object.entries(template.bumps || {})
     .filter(([key]) => staffView || owned.has(key))
-    .map(([key, b]) => ({ key, title: b.title || key, intro: b.intro || "", moves: b.moves || [], ...(b.levels ? { levels: b.levels } : {}), ...(b.cta ? { cta: b.cta } : {}), owned: owned.has(key) }));
+    .map(([key, b]) => ({ key, title: b.title || key, intro: b.intro || "", moves: b.moves || [], ...(b.levels ? { levels: b.levels } : {}), ...(b.cta ? { cta: b.cta } : {}), ...(b.rich ? { rich: b.rich } : {}), owned: owned.has(key) }));
   return {
     templateId: template.id, name: template.name, goal: template.goal || "",
     startedAt: enr?.startedAt || null, settings, staffView: !!staffView,
@@ -10551,7 +10559,7 @@ export async function handleChatRequest(req, res, url) {
       return sendJson(res, 200, { url: base }); // the page asks for their email and sends their link
     }
 
-    const TRAINING_PROTOCOL_RESERVED_SUBPATHS = ["upload-image", "upload-video", "search-videos", "video-folders", "label-video", "ai-generate", "apply", "default-protocol", "video-error"];
+    const TRAINING_PROTOCOL_RESERVED_SUBPATHS = ["upload-image", "upload-video", "search-videos", "drive-browse", "video-folders", "label-video", "ai-generate", "apply", "default-protocol", "video-error"];
     const protocolMatch = p.match(/^\/api\/chat\/training-protocol\/([^/]+)$/);
     if (protocolMatch && !TRAINING_PROTOCOL_RESERVED_SUBPATHS.includes(protocolMatch[1])) {
       const targetUserId = protocolMatch[1];
@@ -10888,6 +10896,76 @@ export async function handleChatRequest(req, res, url) {
         );
         const d = await r.json();
         return sendJson(res, 200, { files: d.files || [], nextPageToken: d.nextPageToken || null });
+      } catch (e) {
+        return sendJson(res, 500, { error: e.message });
+      }
+    }
+
+    // Google Drive as it is: folders and the videos in them (?folder=), or a
+    // search over both names (?q=). Admins browse the whole Drive; coaches the
+    // video library folders. (Lee, 2026-12-31)
+    if (p === "/api/chat/training-protocol/drive-browse" && req.method === "GET") {
+      if (!isStaff(user)) return sendJson(res, 403, { error: "Coaches only" });
+      try {
+        const accessToken = await getDriveAccessToken();
+        const roots = videoLibraryFolderIds(), all = isAdmin(user);
+        const allowed = all ? null : new Set((await Promise.all(roots.map(id => getAllDescendantFolderIds(id, accessToken)))).flat());
+        const drive = async (path) => {
+          const r = await fetch("https://www.googleapis.com/drive/v3/" + path, { headers: { Authorization: `Bearer ${accessToken}` } });
+          const d = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(d.error?.message || "Google Drive " + r.status);
+          return d;
+        };
+        const FOLDER = "application/vnd.google-apps.folder", LIVE = "&supportsAllDrives=true&includeItemsFromAllDrives=true";
+        const folderInfo = async (id) => { // { id, name, parent }, cached: folder names hardly change
+          const c = driveFolderCache.get(id);
+          if (c && c.at > Date.now() - 10 * 60 * 1000) return c;
+          const d = await drive(`files/${encodeURIComponent(id)}?fields=id,name,parents&supportsAllDrives=true`).catch(() => ({ id, name: "", parents: [] }));
+          const info = { id, name: d.name || "", parent: (d.parents || [])[0] || null, at: Date.now() };
+          driveFolderCache.set(id, info);
+          return info;
+        };
+        const pathOf = async (id) => {
+          const out = [];
+          for (let cur = id, i = 0; cur && i < 12; i++) { const f = await folderInfo(cur); if (f.name) out.unshift({ id: f.id, name: f.name }); if (allowed && roots.includes(cur)) break; cur = f.parent; }
+          return out;
+        };
+        const list = (q, fields, size, order, token) => drive(`files?q=${encodeURIComponent(q)}&fields=${encodeURIComponent("nextPageToken,files(" + fields + ")")}&pageSize=${size}${order ? "&orderBy=" + order : ""}${LIVE}${token ? "&pageToken=" + encodeURIComponent(token) : ""}`);
+        const esc = (t) => t.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+        const q = (url.searchParams.get("q") || "").trim().slice(0, 120), token = url.searchParams.get("pageToken") || "";
+        const folder = (url.searchParams.get("folder") || "").trim();
+        if (folder && !/^[\w-]{3,80}$/.test(folder)) return sendJson(res, 400, { error: "Bad folder" });
+        if (folder && allowed && !allowed.has(folder)) return sendJson(res, 403, { error: "Not one of the video library folders" });
+        const seen = new Set();
+        const pub = (files) => (files || []).filter(f => !seen.has(f.id) && seen.add(f.id)).map(f => ({ id: f.id, name: f.name }));
+        if (q) {
+          const words = q.split(/\s+/).map(w => `name contains '${esc(w)}'`).join(" and ");
+          const [fo, vi] = await Promise.all([
+            token ? { files: [] } : list(`${words} and mimeType = '${FOLDER}' and trashed = false`, "id,name,parents", 60),
+            list(`${words} and mimeType contains 'video/' and trashed = false`, "id,name,parents", 30, "", token),
+          ]);
+          const inside = (f) => !allowed || allowed.has(f.id) || (f.parents || []).some(x => allowed.has(x));
+          const withPath = (files) => Promise.all((files || []).filter(inside).map(async f => ({ id: f.id, name: f.name, path: (f.parents || [])[0] ? (await pathOf(f.parents[0])).map(x => x.name).join(" / ") : "" })));
+          const [folders, files] = await Promise.all([withPath(fo.files), withPath(vi.files)]);
+          return sendJson(res, 200, { path: [], folders, files, nextPageToken: vi.nextPageToken || null });
+        }
+        if (!folder) {
+          const lib = (await Promise.all(roots.map(folderInfo))).filter(f => f.name).map(f => ({ id: f.id, name: f.name, library: true }));
+          lib.forEach(f => seen.add(f.id));
+          if (!all) return sendJson(res, 200, { path: [], folders: lib, files: [], nextPageToken: null });
+          const [mine, shared, vids] = await Promise.all([
+            list(`'root' in parents and mimeType = '${FOLDER}' and trashed = false`, "id,name", 500, "name_natural"),
+            list(`sharedWithMe and mimeType = '${FOLDER}' and trashed = false`, "id,name", 200, "name_natural"),
+            list("'root' in parents and mimeType contains 'video/' and trashed = false", "id,name", 60, "name_natural", token),
+          ]);
+          return sendJson(res, 200, { path: [], folders: [...lib, ...pub(mine.files), ...pub(shared.files).map(f => ({ ...f, shared: true }))], files: pub(vids.files), nextPageToken: vids.nextPageToken || null });
+        }
+        const [path, fo, vi] = await Promise.all([
+          pathOf(folder),
+          token ? { files: [] } : list(`'${folder}' in parents and mimeType = '${FOLDER}' and trashed = false`, "id,name", 1000, "name_natural"),
+          list(`'${folder}' in parents and mimeType contains 'video/' and trashed = false`, "id,name", 60, "name_natural", token),
+        ]);
+        return sendJson(res, 200, { path, folders: pub(fo.files), files: pub(vi.files), nextPageToken: vi.nextPageToken || null });
       } catch (e) {
         return sendJson(res, 500, { error: e.message });
       }
@@ -11311,8 +11389,16 @@ export async function handleChatRequest(req, res, url) {
       if (!wantStudent && templates.some(t => t.kind === "program")) {
         for (const pr of crmProductNames()) { const pt = PRODUCTS[pr.sku] && findProductTemplate(templates, pr.sku); if (pt && pr.name) productNames.set(pt.id, pr.name); }
       }
+      // The Low Ticket tab opens on the program bought most recently, like a buyer's own app.
+      const lastOrdered = {};
+      if (!wantStudent && templates.some(t => t.kind === "program")) {
+        for (const rec of Object.values(readJson(TRAINING_PROTOCOLS_FILE, {}))) for (const e of (rec && rec.programs) || []) {
+          const at = String(e.orderedAt || e.assignedAt || e.startedAt || ""), id = e.templateId || findProgramTemplate(templates, e)?.id;
+          if (id && at > (lastOrdered[id] || "")) lastOrdered[id] = at;
+        }
+      }
       const list = templates
-        .map(t => ({ id: t.id, name: t.name, createdAt: t.createdAt, updatedAt: t.updatedAt || null, stepCount: t.steps.length,
+        .map(t => ({ id: t.id, name: t.name, ...(lastOrdered[t.id] ? { lastOrderedAt: lastOrdered[t.id] } : {}), createdAt: t.createdAt, updatedAt: t.updatedAt || null, stepCount: t.steps.length,
           ...(productNames.has(t.id) ? { productName: productNames.get(t.id) } : {}),
           ...(t.kind ? { kind: t.kind } : {}),
           // Program templates (drip settings live on the template itself).
@@ -11381,12 +11467,17 @@ export async function handleChatRequest(req, res, url) {
       // ...and `bumps` / `goal`: a program template's add-ons and goal line
       // (the Flow Builder's program editor). Every other field on the record
       // (kind, settings, builtAt, anything unknown) is left exactly as it is.
-      const { name, steps, settings, bumps, goal } = await readJsonBody(req);
+      const { name, steps, settings, bumps, goal, baseUpdatedAt } = await readJsonBody(req);
       if (name === undefined && !(Array.isArray(steps) && steps.length) && settings === undefined && bumps === undefined && goal === undefined) return sendJson(res, 400, { error: "Name, steps, settings, bumps or goal required" });
       if (name !== undefined && !String(name || "").trim()) return sendJson(res, 400, { error: "Name is required" });
       const templates = readJson(PROTOCOL_TEMPLATES_FILE, []);
       const template = templates.find(t => t.id === protocolTemplateMatch[1]);
       if (!template) return sendJson(res, 404, { error: "Template not found" });
+      // A program edited somewhere else since this page opened it: refuse, so an old
+      // tab can't put back the old version (Lee, 2026-12-31).
+      if (template.kind === "program" && Array.isArray(steps) && (baseUpdatedAt || null) !== (template.updatedAt || null)) {
+        return sendJson(res, 409, { error: "This program was changed somewhere else since you opened it. Reload the page to get the newest version." });
+      }
       // A program's step ids are what enrolled users and install_template.mjs
       // key on -- refuse a save that would lose or duplicate one.
       if (template.kind === "program" && Array.isArray(steps) && steps.length) {
@@ -11405,7 +11496,7 @@ export async function handleChatRequest(req, res, url) {
       if (name !== undefined) template.name = name.trim();
       if (Array.isArray(steps) && steps.length) { template.steps = steps; template.updatedAt = new Date().toISOString(); }
       if (bumps !== undefined) { template.bumps = bumps; template.updatedAt = new Date().toISOString(); }
-      if (goal !== undefined) { template.goal = goal.trim().slice(0, 300); template.updatedAt = new Date().toISOString(); }
+      if (goal !== undefined) { template.goal = goal.trim().slice(0, 3000); template.updatedAt = new Date().toISOString(); }
       if (settings !== undefined) {
         let nextSettings;
         try { nextSettings = sanitizeProgramSettings(settings, template.settings); }
@@ -11420,7 +11511,7 @@ export async function handleChatRequest(req, res, url) {
         template.settingsUpdatedBy = user.id;
       }
       writeJson(PROTOCOL_TEMPLATES_FILE, templates);
-      return sendJson(res, 200, { ok: true, ...(settings !== undefined ? { settings: programSettings(template) } : {}) });
+      return sendJson(res, 200, { ok: true, updatedAt: template.updatedAt || null, ...(settings !== undefined ? { settings: programSettings(template) } : {}) });
     }
 
     // ─── Push subscribe ────────────────────────────────────────────────

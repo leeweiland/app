@@ -278,7 +278,7 @@ function linearProtocolSteps(list) {
   list.forEach(s => { const k = s.parentId || null; if (!kids.has(k)) kids.set(k, []); kids.get(k).push(s); });
   const primary = n => (kids.get(n.id) || []).find(k => !k.isBranchRoot) || null;
   const below = n => (kids.get(n.id) || []).find(k => k.isBranchRoot) || null;
-  const isLeaf = n => !primary(n) && !below(n);
+  const isLeaf = n => !["day", "section"].includes(n.type) && !primary(n) && !below(n);
   const out = [], seen = new Set();
   const visit = (n) => {
     if (seen.has(n.id)) return;
@@ -1457,7 +1457,7 @@ function itemLabel(s) {
       // 4. Save.
       const settings = { ...S.settings, waitAmount: Number(S.settings.waitAmount), ctaUrl: String(S.settings.ctaUrl || '').trim(), appButtons: { ...S.settings.appButtons } };
       if (settings.publicSlug !== undefined) settings.publicSlug = String(settings.publicSlug || '').trim().toLowerCase();
-      const body = { name: S.name.trim(), goal: S.goal.trim(), settings, bumps: listToBumps(S.bumps), steps: built.steps };
+      const body = { name: S.name.trim(), goal: S.goal.trim(), settings, bumps: listToBumps(S.bumps), steps: built.steps, baseUpdatedAt: cur.data.template.updatedAt || null };
       const r = await api('/api/chat/protocol-templates/' + encodeURIComponent(S.id), { method: 'PATCH', body: JSON.stringify(body) });
       if (!r.ok) throw new Error(r.data.error || 'Save failed (server error ' + r.status + ').');
       // 5. Refresh the stamp + record from what's actually stored now.

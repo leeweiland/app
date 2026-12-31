@@ -20,6 +20,59 @@
     js.src = self.replace(/program-view\.js.*$/, 'pra-player.js');
     document.head.appendChild(js);
   }
+  // ── Lettering made in the coach's visual editor (protocol-editor.js) ──
+  // Every text is a plain field plus, once styled, obj.rich[field]: the same
+  // words as HTML (fonts, colors, sizes). Cleaned here on every render.
+  const RICH_TAGS = new Set(['SPAN', 'P', 'DIV', 'BR', 'UL', 'LI', 'B', 'STRONG', 'I', 'EM', 'U', 'S', 'A']);
+  const RICH_STYLES = ['color', 'background-color', 'font-family', 'font-size', 'font-weight', 'font-style', 'text-decoration-line', 'text-align', 'line-height', 'letter-spacing', 'text-transform'];
+  const WEB_FONTS = { 'Aldrich': 'Aldrich', 'Poppins': 'Poppins:wght@400;700;800', 'Montserrat': 'Montserrat:wght@400;700;800', 'Oswald': 'Oswald:wght@400;700', 'Bebas Neue': 'Bebas+Neue', 'Anton': 'Anton', 'Inter': 'Inter:wght@400;700;800', 'Playfair Display': 'Playfair+Display:wght@400;700', 'Cinzel': 'Cinzel:wght@400;700', 'Caveat': 'Caveat:wght@400;700', 'Permanent Marker': 'Permanent+Marker', 'Great Vibes': 'Great+Vibes' };
+  function loadFonts(names) {
+    names.forEach(n => {
+      const id = 'pv-font-' + n.replace(/\W/g, '');
+      if (!WEB_FONTS[n] || document.getElementById(id)) return;
+      const l = document.createElement('link');
+      l.id = id; l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=' + WEB_FONTS[n] + '&display=swap';
+      document.head.appendChild(l);
+    });
+  }
+  const richCache = new Map();
+  function cleanRich(html) {
+    html = String(html || '');
+    if (richCache.has(html)) return richCache.get(html);
+    const doc = new DOMParser().parseFromString('<body>' + html + '</body>', 'text/html');
+    const walk = (node) => {
+      [...node.childNodes].forEach(n => {
+        if (n.nodeType === 3) return;
+        if (n.nodeType !== 1 || /^(SCRIPT|STYLE|IFRAME|OBJECT|TEMPLATE)$/.test(n.tagName)) { n.remove(); return; }
+        walk(n);
+        if (!RICH_TAGS.has(n.tagName)) { n.replaceWith(...n.childNodes); return; }
+        const css = RICH_STYLES.map(k => [k, n.style.getPropertyValue(k)]).filter(([, v]) => v && !/url|expression|[<>]/i.test(v)).map(([k, v]) => k + ':' + v.replace(/"/g, "'")).join(';');
+        const cls = [...n.classList].filter(c => c === 'pv-label' || c === 'pv-x').join(' ');
+        const href = n.tagName === 'A' && /^(https?:|mailto:)/i.test(n.getAttribute('href') || '') ? n.getAttribute('href') : '';
+        [...n.attributes].forEach(a => n.removeAttribute(a.name));
+        if (css) n.setAttribute('style', css);
+        if (cls) n.className = cls;
+        if (href) { n.setAttribute('href', href); n.className = 'bubble-link'; n.target = '_blank'; n.rel = 'noopener noreferrer'; }
+        if (n.tagName === 'SPAN' && !css && !cls) n.replaceWith(...n.childNodes);
+      });
+    };
+    walk(doc.body);
+    const out = doc.body.innerHTML;
+    if (richCache.size > 3000) richCache.clear();
+    richCache.set(html, out);
+    loadFonts(Object.keys(WEB_FONTS).filter(n => out.includes(n)));
+    return out;
+  }
+  // While the editor draws the page EDIT holds its hooks; for everyone else it is null.
+  let EDIT = null;
+  const rich = (o, f, html) => (o && o.rich && o.rich[f] ? cleanRich(o.rich[f]) : html);
+  // Attributes that make a text editable: path = "<kind>|<id>|<field>".
+  const ed = (path, ph, multi) => (EDIT ? ` data-ed="${esc(path)}"${multi ? ` data-multi="${multi === true ? '1' : multi}"` : ''}${ph ? ` data-ph="${esc(ph)}"` : ''} contenteditable="true" spellcheck="false"` : '');
+  const key = (k) => (EDIT ? ` data-k="${esc(k)}"` : '');
+  const tools = (what, s) => (EDIT ? EDIT.tools(what, s) : '');
+  // Words that belong to the program as a whole ("Add-ons", "Interval Timer"...).
+  let LABELS = {}, LABELS_RICH = {};
+  const labelHtml = (name, fallback) => rich({ rich: LABELS_RICH }, 'labels.' + name, esc(LABELS[name] != null && LABELS[name] !== '' ? LABELS[name] : fallback));
   const mediaUrl = (id) => (typeof window.PRAProgramMedia === 'function' ? window.PRAProgramMedia(id) : '/api/chat/media/' + encodeURIComponent(id));
 
   const CSS = `
@@ -150,6 +203,9 @@
   @keyframes pv-call-glow { from { box-shadow: 0 0 0 1px rgba(0,155,255,.45), 0 0 8px rgba(0,155,255,.2); } to { box-shadow: 0 0 0 1.5px ${NEON}, 0 0 26px 3px rgba(0,155,255,.6); } }
   .pv-call-block { border-color: ${NEON}; animation: pv-call-glow 1.3s ease-in-out infinite alternate; }
   .pv-call-block[open] { animation: none; box-shadow: 0 0 0 1px ${NEON}, 0 0 18px rgba(0,155,255,.35); }
+  .pv-group { background: rgba(255,255,255,.025); }
+  .pv-body > .pv-group { margin: 0 -6px; }
+  .pv-words p, .pv-words li, .pv-goal div, .pv-head-title div { white-space: normal; }
   .pv-locked { display: flex; align-items: center; gap: 14px; padding: 16px; border-radius: 16px; border: 1px dashed var(--pra-border); background: rgba(255,255,255,0.015); }
   .pv-locked .pv-num { opacity: .7; }
   .pv-lock-ico { width: 22px; height: 22px; flex-shrink: 0; color: var(--pra-dim); }
@@ -274,13 +330,20 @@
     }).join('');
     return `<div class="pv-text">${title ? `<div class="pv-text-title">${esc(title)}</div>` : ''}${out}</div>`;
   }
+  const textInner = (content) => textHtml(content).replace(/^<div class="pv-text">|<\/div>$/g, '');
+  // A text step: its title line and its words, plain or styled.
+  function textStepHtml(s) {
+    const p = 's|' + s.id + '|';
+    const title = s.title || (s.rich && s.rich.title) ? `<div class="pv-text-title"${ed(p + 'title', 'Title')}>${rich(s, 'title', esc(s.title))}</div>` : '';
+    return `<div class="pv-text">${title}<div class="pv-words"${ed(p + 'content', 'Write here', true)}>${rich(s, 'content', textInner(s.content))}</div></div>`;
+  }
 
   function timerHtml(s) {
     const rounds = Math.max(1, Number(s.rounds) || 1), work = Math.max(1, Number(s.workSeconds) || 60), rest = Math.max(0, Number(s.restSeconds) || 0);
     const total = rounds * work + (rounds - 1) * rest;
     const spec = `${rounds} × ${work}s${rest ? ` · ${rest}s rest` : ''} · ~${Math.round(total / 60)} min`;
     return `<div class="pv-timer" data-pv-timer data-rounds="${rounds}" data-work="${work}" data-rest="${rest}" data-phase="ready">
-      <div class="pv-timer-top"><span class="pv-label">Interval Timer</span><span class="pv-timer-spec">${esc(spec)}</span></div>
+      <div class="pv-timer-top"><span class="pv-label"${ed('p||labels.timer')}>${labelHtml('timer', 'Interval Timer')}</span><span class="pv-timer-spec">${esc(spec)}</span></div>
       <div class="pv-timer-ring"><svg viewBox="0 0 120 120"><circle class="bg" cx="60" cy="60" r="54"/><circle class="fg" cx="60" cy="60" r="54" stroke-dasharray="339.29" stroke-dashoffset="0"/></svg>
         <div class="pv-timer-center"><div class="pv-timer-phase">READY</div><div class="pv-timer-clock">${Math.floor(work / 60)}:${pad2(work % 60)}</div><div class="pv-timer-round">ROUND 1 / ${rounds}</div></div></div>
       <div class="pv-timer-controls"><button type="button" class="pra-btn" data-act="toggle">Start</button><button type="button" class="pra-btn pra-btn-ghost" data-act="reset">Reset</button></div>
@@ -301,9 +364,9 @@
     };
     const btns = [['ios', ab.iosLabel, ab.iosUrl], ['android', ab.androidLabel, ab.androidUrl]]
       .filter(([, , url]) => url)
-      .map(([k, label, url]) => `<a class="pv-app-btn" href="${esc(url)}" target="_blank" rel="noopener">${ICONS[k]}<span>${esc(label || k)}</span></a>`).join('');
+      .map(([k, label, url]) => (EDIT ? `<span class="pv-app-btn">${ICONS[k]}<span${ed('p||appButtons.' + k + 'Label')}>${rich({ rich: LABELS_RICH }, 'appButtons.' + k + 'Label', esc(label || k))}</span></span>` : `<a class="pv-app-btn" href="${esc(url)}" target="_blank" rel="noopener">${ICONS[k]}<span>${rich({ rich: LABELS_RICH }, 'appButtons.' + k + 'Label', esc(label || k))}</span></a>`)).join('');
     if (!btns) return '';
-    return `<div class="pv-app"><div class="pv-label" data-hero="appHeading">${esc(ab.heading || 'Get the app')}</div><div class="pv-app-row">${btns}</div></div>`;
+    return `<div class="pv-app"><div class="pv-label"${ed('p||appButtons.heading')}>${rich({ rich: LABELS_RICH }, 'appButtons.heading', esc(ab.heading || 'Get the app'))}</div><div class="pv-app-row">${btns}</div></div>`;
   }
   // Every YouTube step is our own player (pra-video.js). The top one shows its first 5 seconds
   // as a silent loop, the rest their regular thumbnail; a tap plays with sound (Lee 2026-12-18).
@@ -311,17 +374,18 @@
     const id = encodeURIComponent(s.youtubeId || '');
     if (compact) return `<div class="step-type">YouTube</div><img class="pv-yt-thumb" src="https://i.ytimg.com/vi/${id}/hqdefault.jpg" alt=""/><div class="pv-compact" style="margin-top:6px"><b>${esc(s.title || '')}</b></div>`;
     return `<div class="pv-yt" data-yt="${id}"></div>
-      ${s.title ? `<div class="pv-yt-title">${esc(s.title)}</div>` : ''}${s.intro ? `<div class="pv-text"><p>${esc(s.intro)}</p></div>` : ''}`;
+      ${s.title || EDIT ? `<div class="pv-yt-title"${ed('s|' + s.id + '|title', 'Video title')}>${rich(s, 'title', esc(s.title || ''))}</div>` : ''}${s.intro || EDIT ? `<div class="pv-text"><p${ed('s|' + s.id + '|intro', 'Text under the video')}>${rich(s, 'intro', esc(s.intro || ''))}</p></div>` : ''}`;
   }
 
   function ctaHtml(s, settings, dayNumber, compact) {
     const href = ctaHref(s, settings, dayNumber);
     if (compact) return `<div class="step-type">Button</div><div class="pv-compact pv-compact-cta">${esc(s.agitate || s.problem || '')}<br><b>${esc(s.buttonText || 'Book your free Fast Track Call')} →</b></div>`;
+    const p = s._path || 's|' + s.id + '|', words = rich(s, 'buttonText', esc(s.buttonText || 'Book your free Fast Track Call'));
     return `<div class="pv-cta">
-      ${s.agitate ? `<p>${esc(s.agitate)}</p>` : ''}${s.solve ? `<p class="pv-cta-solve">${esc(s.solve)}</p>` : ''}
-      ${!href ? '' : callPath(href)
-        ? `<button type="button" class="pv-cta-btn" data-call-open="${esc(callPath(href))}" aria-expanded="false">${esc(s.buttonText || 'Book your free Fast Track Call')} <span class="pv-cta-arrow" aria-hidden="true">→</span></button>`
-        : `<a class="pv-cta-btn" href="${esc(href)}" target="_blank" rel="noopener">${esc(s.buttonText || 'Book your free Fast Track Call')} <span aria-hidden="true">→</span></a>`}
+      ${s.agitate || EDIT ? `<p${ed(p + 'agitate', 'First line')}>${rich(s, 'agitate', esc(s.agitate || ''))}</p>` : ''}${s.solve || EDIT ? `<p class="pv-cta-solve"${ed(p + 'solve', 'Second line')}>${rich(s, 'solve', esc(s.solve || ''))}</p>` : ''}
+      ${EDIT ? `<span class="pv-cta-btn"><span${ed(p + 'buttonText', 'Button')}>${words}</span> <span aria-hidden="true">→</span></span>` : !href ? '' : callPath(href)
+        ? `<button type="button" class="pv-cta-btn" data-call-open="${esc(callPath(href))}" aria-expanded="false">${words} <span class="pv-cta-arrow" aria-hidden="true">→</span></button>`
+        : `<a class="pv-cta-btn" href="${esc(href)}" target="_blank" rel="noopener">${words} <span aria-hidden="true">→</span></a>`}
     </div>`;
   }
 
@@ -435,6 +499,7 @@
     }
     if (s.type === 'cta') return ctaHtml(s, opts.settings, opts.dayNumber, compact);
     if (s.type === 'youtube') return youtubeHtml(s, compact);
+    if (s.type === 'group') return `<div class="pv-section-badge">${esc([s.numLabel, s.num].filter(Boolean).join(' '))}<br>${esc(s.title || 'Accordion')}</div>`;
     if (s.type === 'section') return `<div class="pv-section-badge">${esc(s.title || s.content || 'Section')}</div>`;
     if (s.type === 'levels') {
       if (compact) return `<div class="step-type">Levels</div><div class="pv-compact">${esc(s.title || 'Path')}<br><b>Levels 1-${levelCount(s)} locked · Level ${levelCount(s) + 1}: ${esc(s.finalName || '')}</b></div>`;
@@ -446,42 +511,68 @@
   // move name + padlock, about half a page), then the top level with its video.
   const BLUR_MOVES = ['Hollow Body Hold', 'Tuck Balance', 'Straddle Shift', 'Pike Lean Press', 'Negative Press', 'Half Lever', 'Wall Shoulder Press', 'Bent Arm Balance', 'Straddle Lean'];
   function levelCount(s) { return Math.max(1, Math.min(12, Number(s.lockedCount) || 9)); }
+  const LOCK_TEXT = "And to get to even higher Levels of Strength &amp; Skill, 1&nbsp;on&nbsp;1 customized Coaching is recommended for 1.&nbsp;your safety and 2.&nbsp;to Fast Track your progress to heights you didn't realize were possible.  Like the example here.";
   function levelsHtml(s) {
-    const n = levelCount(s);
+    const n = levelCount(s), p = s._path || 's|' + s.id + '|', names = s.levelNames || [], nums = s.levelLabels || [];
     // One big treasure chest over every blurred level (Lee, 2026-12-28; was a
-    // padlock), his words with his capitalization.
-    const rows = `<div class="pv-lv-locked">${Array.from({ length: n }, (_, i) => `<div class="pv-lv"><span class="pv-lv-n">LEVEL ${i + 1}</span><span class="pv-lv-move" aria-hidden="true">${BLUR_MOVES[i % BLUR_MOVES.length]}</span></div>`).join('')}<div class="pv-lv-lockover">${CHEST_SVG}<div class="pv-lv-locktext">And to get to even higher Levels of Strength &amp; Skill, 1&nbsp;on&nbsp;1 customized Coaching is recommended for 1.&nbsp;your safety and 2.&nbsp;to Fast Track your progress to heights you didn't realize were possible.  Like the example here.</div></div></div>`;
-    const top = `<div class="pv-lv-top"><div class="pv-lv"><span class="pv-lv-n">LEVEL ${n + 1}</span></div><div class="pv-lv-name">${esc(s.finalName || '')}</div>${s.driveFileId ? `<video data-src="${mediaUrl(s.driveFileId)}#t=0.5" controls loop autoplay muted preload="metadata" playsinline></video>` : ''}</div>`;
-    return `<div class="pv-levels">${s.title ? `<div class="pv-label pv-levels-title">${esc(s.title)}</div>` : ''}${rows}${top}</div>`;
+    // padlock), his words with his capitalization. All of it is editable.
+    const num = (i) => `<span class="pv-lv-n"${ed(p + 'levelLabels.' + i)}>${rich(s, 'levelLabels.' + i, esc(nums[i] || 'LEVEL ' + (i + 1)))}</span>`;
+    const rows = `<div class="pv-lv-locked">${Array.from({ length: n }, (_, i) => `<div class="pv-lv">${num(i)}<span class="pv-lv-move"${EDIT ? '' : ' aria-hidden="true"'}${ed(p + 'levelNames.' + i, 'Move name')}>${rich(s, 'levelNames.' + i, esc(names[i] || BLUR_MOVES[i % BLUR_MOVES.length]))}</span></div>`).join('')}<div class="pv-lv-lockover">${CHEST_SVG}<div class="pv-lv-locktext"${ed(p + 'lockText', 'Text under the chest')}>${rich(s, 'lockText', s.lockText ? esc(s.lockText) : LOCK_TEXT)}</div></div></div>`;
+    const vid = s.driveFileId ? `<video data-src="${mediaUrl(s.driveFileId)}#t=0.5" controls loop autoplay muted preload="metadata" playsinline></video>` : '';
+    const top = `<div class="pv-lv-top"><div class="pv-lv">${num(n)}</div><div class="pv-lv-name"${ed(p + 'finalName', 'Pinnacle move')}>${rich(s, 'finalName', esc(s.finalName || ''))}</div>${EDIT ? `<div class="pv-lv-video">${tools('levels', s)}${vid}</div>` : vid}</div>`;
+    return `<div class="pv-levels">${s.title || EDIT ? `<div class="pv-label pv-levels-title"${ed(p + 'title', 'The path to…')}>${rich(s, 'title', esc(s.title || ''))}</div>` : ''}${tools('levelcount', s)}${rows}${top}</div>`;
   }
 
   function programStepHtml(s, ctx) {
     const askBtn = ctx.canAsk && (s.type === 'video' || s.type === 'image') ? `<button type="button" class="pv-ask" data-ask="${esc(s.id)}">Ask a question</button>` : '';
+    const at = ` data-step-id="${esc(s.id)}"${key('s:' + s.id)}`, tb = tools('step', s);
     if (s.type === 'video') {
       const label = s.moveLabel || s.name || '';
-      return `<div class="pv-step" data-step-id="${esc(s.id)}">${label || askBtn ? `<div class="pv-step-label${s.bigLabel ? ' pv-step-title' : ''}"><span class="${s.bigLabel ? 'pv-big-title' : 'pv-label'}" data-edit="moveLabel">${esc(label)}</span>${askBtn}</div>` : ''}
+      return `<div class="pv-step"${at}>${tb}${label || askBtn || EDIT ? `<div class="pv-step-label${s.bigLabel ? ' pv-step-title' : ''}"><span class="${s.bigLabel ? 'pv-big-title' : 'pv-label'}"${ed('s|' + s.id + '|moveLabel', 'Move name')}>${rich(s, 'moveLabel', esc(label))}</span>${askBtn}</div>` : ''}
         ${s.sound ? `<video data-sound data-src="${mediaUrl(s.driveFileId)}#t=0.5" controls preload="metadata" playsinline></video>` : `<video data-src="${mediaUrl(s.driveFileId)}#t=0.5" controls loop autoplay muted preload="metadata" playsinline></video>`}</div>`;
     }
     if (s.type === 'image') {
-      return `<div class="pv-step" data-step-id="${esc(s.id)}">${askBtn ? `<div class="pv-step-label"><span></span>${askBtn}</div>` : ''}<img loading="lazy" src="${mediaUrl(s.driveFileId)}" alt="${esc(s.alt || s.caption || '')}"/></div>`;
+      return `<div class="pv-step"${at}>${tb}${askBtn ? `<div class="pv-step-label"><span></span>${askBtn}</div>` : ''}<img loading="lazy" src="${mediaUrl(s.driveFileId)}" alt="${esc(s.alt || s.caption || '')}"/></div>`;
     }
     // A move's name as a big centered title (step.heading, Holiday Training -- Lee, 2026-12-22).
-    if (s.type === 'text' && s.heading) return `<div class="pv-step ${s.heading === 'section' ? 'pv-section-title' : 'pv-move-title'}" data-step-id="${esc(s.id)}">${esc(s.content || '')}</div>`;
-    if (s.type === 'text') return `<div class="pv-step" data-step-id="${esc(s.id)}">${textHtml(s.content, s.title)}</div>`;
-    if (['timer', 'cta', 'youtube', 'levels'].includes(s.type)) return `<div class="pv-step" data-step-id="${esc(s.id)}">${stepHtml(s, { settings: ctx.settings, dayNumber: ctx.dayNumber, autoplay: ctx.autoplay })}</div>`;
+    if (s.type === 'text' && s.heading) return `<div class="pv-step ${s.heading === 'section' ? 'pv-section-title' : 'pv-move-title'}"${at}>${tb}<div${ed('s|' + s.id + '|content', 'Title')}>${rich(s, 'content', esc(s.content || ''))}</div></div>`;
+    if (s.type === 'text') return `<div class="pv-step"${at}>${tb}${textStepHtml(s)}</div>`;
+    if (['timer', 'cta', 'youtube', 'levels'].includes(s.type)) return `<div class="pv-step"${at}>${tb}${stepHtml(s, { settings: ctx.settings, dayNumber: ctx.dayNumber, autoplay: ctx.autoplay })}</div>`;
     return '';
   }
+  // A card's steps. A "group" step is an accordion inside the card (Lee, 2026-12-31:
+  // "Move 1".."Move 21", Bonus 2A..2D): what follows it, up to the next group, is inside it.
+  function bodyHtml(steps, ctx) {
+    let out = '', open = false;
+    (steps || []).forEach(s => {
+      if (s.type !== 'group') { out += programStepHtml(s, ctx); return; }
+      if (open) out += '</div></details>';
+      open = true;
+      const p = 's|' + s.id + '|';
+      out += `<details class="pv-block pv-group" data-step-id="${esc(s.id)}"${key('s:' + s.id)}><summary class="pv-head"><div class="pv-num"><b${ed(p + 'num', '#')}>${rich(s, 'num', esc(s.num || ''))}</b><small${ed(p + 'numLabel', 'LABEL')}>${rich(s, 'numLabel', esc(s.numLabel || ''))}</small></div><div class="pv-head-text"><div class="pv-head-title"${ed(p + 'title', 'Title')}>${rich(s, 'title', esc(s.title || ''))}</div>${s.category || EDIT ? `<div class="pv-chips"><span class="pv-chip"${ed(p + 'category', 'Tag')}>${rich(s, 'category', esc(s.category || ''))}</span></div>` : ''}</div><span class="pv-caret">▾</span></summary>${tools('group', s)}<div class="pv-body">`;
+    });
+    return out + (open ? '</div></details>' : '');
+  }
 
-  function numBox(n, label = 'DAY') { return `<div class="pv-num"><b>${pad2(n)}</b><small>${label}</small></div>`; }
+  function numBox(n, label = 'DAY', o, f = 'numLabel') {
+    const p = o && o.id ? 's|' + o.id + '|' : '';
+    return `<div class="pv-num"><b${p ? ed(p + 'num') : ''}>${rich(o, 'num', esc((o && o.num) || pad2(n)))}</b><small${p ? ed(p + f) : ''}>${rich(o, f, esc((o && o[f]) || label))}</small></div>`;
+  }
   const LOCK_SVG = '<svg class="pv-lock-ico" viewBox="0 0 24 24" fill="none"><rect x="5" y="10.5" width="14" height="10" rx="2" stroke="currentColor" stroke-width="1.7"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>';
   const CHEST_SVG = '<svg class="pv-chest-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round"><path d="M3 11V9.5A4.5 4.5 0 0 1 7.5 5h9A4.5 4.5 0 0 1 21 9.5V11"/><path d="M3 11h18v8.5H3z"/><path d="M6.5 5.1V11M17.5 5.1V11M6.5 11v8.5M17.5 11v8.5"/><rect x="10" y="9.4" width="4" height="4.6" rx=".8" fill="#0b0d10"/><path d="M12 11.3v1"/></svg>';
   const CHAT_SVG = '<svg viewBox="0 0 24 24" fill="none"><path d="M4 5.5h16v10H9l-5 4v-14Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>';
 
   const every = (st) => `${st.waitAmount} ${Number(st.waitAmount) === 1 ? String(st.waitUnit).replace(/s$/, '') : st.waitUnit}`;
   function render(container, data, opts = {}) {
+    EDIT = opts.edit || null; // render() draws in one go, so this can't leak into another view
+    try { return draw(container, data, opts); } finally { EDIT = null; }
+  }
+  function draw(container, data, opts) {
     injectCss();
-    stopTickers(container);
+    if (!EDIT) stopTickers(container);
     const pr = data.program;
+    LABELS = (pr.settings && pr.settings.labels) || {}; LABELS_RICH = (pr.settings && pr.settings.rich) || {};
+    const chip = (o, f, text, ph) => `<span class="pv-chip"${ed('s|' + o.id + '|' + f, ph)}>${rich(o, f, esc(text))}</span>`;
     const staff = !!pr.staffView || !!opts.preview;
     const now = Date.now();
     const unlocked = pr.days.filter(d => d.unlocked && !d.bonus);
@@ -500,19 +591,19 @@
           <div class="pv-countdown" data-unlocks="${esc(d.unlocksAt)}" data-template="${esc(pr.settings.lockedText)}">${esc(lockedText(pr.settings.lockedText, d.unlocksAt, now))}</div></div>${LOCK_SVG}</div>`;
       }
       const isToday = !staff && !asc && !d.bonus && d.dayNumber === newest;
-      const chips = [d.category ? `<span class="pv-chip" data-edit="category">${esc(d.category)}</span>` : '',
+      const chips = [d.category ? chip(d, 'category', d.category) : EDIT ? chip(d, 'category', '', 'Tag') : '',
         isToday ? '<span class="pv-chip today">Today</span>' : '',
         staff && !opts.preview ? (d.unlocked ? '<span class="pv-chip on">Unlocked</span>' : `<span class="pv-chip off">Opens ${esc(fmtWhen(d.unlocksAt))}</span>`) : ''].join('');
       const callDay = callDayPath(d, pr.settings);
-      const body = callDay ? `<div class="pv-call" data-call-day="${esc(callDay)}"></div>` : d.steps.map(s => programStepHtml(s, { ...ctxBase, dayNumber: d.dayNumber })).join('');
+      const body = callDay ? `<div class="pv-call" data-call-day="${esc(callDay)}"></div>` : bodyHtml(d.steps, { ...ctxBase, dayNumber: d.dayNumber });
       // One open panel, no accordion (settings.openPanel, e.g. Holiday Training -- Lee, 2026-12-22).
       if (pr.settings && pr.settings.openPanel) {
-        return `<div class="pv-block pv-open-block" id="pv-day-${d.dayNumber}"><div class="pv-head"><div class="pv-head-text"><div class="pv-head-title" data-edit="title">${esc(d.title || L + ' ' + d.dayNumber)}</div><div class="pv-chips">${chips}</div></div></div>
-        <div class="pv-body" data-day="${esc(d.dayNumber)}">${body}</div></div>`;
+        return `<div class="pv-block pv-open-block" id="pv-day-${d.dayNumber}"${key('d:' + d.id)}><div class="pv-head"><div class="pv-head-text"><div class="pv-head-title"${ed('s|' + d.id + '|title')}>${rich(d, 'title', esc(d.title || L + ' ' + d.dayNumber))}</div><div class="pv-chips">${chips}</div></div></div>
+        <div class="pv-body" data-day="${esc(d.dayNumber)}"${EDIT ? ` data-head="${esc(d.id)}"` : ''}>${body}${tools('add', d)}</div></div>`;
       }
-      return `<details class="pv-block${isToday ? ' pv-today-block' : ''}${d.bonus ? ' pv-bonus-block' : ''}${callDay ? ' pv-call-block' : ''}" id="pv-day-${d.dayNumber}">
-        <summary class="pv-head">${d.bonus ? numBox(d.bonusIndex || 1, d.chip || 'BONUS') : numBox(d.dayNumber)}<div class="pv-head-text"><div class="pv-head-title" data-edit="title">${esc(d.title || L + ' ' + d.dayNumber)}</div><div class="pv-chips">${chips}</div></div><span class="pv-caret">▾</span></summary>
-        <div class="pv-body" data-day="${esc(d.dayNumber)}">${body}</div></details>`;
+      return `<details class="pv-block${isToday ? ' pv-today-block' : ''}${d.bonus ? ' pv-bonus-block' : ''}${callDay ? ' pv-call-block' : ''}" id="pv-day-${d.dayNumber}"${key('d:' + d.id)}>
+        <summary class="pv-head">${d.bonus ? numBox(d.bonusIndex || 1, 'BONUS', d, 'chip') : numBox(d.dayNumber, 'DAY', d)}<div class="pv-head-text"><div class="pv-head-title"${ed('s|' + d.id + '|title')}>${rich(d, 'title', esc(d.title || L + ' ' + d.dayNumber))}</div><div class="pv-chips">${chips}</div></div><span class="pv-caret">▾</span></summary>
+        ${tools('day', d)}<div class="pv-body" data-day="${esc(d.dayNumber)}"${EDIT ? ` data-head="${esc(d.id)}"` : ''}>${body}${callDay ? '' : tools('add', d)}</div></details>`;
     };
     // The Start video sits above every accordion, always visible (Lee, 2026-12-02):
     // the first section's first step when it is a video or YouTube step.
@@ -522,11 +613,12 @@
     const sectionBlock = (sec, i) => {
       const rest = i === 0 && lead ? sec.steps.slice(1) : sec.steps;
       if (!rest.length && !staff) return '';
-      const body = rest.map(s => programStepHtml(s, { ...ctxBase, dayNumber: 0 })).join('');
+      const body = bodyHtml(rest, { ...ctxBase, dayNumber: 0 }) + (sec.id ? tools('add', sec) : '');
       const secIdx = i;
       const startOpen = i === 0 && /^start here$/i.test(String(sec.title || 'Start here').trim());
-      return `<details class="pv-block"${startOpen ? ' open' : ''}><summary class="pv-head">${numBox(i + 1, 'START')}<div class="pv-head-text"><div class="pv-head-title" data-edit="title">${esc(sec.title || 'Start here')}</div><div class="pv-chips"><span class="pv-chip" data-edit="chip">${esc(sec.chip || 'Watch before Day 1')}</span></div></div><span class="pv-caret">▾</span></summary>
-        <div class="pv-body" data-section="${secIdx}"${i === 0 && lead ? ` data-lead="${esc(lead.id)}"` : ''}>${body}</div></details>`;
+      const own = !!sec.id;
+      return `<details class="pv-block"${startOpen ? ' open' : ''}${key('sec:' + (sec.id || i))}><summary class="pv-head">${numBox(i + 1, 'START', own ? sec : null)}<div class="pv-head-text"><div class="pv-head-title"${own ? ed('s|' + sec.id + '|title') : ''}>${rich(sec, 'title', esc(sec.title || 'Start here'))}</div><div class="pv-chips">${own ? chip(sec, 'chip', sec.chip || 'Watch before Day 1') : `<span class="pv-chip">${esc(sec.chip || 'Watch before Day 1')}</span>`}</div></div><span class="pv-caret">▾</span></summary>
+        <div class="pv-body" data-section="${secIdx}"${EDIT && own ? ` data-head="${esc(sec.id)}"` : ''}${i === 0 && lead ? ` data-lead="${esc(lead.id)}"` : ''}>${body}</div></details>`;
     };
 
     // Every card starts closed except Start here (Lee, 2026-12-28). All days open, or staff: Day 1 first.
@@ -539,7 +631,8 @@
 
     const pct = pr.totalDays ? Math.round((pr.unlockedCount / pr.totalDays) * 100) : 0;
     let note = '';
-    if (opts.preview) {
+    if (EDIT) note = '';
+    else if (opts.preview) {
       note = `Template preview: every day shown. Drip is <b>${pr.settings.dripEnabled ? 'on' : 'off'}</b>${pr.settings.dripEnabled ? `, a new day every ${esc(every(pr.settings))}` : ''}.`;
     } else if (pr.staffView) {
       const next = pr.days.find(d => !d.unlocked);
@@ -548,16 +641,21 @@
         Add-ons owned: <b>${(data.ownedBumps || []).length ? esc(data.ownedBumps.join(', ')) : 'none'}</b>.`;
     }
     const bumps = pr.bumps || [];
-    const side = bumps.length ? `<section class="pv-addons"><div class="pv-addons-title">${staff ? 'Add-ons' : 'Your add-ons'}</div>
-      ${bumps.map(b => `<details class="pv-block pv-bump" data-bump="${esc(b.key)}"><summary class="pv-head"><div class="pv-head-text"><div class="pv-head-title" data-bump-field="title">${esc(b.title)}</div><div class="pv-chips"><span class="pv-addon-chip">ADD-ON</span></div>
+    const side = bumps.length ? `<section class="pv-addons"><div class="pv-addons-title"${ed('p||labels.addons')}>${labelHtml('addons', staff ? 'Add-ons' : 'Your add-ons')}</div>
+      ${bumps.map(b => `<details class="pv-block pv-bump" data-bump="${esc(b.key)}"${key('b:' + b.key)}><summary class="pv-head"><div class="pv-head-text"><div class="pv-head-title" data-bump-field="title"${ed('b|' + b.key + '|title')}>${rich(b, 'title', esc(b.title))}</div><div class="pv-chips"><span class="pv-addon-chip"${ed('p||labels.addonChip')}>${labelHtml('addonChip', 'ADD-ON')}</span></div>
         ${staff && !opts.preview ? `<div class="pv-chips"><span class="pv-chip ${b.owned ? 'on' : 'off'}">${b.owned ? 'Owned by student' : 'Not owned by student'}</span></div>` : ''}</div><span class="pv-caret">▾</span></summary>
-        <div class="pv-body">${b.intro || staff ? `<div class="pv-bump-intro" data-bump-field="intro">${esc(b.intro || '')}</div>` : ''}
-        ${(b.moves || []).map((m, mi) => `<div class="pv-bump-move" data-mi="${mi}">${m.clip || m.driveFileId ? `<div class="pv-bump-media"><video data-src="${mediaUrl(m.clip || m.driveFileId)}#t=0.5" controls loop autoplay muted preload="metadata" playsinline></video></div>` : ''}
-          <h4 data-move-field="move">${esc(m.move || '')}</h4>${m.how || staff ? `<span class="pv-label">How</span><p data-move-field="how">${esc(m.how || '')}</p>` : ''}${m.dose || staff ? `<span class="pv-label">Dose</span><p data-move-field="dose">${esc(m.dose || '')}</p>` : ''}${(m.diagnosis || []).length || staff ? `<span class="pv-label">Diagnosis</span><ul class="pv-x" data-diag-list>${(m.diagnosis || []).map((x, di) => `<li data-diag-i="${di}">${esc(String(x).replace(/^\s*✕\s*/, ''))}</li>`).join('')}</ul>` : ''}${m.why || staff ? `<span class="pv-label">${esc((pr.settings && pr.settings.bumpWhyLabel) || 'How it builds your handstand')}</span><p class="why" data-move-field="why">${esc(m.why || '')}</p>` : ''}${m.handstandImage ? `<div class="pv-bump-media pv-bump-imgwrap" data-img-field="handstandImage"><img class="pv-bump-img" loading="lazy" src="${mediaUrl(m.handstandImage)}" alt="${esc(m.move || '')}: how it builds your handstand"/></div>` : ''}${m.image ? `<div class="pv-bump-media pv-bump-imgwrap" data-img-field="image"><img class="pv-bump-img" loading="lazy" src="${mediaUrl(m.image)}" alt="${esc(m.move || '')} anatomy"/></div>` : ''}</div>`).join('')}${b.levels && b.levels.driveFileId ? `<div class="pv-step">${levelsHtml(b.levels)}</div>` : ''}${b.cta ? `<div class="pv-step">${ctaHtml(b.cta, pr.settings, 0, false)}</div>` : ''}</div></details>`).join('')}</section>` : '';
+        <div class="pv-body">${b.intro || staff ? `<div class="pv-bump-intro" data-bump-field="intro"${ed('b|' + b.key + '|intro', 'Add an intro', 'lines')}>${rich(b, 'intro', esc(b.intro || '').replace(/\n/g, '<br>'))}</div>` : ''}
+        ${(b.moves || []).map((m, mi) => {
+          const mp = 'm|' + b.key + '#' + mi + '|';
+          const lab = (name, text) => `<span class="pv-label"${ed('p||labels.' + name)}>${labelHtml(name, text)}</span>`;
+          const para = (f, ph, cls) => `<p${cls ? ` class="${cls}"` : ''} data-move-field="${f}"${ed(mp + f, ph, 'lines')}>${rich(m, f, esc(m[f] || '').replace(/\n/g, '<br>'))}</p>`;
+          return `<div class="pv-bump-move" data-mi="${mi}">${tools('move', { key: b.key, mi, m })}${m.clip || m.driveFileId ? `<div class="pv-bump-media"><video data-src="${mediaUrl(m.clip || m.driveFileId)}#t=0.5" controls loop autoplay muted preload="metadata" playsinline></video></div>` : ''}
+          <h4 data-move-field="move"${ed(mp + 'move', 'Move name')}>${rich(m, 'move', esc(m.move || ''))}</h4>${m.how || staff ? lab('how', 'How') + para('how', 'Add how') : ''}${m.dose || staff ? lab('dose', 'Dose') + para('dose', 'Add dose') : ''}${(m.diagnosis || []).length || staff ? `${lab('diagnosis', 'Diagnosis')}<ul class="pv-x" data-diag-list>${(m.diagnosis || []).map((x, di) => `<li data-diag-i="${di}"${ed(mp + 'diagnosis.' + di, 'Fault to check')}>${rich(m, 'diagnosis.' + di, esc(String(x).replace(/^\s*✕\s*/, '')))}</li>`).join('')}</ul>${tools('diag', { key: b.key, mi })}` : ''}${m.why || staff ? lab('bumpWhy', (pr.settings && pr.settings.bumpWhyLabel) || 'How it builds your handstand') + para('why', 'Add why', 'why') : ''}${['handstandImage', 'image'].filter(f => m[f]).map(f => `<div class="pv-bump-media pv-bump-imgwrap" data-img-field="${f}">${tools('moveimg', { key: b.key, mi, f })}<img class="pv-bump-img" loading="lazy" src="${mediaUrl(m[f])}" alt="${esc(m.move || '')}${f === 'image' ? ' anatomy' : ': how it builds your handstand'}"/></div>`).join('')}</div>`;
+        }).join('')}${tools('addmove', { key: b.key })}${b.levels && (b.levels.driveFileId || EDIT) ? `<div class="pv-step">${levelsHtml(EDIT ? { ...b.levels, _path: 'bl|' + b.key + '|', _bump: b.key } : b.levels)}</div>` : ''}${b.cta ? `<div class="pv-step">${ctaHtml(EDIT ? { ...b.cta, _path: 'bc|' + b.key + '|' } : b.cta, pr.settings, 0, false)}</div>` : ''}</div></details>`).join('')}</section>` : '';
 
     // A re-render (an edit or delete in Low Ticket / Page View, an unlock) keeps the
     // same blocks open and the same scroll position instead of jumping back (Lee, 2026-11-17).
-    const blockKey = (d) => d.id || (d.dataset.bump ? 'bump:' + d.dataset.bump : '') || (d.querySelector(':scope > .pv-body[data-section]') ? 'sec:' + d.querySelector(':scope > .pv-body[data-section]').dataset.section : '');
+    const blockKey = (d) => d.dataset.stepId || d.id || (d.dataset.bump ? 'bump:' + d.dataset.bump : '') || (d.querySelector(':scope > .pv-body[data-section]') ? 'sec:' + d.querySelector(':scope > .pv-body[data-section]').dataset.section : '');
     // Only for the same protocol: another one picked in the dropdown opens fresh.
     const viewKey = String(pr.templateId || pr.name || '');
     const hadView = !!container.querySelector('.pv') && container.dataset.pvKey === viewKey;
@@ -569,11 +667,11 @@
     while (scroller && scroller !== document.body && !(scroller.scrollHeight > scroller.clientHeight && /(auto|scroll)/.test(getComputedStyle(scroller).overflowY))) scroller = scroller.parentElement;
     if (scroller === document.body) scroller = null;
     const prevScroll = hadView ? { win: window.scrollY, el: scroller ? scroller.scrollTop : 0 } : null;
-    container.innerHTML = `<div class="pv">
+    const html = `<div class="pv">
       <div class="pv-hero">
-        <div class="pv-kicker" data-hero="kicker">${esc((pr.settings && pr.settings.kicker) || 'Powerbatics')}</div>
-        <div class="pv-title" data-hero="displayTitle">${esc((pr.settings && pr.settings.displayTitle) || String(pr.name || '').replace(/^Powerbatics\s+/i, ''))}</div>
-        ${pr.goal || staff ? `<div class="pv-goal" data-hero="goal">${esc(pr.goal || '')}</div>` : ''}
+        <div class="pv-kicker"${ed('p||kicker')}>${rich({ rich: LABELS_RICH }, 'kicker', esc((pr.settings && pr.settings.kicker) || 'Powerbatics'))}</div>
+        <div class="pv-title"${ed('p||displayTitle')}>${rich({ rich: LABELS_RICH }, 'displayTitle', esc((pr.settings && pr.settings.displayTitle) || String(pr.name || '').replace(/^Powerbatics\s+/i, '')))}</div>
+        ${pr.goal || staff ? `<div class="pv-goal"${ed('p||goal', 'Add a goal line')}>${rich({ rich: LABELS_RICH }, 'goal', esc(pr.goal || ''))}</div>` : ''}
         ${opts.preview ? '' : pr.settings && pr.settings.dripEnabled === false ? `<div class="pv-progress"><div class="pv-progress-row"><span class="pv-label">${pr.totalDays} ${esc(L.toLowerCase())}${pr.totalDays === 1 ? '' : 's'} · all open</span></div></div>` : `<div class="pv-progress"><div class="pv-progress-bar"><span style="width:${pct}%"></span></div><div class="pv-progress-row"><span class="pv-label">${esc(L)} ${pr.unlockedCount} of ${pr.totalDays}</span><span class="pv-label">${pct}%</span></div></div>`}
         ${opts.onOpenChat ? `<button type="button" class="pv-chat-btn" data-open-chat>${CHAT_SVG}${esc(opts.chatLabel || 'Open your group chat')}</button>` : ''}
         ${appButtonsHtml(pr.settings && pr.settings.appButtons)}
@@ -581,16 +679,20 @@
       ${note ? `<div class="pv-note">${note}</div>` : ''}
       <div class="pv-layout">
         <div class="pv-main">
-          ${featureHtml}
+          ${EDIT && lead ? `<div class="pv-feature-wrap">${featureHtml}</div>` : featureHtml}
           ${sections.map(sectionBlock).join('')}
           ${lockedFirst.map(dayBlock).join('')}
           ${openDays.map(dayBlock).join('')}
+          ${tools('addday', {})}
           ${bonusDays.map(dayBlock).join('')}
+          ${tools('addbonus', {})}
           ${!pr.days.length ? '<div class="pv-empty">No days yet.</div>' : ''}
           ${side}
         </div>
       </div>
     </div>`;
+    if (EDIT) { swapIn(container, html); hydrate(container, opts); return; }
+    container.innerHTML = html;
 
     if (prevOpen) {
       container.querySelectorAll('details.pv-block').forEach(d => { const k = blockKey(d); if (prevOpen.has(k)) d.open = prevOpen.get(k); });
@@ -604,14 +706,40 @@
     // Lazy-load like the app (Lee, 2026-12-23): the website pages (Framer
     // PRAProgram) pass no observeVideo and used to load every video at once --
     // 42 on Foundation, so on a phone most never started.
+    hydrate(container, opts);
+    startCountdowns(container, opts.onUnlock);
+  }
+  // The editor's redraw: only cards and steps whose own HTML changed are swapped,
+  // everything else (playing videos, open cards) stays the element it was.
+  function swapIn(container, html) {
+    const t = document.createElement('template');
+    t.innerHTML = html;
+    const next = t.content.firstElementChild, was = container._pvHtml || new Map(), now = new Map(), live = new Map();
+    next.querySelectorAll('[data-k]').forEach(el => now.set(el.dataset.k, el.outerHTML));
+    const old = container.firstElementChild;
+    if (old) old.querySelectorAll('[data-k]').forEach(el => live.set(el.dataset.k, el));
+    const visit = (root) => {
+      [...root.children].forEach(el => {
+        const k = el.dataset.k, o = k && live.get(k);
+        if (o && !o.contains(root) && was.get(k) === now.get(k)) { el.replaceWith(o); return; }
+        if (o && el.tagName === 'DETAILS') el.open = o.open;
+        visit(el);
+      });
+    };
+    visit(next);
+    container._pvHtml = now;
+    if (old) old.replaceWith(next); else container.appendChild(next);
+  }
+  // Wires what is new on the page (a redraw in the editor keeps wired elements).
+  function hydrate(container, opts) {
     container.querySelectorAll('video[data-src]').forEach(v => (opts.observeVideo ? opts.observeVideo(v) : lazyVideo(v)));
     container.querySelectorAll('video:not([data-sound])').forEach(v => { v.muted = true; }); // starts muted; the player's sound button turns it on
     container.querySelectorAll('[data-ask]').forEach(b => { b.onclick = () => opts.onAsk && opts.onAsk(b.dataset.ask); });
     const chatBtn = container.querySelector('[data-open-chat]');
     if (chatBtn) chatBtn.onclick = () => opts.onOpenChat();
     mountTimers(container);
-    startCountdowns(container, opts.onUnlock);
     wireAutoYoutube(container);
+    container.querySelectorAll('[data-call-day]').forEach(p => { const d = p.closest('details'); if (d && d.open && !p.dataset.ready) fillCall(p, p.dataset.callDay); });
   }
 
   // ── YouTube videos: our own player (pra-video.js), same as the website ──
@@ -631,9 +759,11 @@
   // Exception: the protocol videos (Day 1, Body Mastery Call, VSL) always move, wherever they sit (Lee, 2026-12-21).
   const ALWAYS_MOVE = new Set(['ZVtzp2-fDvM', 'eJspY4HTTPQ', 'c80_JJQv8R4', 'GlqTotL1eMY', 'QgTy4ilXgoY']);
   function wireAutoYoutube(container) {
-    const boxes = [...container.querySelectorAll('[data-yt]')];
+    const all = [...container.querySelectorAll('[data-yt]')], first = all[0];
+    const boxes = all.filter(b => !b._pvYt);
     if (!boxes.length) return;
-    loadPlayer().then(() => boxes.forEach((b, i) => { if (container.contains(b)) PRAVideo.mount(b, b.dataset.yt, { preview: i === 0 || ALWAYS_MOVE.has(b.dataset.yt), auto: i === 0 && !PRAVideo.hasPreview(b.dataset.yt), hero: i === 0 && /-access\/?$/.test(location.pathname) }); }))
+    boxes.forEach(b => { b._pvYt = true; });
+    loadPlayer().then(() => boxes.forEach(b => { const top = b === first; if (container.contains(b)) PRAVideo.mount(b, b.dataset.yt, { preview: top || ALWAYS_MOVE.has(b.dataset.yt), auto: top && !PRAVideo.hasPreview(b.dataset.yt), hero: top && /-access\/?$/.test(location.pathname) }); }))
       .catch(() => boxes.forEach(b => { b.innerHTML = `<iframe style="position:absolute;inset:0;width:100%;height:100%;border:0" src="https://www.youtube-nocookie.com/embed/${b.dataset.yt}?rel=0&playsinline=1" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`; }));
   }
 
@@ -889,5 +1019,5 @@
   }
   function hideFloatingTimer() { const el = document.querySelector('.pv-ftimer'); if (el) el.style.display = 'none'; }
 
-  window.PRAProgram = { render, stepHtml, mountTimers, textHtml, fmtCountdown, showFloatingTimer, hideFloatingTimer };
+  window.PRAProgram = { cleanRich, textInner, loadFonts, fonts: Object.keys(WEB_FONTS), blurMoves: BLUR_MOVES, levelCount, render, stepHtml, mountTimers, textHtml, fmtCountdown, showFloatingTimer, hideFloatingTimer };
 })();
