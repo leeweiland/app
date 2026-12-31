@@ -304,7 +304,7 @@
     const out = paras.map(p => {
       const lines = p.split('\n');
       let label = '';
-      if (lines.length > 1 && lines[0].length <= 40 && /^[A-Z0-9][A-Z0-9 '&+\-–—:,.()/!?]*$/.test(lines[0])) label = lines.shift();
+      if (lines.length > 1 && lines[0].length <= (/^HOW IT BUILDS /.test(lines[0]) ? 70 : 40) && /^[A-Z0-9][A-Z0-9 '&+\-–—:,.()/!?]*$/.test(lines[0])) label = lines.shift();
       const bullets = lines.every(l => /^\s*[•\-]\s+/.test(l));
       const xs = lines.every(l => /^\s*✕\s*/.test(l));
       const body = xs
