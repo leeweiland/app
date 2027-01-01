@@ -3057,6 +3057,7 @@ function setUpEnrolledStudent(c) {
     if (same.length === 1) u = same[0];
   }
   if (u && isStaff(u)) return { action: "staff", userId: u.id };
+  if (u) unlockRefunded(u); // refunded before, now a student
   if (u && u.archived) return { action: "blacklisted-in-app", userId: u.id };
   if (u && isClientRole(u.role)) return { action: "already", userId: u.id, role: u.role };
   const now = new Date().toISOString();
@@ -5566,8 +5567,11 @@ const ACCESS_PAGES = {
 const productOf = (sku) => PRODUCTS[String(sku || "hc21")] ? String(sku || "hc21") : null;
 // Refund (CRM -> /api/bridge/trainee/revoke, or the Admin Panel's Refund):
 // the Handstand Protocol and its add-ons come off the account; a Trainee
-// (no other access) is also archived, so they can't log in. Students and
-// staff keep their account and role.
+// with nothing else left is locked out: logged out everywhere and can't log
+// back in (Lee, 2027-01-01: "hardcore takeaway"). Buying again or enrolling
+// opens the account back up (unlockRefunded). Students and staff keep their
+// account and role.
+function unlockRefunded(u) { if (u?.refundLockedAt) { u.archived = false; delete u.refundLockedAt; } }
 function revokeHandstand(userId, reason, sku = "hc21") {
   const users = readJson(USERS_FILE, []);
   const u = users.find(x => x.id === userId);
@@ -5587,14 +5591,19 @@ function revokeHandstand(userId, reason, sku = "hc21") {
   u.hcBumps = (u.hcBumps || []).filter(b => !prod.bumps.includes(b));
   u.hcRefundedAt = new Date().toISOString();
   u.hcRefundReason = reason || "refund";
-  // User Management > Trainees: "Make them a User on refund" (default on).
+  // User Management > Trainees: "Lock them out on refund" (default on).
   // Students and staff who bought it keep their role and just lose the program;
   // a Trainee who still owns another product stays a Trainee.
-  const makeUser = isTrainee(u) && !programsLeft && getConfig().traineeRefundMakeUser !== false;
-  if (makeUser) u.role = "user";
+  const makeUser = (isTrainee(u) || (u.role === "user" && !u.enrollSetupAt)) && !programsLeft && getConfig().traineeRefundMakeUser !== false;
+  if (makeUser) { u.role = "user"; if (!u.archived) { u.archived = true; u.refundLockedAt = new Date().toISOString(); } }
   writeJson(USERS_FILE, users);
+  if (makeUser) {
+    const sessions = readJson(SESSIONS_FILE, {});
+    for (const t of Object.keys(sessions)) if (sessions[t].userId === u.id) delete sessions[t];
+    writeJson(SESSIONS_FILE, sessions);
+  }
   if (makeUser) { syncDefaultGroups(); syncAppSheetRole(u).catch(e => console.error("[APP sheet role sync]", e.message)); }
-  console.log(`[trainee] ${sku} program access removed ${u.id} role=${u.role}${makeUser ? " (made user)" : ""} reason=${u.hcRefundReason}`);
+  console.log(`[trainee] ${sku} program access removed ${u.id} role=${u.role}${makeUser ? " (locked out)" : ""} reason=${u.hcRefundReason}`);
   return { userId: u.id, role: u.role, archived: !!u.archived, product: sku };
 }
 const TRAINEE_GROUP_OWNER_EMAIL = "lee@pacificrimathletics.com";
@@ -7925,6 +7934,7 @@ export async function handleChatRequest(req, res, url) {
       } else if (u.role === "user") {
         u.role = "trainee"; // staff/online/gym keep their role
       }
+      unlockRefunded(u); // refunded before, bought again
       if (!u.phone && body.phone) u.phone = String(body.phone).trim();
       u.hcBumps = Array.from(new Set([...(u.hcBumps || []), ...bumps]));
       u.hcLastProduct = sku;

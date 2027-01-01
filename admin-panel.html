@@ -2439,7 +2439,7 @@ window.addEventListener('pageshow', () => {
     body.querySelectorAll('[data-refund]').forEach(btn => btn.onclick = async (ev) => {
       ev.stopPropagation();
       const o = d.orders.find(x => x.id === btn.dataset.refund);
-      if (!confirm(`Refund $${o.total} for ${o.product}${o.test ? ' (TEST order, no PayPal)' : ' through PayPal'}?\n\nThe program comes off their account${u?.role === 'trainee' ? ' and they become a plain User' : ''}, and the CRM refund flow runs. This can't be undone.`)) return;
+      if (!confirm(`Refund $${o.total} for ${o.product}${o.test ? ' (TEST order, no PayPal)' : ' through PayPal'}?\n\nThe program comes off their account${u?.role === 'trainee' ? ' and they\'re locked out of the app, unless they own another program' : ''}, and the CRM refund flow runs. This can't be undone.`)) return;
       btn.disabled = true; btn.textContent = 'Refunding…';
       const r = await fetch('/api/admin/trainee-refund', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userId, orderId: o.id }) });
       const j = await r.json().catch(() => ({}));
@@ -2591,7 +2591,7 @@ window.addEventListener('pageshow', () => {
         row('Welcome messages', 'Posted in their new group. Each product has its own below.', toggle('traineeWelcomeEnabled', s.traineeWelcomeEnabled)) +
         row('Merge accounts', 'A later sign-up takes over the account their purchase made.', toggle('traineeCrosscheckEnabled', s.traineeCrosscheckEnabled !== false),
           how('How it matches', ['Email, then phone, then full name', 'Only if nobody has logged in to it yet', 'The email they bought with still logs in', 'Off = the sign-up is refused as a duplicate'])) +
-        row('Make them a User on refund', 'Off = they stay a Trainee without the program. Students and staff only lose the program.', toggle('traineeRefundMakeUser', s.traineeRefundMakeUser),
+        row('Lock them out on refund', 'A full refund logs them out everywhere and they can\'t log back in, unless they still own another program. Off = they stay a Trainee without the program. Students and staff only lose the program.', toggle('traineeRefundMakeUser', s.traineeRefundMakeUser),
           ul(['To refund: right-click them in Users &amp; Roles', 'Refunds from the CRM or PayPal count too'])) +
         block('Products', '', '<div id="umProducts">Loading products…</div>'))}
 
